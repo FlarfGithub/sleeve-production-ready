@@ -1,7 +1,7 @@
 appId: studio.sleeve.desktop
 productName: Sleeve Studio
 extraMetadata:
-  version: 0.1.0
+  version: 0.2.0
   main: desktop/main.cjs
 directories:
   output: release-desktop
@@ -12,7 +12,9 @@ files:
 linux:
   target: AppImage
   category: AudioVideo
+  icon: public/icons/sleeve-512.png
 mac:
   target: dmg
 win:
   target: nsis
+  icon: public/icons/sleeve-512.png

@@ -42,10 +42,19 @@ Paginile `/demo`, `/album-demo` și `/jackpot-demo` sunt pentru mediul local sau
 
 Vezi [integrările și verificarea funcțiilor](docs/integrations.md) pentru email, hCaptcha, AI, fișiere și teste. [Ghidul de dezvoltare](docs/development.md) explică modurile frontend și contractul demonstrativ.
 
-## Sleeve Studio pe desktop
+## Sleeve Studio pe desktop și telefon
 
-Cu Node 24 și pnpm 12, rulează `pnpm install --frozen-lockfile`, apoi `pnpm desktop`. Aplicația Electron deschide demo-ul cu date fictive și funcționează fără Laravel.
+Cu Node 24 și pnpm 12, rulează `pnpm install --frozen-lockfile`, apoi `pnpm desktop`. Aplicația Electron deschide [Sleeve în producție](https://sleeve-production-fwm9xb.laravel.cloud/). **Sleeve → Offline Demo** deschide demo-ul cu date fictive fără conexiune. Aplicația folosește o sesiune separată de browser.
 
-Pentru conturi, albume private și export A/B, pornește Laravel ca în secțiunea 2 și selectează **Sleeve → Local Workspace (8000)** în aplicație. Pentru serverul media (`composer dev:media`), selectează **Local Workspace (8010)**. Aplicația folosește o sesiune separată de browser.
+Pentru dezvoltare cu Laravel local, pornește serverul ca în secțiunea 2 și selectează **Sleeve → Local Workspace (8000)**. Pentru serverul media (`composer dev:media`), selectează **Local Workspace (8010)**.
 
-`pnpm desktop:package` creează pachetul în `release-desktop/`: AppImage pe Linux, DMG pe macOS sau instalator NSIS pe Windows. Pachetul include demo-ul; PHP, baza de date și FFmpeg se configurează separat pentru workspace.
+`pnpm desktop:package` creează pachetul în `release-desktop/`: AppImage pe Linux, DMG pe macOS sau instalator NSIS pe Windows. Workflow-ul GitHub Actions **Desktop packages** generează pachetele Windows și Linux x64 ca artefacte.
+
+După deploy-ul acestor modificări, deschide aceeași adresă de producție pe telefon:
+
+- **Android (Chrome):** meniul ⋮ → **Add to Home screen → Install**.
+- **iOS (Safari):** **Share → Add to Home Screen**; activează **Open as Web App** dacă apare opțiunea.
+
+Versiunea mobilă se instalează din browser și folosește conexiunea la Sleeve pentru cont și workspace.
+
+Pentru APK Android și build-ul nativ iOS, vezi [instrucțiunile de compilare](mobile/README.md).

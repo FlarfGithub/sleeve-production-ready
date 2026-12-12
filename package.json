@@ -11,7 +11,7 @@
         "dev:api": "vite --mode api",
         "build:desktop": "vue-tsc --noEmit && vite build --mode desktop",
         "desktop": "pnpm run build:desktop && electron desktop/main.cjs",
-    "desktop:package": "pnpm run build:desktop && electron-builder --config desktop/electron-builder.yml --publish never",
+        "desktop:package": "pnpm run build:desktop && electron-builder --config desktop/electron-builder.yml --publish never",
         "build:standalone": "vue-tsc --noEmit && vite build"
     },
     "dependencies": {
