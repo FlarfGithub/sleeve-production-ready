@@ -49,4 +49,23 @@ final class MovingSleeveInput
 
         return $selected;
     }
+
+    public static function draftAssets(int $releaseId, int $artistId): array
+    {
+        $assets = DB::table('media_assets')->where('release_id', $releaseId)->where('artist_id', $artistId)
+            ->where('rights_consent', true)->whereIn('role', ['master', 'cover', 'phone_clip'])->orderByDesc('id')->get();
+        $selections = [];
+        foreach (['master' => 15000, 'cover' => 0, 'phone_clip' => 3000] as $role => $minimum) {
+            $asset = $assets->first(fn ($asset) => $asset->role === $role && ($asset->duration_ms ?? 0) >= $minimum);
+            if ($asset) $selections[$role] = ['id' => $asset->id];
+        }
+        $approved = DB::table('mastering_approvals')->where('release_id', $releaseId)
+            ->orderByDesc('approved_at')->orderByDesc('asset_id')->first();
+        if ($approved) $selections['master'] = ['id' => $approved->asset_id];
+        if (!isset($selections['master'], $selections['cover'])) {
+            throw ValidationException::withMessages(['asset_selections' => 'Add a master of at least 15 seconds and artwork.']);
+        }
+
+        return $selections;
+    }
 }

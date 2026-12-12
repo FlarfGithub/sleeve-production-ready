@@ -2,7 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\GenerateMasteringCandidates;
+use App\Jobs\RenderVariantJob;
 use App\Models\User;
+use App\Services\Jackpot\SceneDetectionService;
+use App\Services\Jackpot\VideoRenderService;
+use App\Services\Media\MasteringPipeline;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -99,6 +104,62 @@ class JackpotEditorTest extends TestCase
         $this->assertSame([$this->input['asset_selections']['cover']['id']], array_values(array_unique(array_column(array_column($timeline['variants'], 'opening'), 'assetId'))));
     }
 
+    public function test_automatic_batch_uses_the_approved_release_snapshot_and_rejects_revoked_media(): void
+    {
+        Queue::fake();
+        $source = $this->input['asset_selections']['master']['id'];
+        $cover = $this->input['asset_selections']['cover']['id'];
+        $run = $this->postJson($this->base.'/mastering', ['source_asset_id' => $source])
+            ->assertAccepted()->json('run_id');
+        (new GenerateMasteringCandidates($run))->handle(app(MasteringPipeline::class));
+        $candidates = DB::table('mastering_candidates')->where('run_id', $run)->get()->keyBy('profile');
+        $this->postJson($this->base.'/mastering/approve', ['candidate_id' => $candidates['warm']->id])->assertOk();
+        $distribution = $this->postJson($this->base.'/distribution', [
+            'cover_asset_id' => $cover, 'artwork_approved' => true, 'platforms' => ['spotify', 'apple_music'],
+        ])->assertOk()->assertJsonPath('distribution.revision', 1)->json();
+        $this->postJson($this->base.'/mastering/approve', ['candidate_id' => $candidates['clear']->id])->assertOk();
+
+        $path = Storage::disk('local')->path('new.png');
+        Process::run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=240x240',
+            '-frames:v', '1', '-threads', '1', $path])->throw();
+        $newCover = $this->post($this->base.'/assets', [
+            'role' => 'cover', 'file' => new UploadedFile($path, 'new.png', test: true), 'rights_consent' => '1',
+        ], ['Accept' => 'application/json'])->assertCreated()->json('asset_id');
+
+        $body = ['recipe_type' => 'moving_sleeve', 'mode' => 'automatic'];
+        $batch = $this->postJson($this->base.'/jackpot', $body)->assertAccepted()->assertJsonCount(3, 'render_jobs')->json();
+        $timeline = json_decode(DB::table('jackpot_timelines')->find($batch['timeline_id'])->timeline_data, true);
+        $this->assertSame($candidates['warm']->asset_id, $timeline['audio']['assetId']);
+        $this->assertSame($cover, $timeline['variants'][0]['opening']['assetId']);
+        $this->assertDatabaseHas('distribution_revisions', [
+            'id' => $timeline['approvedRelease']['id'], 'revision' => $distribution['revisions'][0]['revision'],
+            'release_id' => DB::table('jackpot_projects')->where('id', $batch['project_id'])->value('release_id'),
+        ]);
+        $this->assertSame(1, $timeline['approvedRelease']['number']);
+        $this->postJson($this->base.'/jackpot', $body)->assertAccepted()->assertJsonPath('project_id', $batch['project_id']);
+        Queue::assertPushed(RenderVariantJob::class, 3);
+
+        $firstJob = $batch['render_jobs'][0];
+        (new RenderVariantJob($firstJob['job_id'], $batch['timeline_id'], 'A'))->handle(app(VideoRenderService::class));
+        $this->get('/api/v1/jobs/'.$firstJob['job_id'].'/export')->assertOk()->assertHeader('Content-Type', 'video/mp4');
+
+        DB::table('media_assets')->where('id', $cover)->update(['rights_consent' => false]);
+        $this->postJson($this->base.'/jackpot', $body)->assertUnprocessable();
+        Queue::assertPushed(RenderVariantJob::class, 3);
+        DB::table('render_jobs')->where('timeline_id', $batch['timeline_id'])->where('status', 'queued')->update(['status' => 'failed']);
+
+        $this->postJson($this->base.'/distribution/apple_music/resubmit', [
+            'title' => 'Sleeve revised', 'cover_asset_id' => $newCover, 'artwork_approved' => true,
+        ])->assertOk()->assertJsonPath('distribution.revision', 2);
+        $updated = $this->postJson($this->base.'/jackpot', $body)->assertAccepted()->json();
+        $this->assertNotSame($batch['project_id'], $updated['project_id']);
+        $newTimeline = json_decode(DB::table('jackpot_timelines')->find($updated['timeline_id'])->timeline_data, true);
+        $this->assertSame(2, $newTimeline['approvedRelease']['number']);
+        $this->assertSame($candidates['clear']->asset_id, $newTimeline['audio']['assetId']);
+        $this->assertSame($newCover, $newTimeline['variants'][0]['opening']['assetId']);
+        Queue::assertPushed(RenderVariantJob::class, 6);
+    }
+
     public function test_invalid_design_does_not_queue(): void
     {
         Queue::fake();
@@ -106,6 +167,32 @@ class JackpotEditorTest extends TestCase
             $this->postJson($this->base.'/jackpot', $this->input + ['design' => $bad + ['layout' => 'fit', 'palette' => 'ink', 'zoom' => 100]])->assertUnprocessable();
         }
         Queue::assertNothingPushed();
+    }
+
+    public function test_scene_analysis_reuses_only_the_same_source_and_settings(): void
+    {
+        $asset = $this->input['asset_selections']['cover']['id'];
+        DB::table('media_assets')->where('id', $asset)->update(['role' => 'phone_clip', 'mime_type' => 'video/mp4']);
+        Process::fake(['*' => Process::sequence()
+            ->push(Process::result(errorOutput: 'pts_time:1.5'))
+            ->push(Process::result(exitCode: 1))
+            ->push(Process::result(errorOutput: 'pts_time:2.5'))
+            ->push(Process::result(errorOutput: 'pts_time:3.5'))]);
+        $detector = app(SceneDetectionService::class);
+        $first = $detector->detectScenes($asset);
+        $this->assertSame(1500, $first[1]['time_ms']);
+        $this->assertSame($first, $detector->detectScenes($asset));
+        Process::assertRanTimes(fn () => true, 1);
+        try {
+            $detector->detectScenes($asset, 0.6);
+            $this->fail('A failed FFmpeg run should not produce a scene result.');
+        } catch (\Illuminate\Process\Exceptions\ProcessFailedException) {
+            $this->assertDatabaseCount('asset_analyses', 1);
+        }
+        $this->assertSame(2500, $detector->detectScenes($asset, 0.6)[1]['time_ms']);
+        DB::table('media_assets')->where('id', $asset)->update(['sha256' => hash('sha256', 'updated')]);
+        $this->assertSame(3500, $detector->detectScenes($asset)[1]['time_ms']);
+        Process::assertRanTimes(fn () => true, 4);
     }
 
     public function test_design_reaches_both_rendered_videos(): void

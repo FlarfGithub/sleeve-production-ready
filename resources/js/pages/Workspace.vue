@@ -284,7 +284,7 @@ async function generate({ cue, design }: { cue: number; design: Design }) {
   });
 }
 async function generateAutomatically() {
-  if (!release.value || !masters.value.length || !covers.value.length) return;
+  if (!release.value || (release.value.distribution.revision === null && (!masters.value.length || !covers.value.length))) return;
   const id = release.value.id, version = epoch;
   await perform(async () => {
     await request(`/api/v1/releases/${id}/jackpot`, 'POST', { recipe_type: 'moving_sleeve', mode: 'automatic' });
@@ -612,7 +612,10 @@ onBeforeUnmount(() => {
               <button type="button" :aria-pressed="jackpotMode === 'automatic'" @click="jackpotMode = 'automatic'">{{ tr('Automatic', 'Automat', 'Automático', 'Automatique') }}</button>
               <button type="button" :aria-pressed="jackpotMode === 'manual'" @click="jackpotMode = 'manual'">{{ tr('Manual', 'Manual', 'Manual', 'Manuel') }}</button>
             </div>
-            <button v-if="jackpotMode === 'automatic'" type="button" :disabled="busy || rendering || !masters.length || !covers.length" @click="generateAutomatically">
+            <p v-if="jackpotMode === 'automatic' && release.distribution.revision !== null">
+              {{ tr('Uses the first approved master and cover from revision', 'Folosește primul master aprobat și coperta din revizia', 'Usa el primer máster aprobado y la portada de la revisión', 'Utilise le premier master approuvé et la pochette de la révision') }} {{ release.distribution.revision }}.
+            </p>
+            <button v-if="jackpotMode === 'automatic'" type="button" :disabled="busy || rendering || (release.distribution.revision === null && (!masters.length || !covers.length))" @click="generateAutomatically">
               {{ tr('Generate 3 drafts', 'Generează 3 variante', 'Generar 3 borradores', 'Générer 3 brouillons') }}
             </button>
             <div v-show="jackpotMode === 'manual'" class="form">

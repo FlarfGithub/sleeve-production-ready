@@ -28,6 +28,12 @@ class VideoRenderService
         $assets = DB::table('media_assets')->where('release_id', $releaseId)->where('artist_id', $artistId)->where('rights_consent', true)
             ->whereIn('id', [$audio['assetId'], ...array_column($segments, 'assetId')])->get()->keyBy('id');
         $disk = Storage::disk('local');
+        foreach ($data['approvedRelease']['assets'] ?? [] as $reference) {
+            $asset = $assets->get($reference['id']);
+            if (!$asset || $asset->sha256 !== $reference['sha256'] || !$disk->exists($asset->object_key)) {
+                throw new RuntimeException('An asset from the approved release is unavailable.');
+            }
+        }
         $token = bin2hex(random_bytes(12));
         $temp = sys_get_temp_dir().'/jackpot-'.$token;
         File::makeDirectory($temp, 0700);

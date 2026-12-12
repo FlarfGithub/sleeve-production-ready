@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\RenderVariantJob;
+use App\Services\Jackpot\ApprovedReleaseInput;
 use App\Services\Jackpot\MovingSleeveInput;
 use App\Services\Jackpot\TimelineCompilerService;
 use App\Services\Jackpot\ProjectStatusService;
@@ -51,23 +52,18 @@ class JackpotController extends Controller
             DB::table('artists')->where('id', $release->artist_id)->lockForUpdate()->first();
             $existing = DB::table('jackpot_projects')->where('release_id', $releaseId);
             $design = $data['design'] ?? [];
+            $snapshot = null;
             $revision = (string) Str::uuid();
             if ($automatic) {
-                $assets = DB::table('media_assets')->where('release_id', $releaseId)->where('artist_id', $release->artist_id)
-                    ->where('rights_consent', true)->whereIn('role', ['master', 'cover', 'phone_clip'])->orderByDesc('id')->get();
-                foreach (['master' => 15000, 'cover' => 0, 'phone_clip' => 3000] as $role => $minimum) {
-                    $asset = $assets->first(fn ($a) => $a->role === $role && ($a->duration_ms ?? 0) >= $minimum);
-                    if ($asset) $data['asset_selections'][$role] = ['id' => $asset->id];
-                }
-                $approved = DB::table('mastering_approvals')->where('release_id', $releaseId)
-                    ->orderByDesc('approved_at')->first();
-                if ($approved) $data['asset_selections']['master'] = ['id' => $approved->asset_id];
-                if (!isset($data['asset_selections']['master'], $data['asset_selections']['cover'])) {
-                    throw \Illuminate\Validation\ValidationException::withMessages(['asset_selections' => 'Add a master of at least 15 seconds and artwork.']);
-                }
+                $snapshot = ApprovedReleaseInput::latest($releaseId, $release->artist_id);
+                $data['asset_selections'] = $snapshot['assets'] ?? MovingSleeveInput::draftAssets($releaseId, $release->artist_id);
                 $design = ['layout' => 'inset', 'zoom' => 100, 'palette' => 'ink'];
+            }
+            $selected = MovingSleeveInput::selections($releaseId, $release->artist_id, $data);
+            if ($automatic) {
+                $cacheInput = $snapshot ? ['approved_revision' => $snapshot['id'], 'assets' => $selected] : $data['asset_selections'];
                 $revision = (string) \Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,
-                    'sleeve:jackpot:auto:v1:'.$releaseId.':'.json_encode($data['asset_selections'], JSON_THROW_ON_ERROR));
+                    'sleeve:jackpot:auto:v1:'.$releaseId.':'.json_encode($cacheInput, JSON_THROW_ON_ERROR));
                 $prior = (clone $existing)->where('revision_id', $revision)->first();
                 if ($prior) {
                     $timelineId = DB::table('jackpot_timelines')->where('project_id', $prior->id)->value('id');
@@ -75,7 +71,6 @@ class JackpotController extends Controller
                         ->where('timeline_id', $timelineId)->orderBy('variant_id')->get(['id as job_id', 'variant_id', 'status'])];
                 }
             }
-            $selected = MovingSleeveInput::selections($releaseId, $release->artist_id, $data);
             abort_if((clone $existing)->count() >= 30, 422, 'Project limit reached.');
             $active = DB::table('render_jobs as j')->join('jackpot_timelines as t', 'j.timeline_id', '=', 't.id')
                 ->join('jackpot_projects as p', 't.project_id', '=', 'p.id')->join('releases as r', 'p.release_id', '=', 'r.id')
@@ -87,6 +82,9 @@ class JackpotController extends Controller
             ]);
             $compiler = app(TimelineCompilerService::class);
             $timeline = $compiler->compile($projectId, 'moving_sleeve', $selected, $data['music_cues'] ?? [], design: $design, automatic: $automatic);
+            if ($snapshot) {
+                $timeline['approvedRelease'] = $snapshot;
+            }
             $timelineId = $compiler->saveTimeline($projectId, $timeline, 'moving_sleeve');
             $jobs = [];
             foreach ($timeline['variants'] as $variant) {

@@ -3,6 +3,7 @@
 namespace App\Services\Jackpot;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
@@ -14,60 +15,41 @@ class SceneDetectionService
      */
     public function detectScenes(int $assetId, float $threshold = 0.35): array
     {
-        $asset = DB::table('media_assets')->where('id', $assetId)->first();
-        
+        if (!is_finite($threshold) || $threshold < 0 || $threshold > 1) {
+            throw new \InvalidArgumentException('Scene threshold must be between zero and one.');
+        }
+        $asset = DB::table('media_assets')->where('id', $assetId)->where('rights_consent', true)->first();
         if (!$asset || !str_starts_with($asset->mime_type, 'video/')) {
-            throw new RuntimeException('Asset is not a video');
+            throw new RuntimeException('Approved video is unavailable.');
         }
 
-        // Check for cached analysis
-        $cached = DB::table('asset_analyses')
-            ->where('asset_id', $assetId)
-            ->where('analysis_version', 'scene_v1')
-            ->first();
+        $version = 'scene_v2:'.hash('sha256', json_encode([$asset->sha256, $threshold], JSON_THROW_ON_ERROR));
+        $identity = ['asset_id' => $assetId, 'analysis_version' => $version];
+        $read = fn () => DB::table('asset_analyses')->where($identity)->value('shot_boundaries');
+        $cached = $read();
+        if ($cached !== null) return json_decode($cached, true, flags: JSON_THROW_ON_ERROR);
 
-        if ($cached) {
-            return json_decode($cached->shot_boundaries, true);
-        }
+        return Cache::lock("sleeve:analysis:$assetId:$version", 315)->block(305, function () use ($asset, $threshold, $identity, $read) {
+            $cached = $read();
+            if ($cached !== null) return json_decode($cached, true, flags: JSON_THROW_ON_ERROR);
 
-        $videoPath = Storage::disk('local')->path($asset->object_key);
+            $result = Process::timeout(300)->run([
+                config('media.ffmpeg'), '-nostdin', '-hide_banner', '-protocol_whitelist', 'file',
+                '-i', Storage::disk('local')->path($asset->object_key), '-map', '0:v:0', '-an',
+                '-vf', "select='gt(scene,{$threshold})',showinfo", '-f', 'null', '-',
+            ])->throw();
+            preg_match_all('/pts_time:([\d.]+)/', $result->errorOutput(), $matches);
+            $scenes = [['time_ms' => 0, 'score' => 1]];
+            foreach ($matches[1] as $seconds) {
+                $timeMs = (int) round((float) $seconds * 1000);
+                if ($timeMs > 0) $scenes[] = ['time_ms' => $timeMs, 'score' => $threshold];
+            }
+            DB::table('asset_analyses')->insertOrIgnore($identity + [
+                'shot_boundaries' => json_encode($scenes, JSON_THROW_ON_ERROR), 'created_at' => now(), 'updated_at' => now(),
+            ]);
 
-        // Use FFmpeg scene detection
-        $result = Process::timeout(300)->run([
-            config('media.ffmpeg'),
-            '-i', $videoPath,
-            '-vf', "select='gt(scene,{$threshold})',showinfo",
-            '-f', 'null',
-            '-'
-        ]);
-
-        // Parse showinfo output for pts_time
-        $scenes = [];
-        $output = $result->errorOutput(); // showinfo writes to stderr
-        
-        preg_match_all('/pts_time:([\d.]+)/', $output, $matches);
-        
-        foreach ($matches[1] ?? [] as $timeSeconds) {
-            $timeMs = (int) round($timeSeconds * 1000);
-            $scenes[] = [
-                'time_ms' => $timeMs,
-                'score' => $threshold,
-            ];
-        }
-
-        // Always include start
-        array_unshift($scenes, ['time_ms' => 0, 'score' => 1.0]);
-
-        // Store analysis
-        DB::table('asset_analyses')->insert([
-            'asset_id' => $assetId,
-            'analysis_version' => 'scene_v1',
-            'shot_boundaries' => json_encode($scenes),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        return $scenes;
+            return $scenes;
+        });
     }
 
     /**

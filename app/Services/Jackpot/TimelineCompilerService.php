@@ -39,7 +39,8 @@ class TimelineCompilerService
         $selected = [];
         foreach ($assetSelections as $role => $selection) {
             $asset = $assets->get($selection['id']);
-            if (!$asset || $asset->role !== $role) {
+            $acceptedRoles = $recipeType === 'moving_sleeve' && $role === 'master' ? ['master', 'mastered'] : [$role];
+            if (!$asset || !in_array($asset->role, $acceptedRoles, true)) {
                 throw ValidationException::withMessages(["asset_selections.$role" => 'Select an approved asset of this role for this release.']);
             }
             $selected[$role] = $asset;
