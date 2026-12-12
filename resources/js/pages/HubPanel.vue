@@ -352,12 +352,12 @@ watch(
 </template>
 <style scoped>
 .hub-card {
-  background: white;
+  background: var(--card);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 24px;
   min-width: 0;
-  color: var(--navy);
+  color: var(--foreground);
 }
 .top,
 .share {
@@ -383,7 +383,7 @@ h3 {
   font-weight: 850;
 }
 p {
-  color: #5e738e;
+  color: var(--muted-foreground);
   line-height: 1.6;
   margin: 8px 0 15px;
 }
@@ -414,8 +414,8 @@ select {
   border: 1px solid var(--input);
   border-radius: 8px;
   padding: 11px;
-  background: white;
-  color: var(--navy);
+  background: var(--card);
+  color: var(--foreground);
 }
 button {
   background: var(--navy);
@@ -430,8 +430,8 @@ button:disabled {
   cursor: not-allowed;
 }
 .ghost {
-  color: var(--navy);
-  background: white;
+  color: var(--foreground);
+  background: var(--card);
   white-space: nowrap;
 }
 .live,
@@ -448,7 +448,7 @@ button:disabled {
   font-weight: 800;
 }
 .badge {
-  color: #146440;
+  color: var(--success);
   font-size: 11px;
   font-weight: 800;
 }
@@ -483,11 +483,11 @@ button:disabled {
 }
 .link span {
   font-size: 12px;
-  color: #5e738e;
+  color: var(--muted-foreground);
 }
 .error {
-  color: #8e2038;
-  background: #fff0f2;
+  color: var(--destructive);
+  background: var(--error-bg);
   padding: 10px;
   border-radius: 8px;
 }

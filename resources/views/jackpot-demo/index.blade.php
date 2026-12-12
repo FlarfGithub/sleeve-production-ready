@@ -5,17 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Jackpot Engine - Demo</title>
-    <style>
+    @include('theme')
+<style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: #0a0a0a;
-            color: #e0e0e0;
+            background: var(--background);
+            color: var(--foreground);
             line-height: 1.6;
         }
         .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
         header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            background: linear-gradient(135deg, #4158b4 0%, #764ba2 100%);
             padding: 40px 20px;
             text-align: center;
             border-radius: 12px;
@@ -24,8 +26,8 @@
         h1 { font-size: 2.5em; margin-bottom: 10px; }
         .subtitle { opacity: 0.9; font-size: 1.1em; }
         .section {
-            background: #1a1a1a;
-            border: 1px solid #333;
+            background: var(--card);
+            border: 1px solid var(--border);
             border-radius: 12px;
             padding: 30px;
             margin-bottom: 30px;
@@ -33,8 +35,8 @@
         h2 {
             font-size: 1.5em;
             margin-bottom: 20px;
-            color: #667eea;
-            border-bottom: 2px solid #667eea;
+            color: var(--link);
+            border-bottom: 2px solid #4158b4;
             padding-bottom: 10px;
         }
         .form-group { margin-bottom: 20px; }
@@ -42,7 +44,7 @@
             display: block;
             margin-bottom: 8px;
             font-weight: 500;
-            color: #b0b0b0;
+            color: var(--hint);
         }
         input[type="file"],
         input[type="text"],
@@ -50,18 +52,18 @@
         select {
             width: 100%;
             padding: 12px;
-            background: #2a2a2a;
-            border: 1px solid #444;
+            background: var(--muted);
+            border: 1px solid var(--border);
             border-radius: 6px;
-            color: #e0e0e0;
+            color: var(--foreground);
             font-size: 14px;
         }
         input:focus, select:focus {
             outline: none;
-            border-color: #667eea;
+            border-color: var(--link);
         }
         button {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #4158b4 0%, #764ba2 100%);
             color: white;
             border: none;
             padding: 12px 24px;
@@ -78,8 +80,9 @@
             transform: none;
         }
         .btn-secondary {
-            background: #2a2a2a;
-            border: 1px solid #444;
+            color: var(--foreground);
+            background: var(--muted);
+            border: 1px solid var(--border);
         }
         .status {
             padding: 12px;
@@ -87,30 +90,30 @@
             margin-bottom: 15px;
             border-left: 4px solid;
         }
-        .status.success { background: #1a3a1a; border-color: #4caf50; }
-        .status.error { background: #3a1a1a; border-color: #f44336; }
-        .status.info { background: #1a2a3a; border-color: #2196f3; }
-        .status.warning { background: #3a3a1a; border-color: #ff9800; }
+        .status.success { background: var(--muted); border-color: #4caf50; }
+        .status.error { background: var(--muted); border-color: #f44336; }
+        .status.info { background: var(--muted); border-color: #2196f3; }
+        .status.warning { background: var(--muted); border-color: #ff9800; }
         .hidden { display: none; }
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
         .card {
-            background: #2a2a2a;
-            border: 1px solid #444;
+            background: var(--muted);
+            border: 1px solid var(--border);
             border-radius: 8px;
             padding: 20px;
         }
-        .card h3 { margin-bottom: 10px; color: #667eea; }
+        .card h3 { margin-bottom: 10px; color: var(--link); }
         .progress {
             width: 100%;
             height: 8px;
-            background: #2a2a2a;
+            background: var(--muted);
             border-radius: 4px;
             overflow: hidden;
             margin: 10px 0;
         }
         .progress-bar {
             height: 100%;
-            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(90deg, #4158b4 0%, #764ba2 100%);
             transition: width 0.3s;
         }
         .video-preview {
@@ -120,7 +123,7 @@
             margin-top: 10px;
         }
         pre {
-            background: #0a0a0a;
+            background: var(--background);
             padding: 15px;
             border-radius: 6px;
             overflow-x: auto;
@@ -134,6 +137,7 @@
             font-weight: 500;
             margin-right: 8px;
         }
+        .badge { color: #071127; }
         .badge.queued { background: #2196f3; }
         .badge.running { background: #ff9800; }
         .badge.completed { background: #4caf50; }
@@ -143,6 +147,7 @@
 <body>
     <div class="container">
         <header>
+            <button type="button" data-theme-toggle>Theme</button>
             <h1>🎬 Jackpot Engine Demo</h1>
             <p class="subtitle">Automatic A/B vertical video generation from music releases</p>
         </header>
@@ -205,7 +210,7 @@
             <div class="form-group">
                 <label>Chorus Start Time (ms)</label>
                 <input type="number" id="chorusStart" min="0" placeholder="Automatic" step="1">
-                <small style="color: #888;">Leave blank for 38 seconds when it fits, otherwise 0.</small>
+                <small style="color: var(--hint);">Leave blank for 38 seconds when it fits, otherwise 0.</small>
             </div>
 
             <div class="form-group">
@@ -446,7 +451,7 @@
                     <h3>Variant ${variant.variant_id} (${variant.duration_ms / 1000}s)</h3>
                     <video controls playsinline preload="metadata" class="video-preview"
                         poster="${variant.poster_url || ''}" src="${variant.export_url}"></video>
-                    <p><a style="color: #92ccff" href="${variant.export_url}" download>Download MP4</a></p>
+                    <p><a style="color: var(--link)" href="${variant.export_url}" download>Download MP4</a></p>
                 </div>
             `).join('')}</div>`;
         }

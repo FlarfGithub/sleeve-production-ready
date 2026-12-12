@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>{{ $link->name }} | Sleeve</title>
+@include('theme')
 <style>
-*{box-sizing:border-box}body{background:#101214;color:#f7f7f3;font:16px/1.55 system-ui;margin:0}main{max-width:44rem;margin:auto;padding:2rem 1.2rem;overflow-wrap:anywhere}header{display:flex;justify-content:space-between;gap:1rem;align-items:center;color:#c2f68b}h1{font-size:2.5rem;line-height:1.1;margin:2rem 0 0}h2{font-size:1.4rem;margin:2rem 0 0}p{color:#c4c6c8;margin:.6rem 0 1.5rem}section{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:.7rem;padding:1rem 0;border-top:1px solid #393c40}button{font:inherit;font-weight:650;padding:.65rem 1rem;border:none;background:#c2f68b;color:#141617;border-radius:6px;cursor:pointer}button:disabled{opacity:.55;cursor:default}output{color:#ffcf84;display:block;margin-top:1rem}
+*{box-sizing:border-box}body{background:var(--background);color:var(--foreground);font:16px/1.55 system-ui;margin:0}main{max-width:44rem;margin:auto;padding:2rem 1.2rem;overflow-wrap:anywhere}header{display:flex;justify-content:space-between;gap:1rem;align-items:center;color:var(--success)}h1{font-size:2.5rem;line-height:1.1;margin:2rem 0 0}h2{font-size:1.4rem;margin:2rem 0 0}p{color:var(--hint);margin:.6rem 0 1.5rem}section{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:.7rem;padding:1rem 0;border-top:1px solid var(--border)}button{font:inherit;font-weight:650;padding:.65rem 1rem;border:none;background:#c2f68b;color:#141617;border-radius:6px;cursor:pointer}button:disabled{opacity:.55;cursor:default}output{color:var(--warning);display:block;margin-top:1rem}
 </style></head>
 <body><main>
 <header><strong>sleeve</strong><span>{{ $link->name }}</span></header>

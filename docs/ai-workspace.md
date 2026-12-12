@@ -18,7 +18,11 @@ Pentru utilizare reală, numai după aprobarea politicilor de date și a bugetul
 | Groq | [Groq Console](https://console.groq.com/keys) → `GROQ_API_KEY`; `GROQ_STT_MODEL=whisper-large-v3-turbo`, cu `verbose_json` și marcaje temporale. Instalează FFprobe în PATH și PHP fileinfo. | Un fișier MP3/WAV selectat separat, maximum 60 s și 2.929 KiB. Se transmite conținutul original, inclusiv eventualele metadate audio, cu nume generic. Verifică limitele PHP și proxy pentru multipart. Cu timpi valizi, asistentul afișează o ciornă editabilă de subtitrări și descarcă SRT generat în browser. |
 | fal | [Cheie fal](https://fal.ai/docs/documentation/setting-up/authentication) → `FAL_KEY`, nu `FAL_API_KEY`. Este necesar accesul la `fal-ai/flux/schnell`. | Doar descrierea tastată, maximum 2.000 de caractere. O schiță PNG de 1.000 × 1.000, nu o copertă aprobată. `FAL_EDITORIAL_MODEL` nu se folosește pentru imagine. |
 
-## Flux și limite
+## Album Engine
+
+În [editorul de copertă](album-engine.md#making-a-cover-from-a-prompt), **Generate cover** și **Generate background** trimit direct promptul. Nu există o bifă suplimentară. Furnizorii LIVE pot taxa generarea. Verificarea și încărcarea imaginii sunt automate. O cerere aflată în lucru se reia după reîncărcarea paginii pe baza ID-ului salvat. Aprobarea albumului și salvarea copertei rămân acțiuni separate.
+
+## Flux și limite pentru asistentul de lansare
 
 Pentru fiecare trimitere LIVE, artistul confirmă drepturile, transferul și posibilele costuri, apoi apasă butonul furnizorului. Schimbarea datelor anulează bifarea. Textele pot fi editate și copiate, dar nu se salvează sau publică automat. Nu folosi materiale fără drepturi; elimină metadatele nedorite înainte de upload. Verifică retenția și tarifele fiecărui serviciu. La timeout verifică istoricul furnizorului înainte de a retrimite: cererea poate fi deja facturată.
 
@@ -31,7 +35,7 @@ Contracte oficiale: [Gemini `generateContent`](https://ai.google.dev/api/generat
 ## Acceptare pe staging
 
 1. Verifică separat loginul, accesul la lansare și afișarea stării LIVE pentru fiecare furnizor activat. Starea LIVE confirmă configurația, nu validitatea cheii.
-2. Trimite cu acord explicit câte un input de test fără date private: note fictive la Gemini, o înregistrare scurtă autorizată la Groq și un brief abstract la fal. Confirmă textul complet, transcrierea și traseul fal `Queued → Check result → Use background → Save as album cover`. Reîncarcă albumul și verifică PNG-ul. Un răspuns fal valid nu confirmă singur că browserul poate prelua imaginea prin CORS.
+2. Trimite cu acord explicit câte un input de test fără date private: note fictive la Gemini, o înregistrare scurtă autorizată la Groq și un brief abstract la fal. Confirmă textul complet, transcrierea și traseul fal `Create with Sleeve → Create from a prompt → Auto → Generate cover → afișare automată pe canvas → Save as album cover`. Reîncarcă albumul și verifică PNG-ul. Verifică încărcarea prin proxy-ul privat și faptul că reluarea nu trimite un prompt nou.
 3. Rulează același traseu de album → Jackpot → export → Hub cu `SLEEVE_AI_MODE=mock`; niciun pas obligatoriu nu depinde de generare externă. Nu activa chei pe demo dacă verificarea live nu a trecut.
 
 ## Verificare fără furnizori

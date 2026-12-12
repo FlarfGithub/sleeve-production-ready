@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Album Engine | Sleeve</title>
+@include('theme')
 <style>
 * { box-sizing:border-box }
 [hidden] { display:none !important }
-body { margin:0; background:#f6f6f2; color:#1b1b19; font:15px/1.45 'Manrope Variable','Helvetica Neue',Arial,sans-serif }
-header { background:white; border-bottom:1px solid #ddd }
+body { margin:0; background:var(--background); color:var(--foreground); font:15px/1.45 'Manrope Variable','Helvetica Neue',Arial,sans-serif }
+header { background:var(--card); border-bottom:1px solid var(--border) }
 main,header>div { width:min(1060px,92%); margin:auto; padding:18px 0 }
 .row { display:flex; flex-wrap:wrap; align-items:center; gap:10px }
 .split { justify-content:space-between }
@@ -17,35 +18,35 @@ main,header>div { width:min(1060px,92%); margin:auto; padding:18px 0 }
 h1,h2,p { margin:0 }
 h1 { font-size:32px }
 h2 { font-size:21px }
-small,p { color:#61615a; font-size:14px }
-button,input,select { max-width:100%; min-width:0; min-height:44px; padding:10px 13px; border:1px solid #cecec7; border-radius:8px; background:white; font:inherit; color:inherit }
+small,p { color:var(--hint); font-size:14px }
+button,input,select { max-width:100%; min-width:0; min-height:44px; padding:10px 13px; border:1px solid var(--border); border-radius:8px; background:var(--card); font:inherit; color:inherit }
 button { cursor:pointer; font-weight:700 }
-button:hover { background:#eee }
+button:hover { background:var(--muted) }
 button:disabled { opacity:.46; cursor:default }
 :focus-visible { outline:3px solid #be3c18; outline-offset:2px }
 .primary { background:#1b1b19; color:white; border:0 }
 .primary:hover { background:#41413c }
-.danger,#error { color:#a12e10 }
+.danger,#error { color:var(--danger) }
 #library { max-width:min(100%,320px) }
 #message,#error { margin:10px 0; overflow-wrap:anywhere }
-.layout { display:grid; grid-template-columns:minmax(240px,1fr) minmax(0,2fr); gap:36px; border-top:1px solid #d6d6ce; margin:18px 0; padding-top:24px }
+.layout { display:grid; grid-template-columns:minmax(240px,1fr) minmax(0,2fr); gap:36px; border-top:1px solid var(--border); margin:18px 0; padding-top:24px }
 section,form { min-width:0 }
 form { display:grid; gap:12px; align-content:start }
 form input { display:block; width:100%; margin-top:4px }
-#art { width:100%; max-width:230px; aspect-ratio:1; display:grid; place-items:center; border:1px dashed #a5a59e; border-radius:8px; overflow:hidden; background:#eaeae4 }
+#art { width:100%; max-width:230px; aspect-ratio:1; display:grid; place-items:center; border:1px dashed #a5a59e; border-radius:8px; overflow:hidden; background:var(--muted) }
 img { width:100%; display:block }
 #tracks { padding:0; list-style:none; margin:16px 0 }
-li { border-top:1px solid #d6d6ce; padding:10px 0 }
+li { border-top:1px solid var(--border); padding:10px 0 }
 li button { min-width:44px }
-.play { border:none; background:#ff5028; border-radius:50% }
+.play { border:none; color:#161616; background:#ff704b; border-radius:50% }
 .name { flex:1; min-width:110px; overflow-wrap:anywhere }
 #summary { overflow-wrap:anywhere; margin:12px 0 }
 #player { width:100%; margin-bottom:10px }
-#review { margin-top:22px; border-top:1px solid #d6d6ce; padding:16px 0; display:grid; gap:12px }
+#review { margin-top:22px; border-top:1px solid var(--border); padding:16px 0; display:grid; gap:12px }
 #consent { min-height:auto; width:18px; height:18px }
 #issues { white-space:pre-line }
 #review button { justify-self:start }
-#state { color:#296048; font-weight:700 }
+#state { color:var(--success); font-weight:700 }
 @media(max-width:760px) {
 .layout { grid-template-columns:minmax(0,1fr); gap:24px }
 h1 { font-size:26px }
@@ -57,7 +58,7 @@ li .name { flex-basis:60% }
 <body>
 <header><div class="row split">
     <strong class="brand">Sleeve</strong>
-    <div class="row"><span id="mode">Local · this browser only</span><button id="switch">Connect API</button></div>
+    <div class="row"><span id="mode">Local · this browser only</span><button type="button" data-theme-toggle>Theme</button><button id="switch">Connect API</button></div>
 </div></header>
 <main>
     <div class="row split">

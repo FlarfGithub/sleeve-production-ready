@@ -67,6 +67,6 @@ svg { position: absolute; top: 4px; width: 100%; height: 48px; stroke: #758eab; 
 .elapsed { stroke: var(--deep-blue); clip-path: inset(0 calc(100% - var(--progress)) 0 0); }
 input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; opacity: 0; }
 input:disabled { cursor: default; }
-small { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 12px; color: #536882; font-weight: 600; }
+small { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 12px; color: var(--muted-foreground); font-weight: 600; }
 small span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
 </style>

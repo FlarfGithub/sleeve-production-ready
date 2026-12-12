@@ -1,4 +1,4 @@
-export async function request<T = Record<string, unknown>>(path: string, method = "GET", data?: object): Promise<T> {
+export async function request<T = Record<string, unknown>>(path: string, method = "GET", data?: object, signal?: AbortSignal): Promise<T> {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]');
   const token = meta?.content;
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -7,7 +7,7 @@ export async function request<T = Record<string, unknown>>(path: string, method 
     headers["X-CSRF-TOKEN"] = token;
   }
   if (data && !(data instanceof FormData)) headers["Content-Type"] = "application/json";
-  const response = await fetch(path, { method, headers, credentials: "same-origin", redirect: "error", body: data instanceof FormData ? data : data ? JSON.stringify(data) : undefined });
+  const response = await fetch(path, { signal, method, headers, credentials: "same-origin", redirect: "error", body: data instanceof FormData ? data : data ? JSON.stringify(data) : undefined });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     const errors = Object.values(result.errors ?? {}).flat().filter((x): x is string => typeof x === "string");

@@ -642,9 +642,9 @@ onBeforeUnmount(() => {
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: white;
+  background: var(--card);
   overflow: hidden;
-  color: var(--navy);
+  color: var(--foreground);
   font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -717,7 +717,7 @@ small {
   display: grid;
   place-items: center;
   padding: 20px;
-  background-color: #edf2f8;
+  background-color: var(--muted);
   background-image: radial-gradient(#cedaea 1px, transparent 1px);
   background-size: 14px 14px;
 }
@@ -866,7 +866,7 @@ input[type='range'] {
 }
 .play:hover:enabled,
 .generate:hover:enabled {
-  background: var(--deep-blue);
+  background: #234f87;
 }
 .track {
   position: relative;
@@ -894,7 +894,7 @@ input[type='range'] {
   top: -3px;
   height: 40px;
   width: 2px;
-  background: var(--deep-blue);
+  background: #234f87;
   pointer-events: none;
 }
 .cue input[type='range'] {

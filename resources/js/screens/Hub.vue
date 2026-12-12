@@ -247,7 +247,7 @@ function request(values: Record<string, string>) {
   border-radius: 11px;
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, #d9e7fa, #f2f6fe);
+  background: linear-gradient(135deg, var(--accent), var(--muted));
 }
 .poster {
   width: 52%;

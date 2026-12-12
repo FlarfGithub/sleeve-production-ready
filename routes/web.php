@@ -107,7 +107,7 @@ Route::middleware(['auth', 'verified'])->group(function () use ($authPage) {
     Route::prefix('api/workspace/albums/{releaseId}/ai')->whereNumber('releaseId')
         ->name('workspace.album-ai.')->controller(\App\Http\Controllers\WorkspaceAiController::class)->group(function () {
             Route::get('/', 'options')->name('options')->middleware('throttle:60,1,album-ai-options:');
-            Route::post('/{action}', 'submit')->where('action', 'cover-draft')->name('submit')
+            Route::post('/{action}', 'submit')->whereIn('action', ['cover-draft', 'cover-design'])->name('submit')
                 ->middleware('throttle:6,10,workspace-ai:');
             Route::post('/cover-draft/{requestId}', 'coverResult')->whereUuid('requestId')->name('result')
                 ->middleware('throttle:15,1,workspace-ai-result:');

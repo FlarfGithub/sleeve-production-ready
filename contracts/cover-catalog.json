@@ -1,0 +1,10 @@
+{
+  "genres": [
+    "Electronic", "Hip Hop", "Pop", "Rock", "R&B", "Jazz",
+    "Ambient", "Indie", "Heavy Metal", "Latin", "Experimental"
+  ],
+  "directions": [
+    "Noir", "Neon", "Editorial", "Minimal", "Analog",
+    "Chrome", "Dream", "Brutalist", "Cinema", "Future"
+  ]
+}

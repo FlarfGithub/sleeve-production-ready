@@ -283,7 +283,7 @@ function submit() {
 
 <style scoped>
 .account-shade { position: fixed; inset: 0; z-index: 100; background: #17171588; display: grid; place-items: center; }
-.account { width: min(420px, 94vw); max-height: 94dvh; overflow: auto; overscroll-behavior: contain; padding: 24px; background: white; border-radius: 19px; overflow-wrap: anywhere; outline: none; }
+.account { width: min(420px, 94vw); max-height: 94dvh; overflow: auto; overscroll-behavior: contain; padding: 24px; background: var(--card); border-radius: 19px; overflow-wrap: anywhere; outline: none; }
 .account-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .account-title h2 { margin: 0; letter-spacing: 0; }
 .account :deep(form), fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }

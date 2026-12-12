@@ -2,11 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { Head } from "@inertiajs/vue3";
 import {
-  ArrowLeft,
+  Sparkles,
   ArrowDown,
   ArrowUp,
   Check,
-  Disc3,
+
   ImagePlus,
   GripVertical,
   RotateCcw,
@@ -34,9 +34,9 @@ import {
 } from "../lib/album";
 import Destinations from "./Destinations.vue";
 import type { CoverDraft } from "@/lib/coverDesign";
+import CoverTile from "../components/CoverTile.vue";
 import AlbumCoverStudio from "../components/AlbumCoverStudio.vue";
 import AlbumTimeline from "../components/AlbumTimeline.vue";
-import LanguagePicker from "@/components/LanguagePicker.vue";
 import { tr } from "@/lib/i18n";
 import { albumIssue } from "@/lib/albumCopy";
 
@@ -47,6 +47,7 @@ const library = ref<Summary[]>([]);
 const album = ref<Album>();
 const url = computed(() => `${base}/${album.value?.id}`);
 const revision = ref(Date.now());
+const coverChanged = ref(false);
 const coverMode = ref<"upload" | "studio">("upload");
 const busy = ref(false);
 const consent = ref(false);
@@ -101,7 +102,8 @@ function open(record?: Album) {
     else library.value[index] = record;
   }
   if (switched) {
-    coverMode.value = record?.has_cover ? "upload" : "studio";
+    coverChanged.value = false;
+    coverMode.value = !record || record.has_cover ? "upload" : "studio";
     retry.value = undefined;
     resetDrag();
     history.replaceState(
@@ -114,7 +116,7 @@ function open(record?: Album) {
 
 function select(id?: number) {
   if (busy.value || (id !== undefined && id === album.value?.id)) return;
-  if ((dirty.value || renamed.value || retry.value) && !confirm(tr('Discard unsaved edits and pending uploads?', 'Renunți la modificările nesalvate și la fișierele în așteptare?', '¿Descartar cambios sin guardar y archivos pendientes?', 'Abandonner les modifications et les fichiers en attente ?'))) return;
+  if ((coverChanged.value || dirty.value || renamed.value || retry.value) && !confirm(tr('Discard unsaved edits and pending uploads?', 'Renunți la modificările nesalvate și la fișierele în așteptare?', '¿Descartar cambios sin guardar y archivos pendientes?', 'Abandonner les modifications et les fichiers en attente ?'))) return;
   return act(async () =>
     open(id === undefined ? undefined : await request<Album>(`${base}/${id}`)),
   );
@@ -174,6 +176,7 @@ function upload(event: Event, kind: "cover" | "audio") {
     retry.value = uploadBatch(files);
     return resume();
   }
+  if (coverChanged.value && !confirm(tr('Replace the unsaved design?', 'Înlocuiești designul nesalvat?', '¿Reemplazar el diseño sin guardar?', 'Remplacer la création non enregistrée ?'))) return;
   return saveCover(files[0]);
 }
 
@@ -189,6 +192,7 @@ function saveCover(cover: Blob, draft?: CoverDraft) {
       }
     }
     open(await request<Album>(url.value + '/cover', 'POST', data));
+    coverChanged.value = false;
     revision.value = Math.max(Date.now(), revision.value + 1);
     message.value = () => tr('Cover saved.', 'Copertă salvată.', 'Portada guardada.', 'Pochette enregistrée.');
   });
@@ -281,11 +285,7 @@ async function play(track?: Track) {
 </script>
 <template>
   <Head title="Album Engine" />
-  <main class="albums">
-    <nav>
-      <a href="/workspace"><ArrowLeft /> {{ tr('Workspace', 'Spațiu de lucru', 'Espacio de trabajo', 'Espace de travail') }}</a><a href="/workspace/artist">{{ tr('Artist website', 'Site-ul artistului', 'Sitio del artista', 'Site de l’artiste') }}</a>
-      <LanguagePicker />
-    </nav>
+  <main class="albums" :class="{ designing: album && coverMode === 'studio' }">
     <header>
       <h1>Album Engine<span>.</span></h1>
       <select
@@ -301,23 +301,23 @@ async function play(track?: Track) {
       </select>
       <button :disabled="busy" @click="select()"><Plus />{{ tr('New album', 'Album nou', 'Nuevo álbum', 'Nouvel album') }}</button>
     </header>
-    <div class="notice" aria-live="polite">
+    <div v-if="busy || error || message()" class="notice" aria-live="polite">
       <span v-if="error" role="alert">{{ error }}</span
       ><template v-else>{{ message() || (busy ? tr('Loading…', 'Se încarcă…', 'Cargando…', 'Chargement…') : "") }}</template>
     </div>
     <div v-if="album" class="album-journey" aria-label="Album production steps">
       <span class="journey-step done">01 · Album details</span>
-      <button type="button" class="journey-step" :class="{done:album.has_cover}" @click="coverMode = 'studio'">02 · Art direction {{ album.has_cover ? '✓' : '→' }}</button>
+      <span class="journey-step" :class="{done:album.has_cover}">02 · Art direction</span>
       <span class="journey-step" :class="{done:album.tracks.length >= 2}">03 · Audio {{ album.tracks.length }}/2+</span>
       <span class="journey-step" :class="{done:album.status === 'ready'}">04 · Private approval {{ album.status === 'ready' ? '✓' : '' }}</span>
+      <div class="cover-modes">
+        <button type="button" :disabled="locked" :aria-pressed="coverMode === 'upload'" @click="coverMode = 'upload'"><ImagePlus />{{ tr('Upload cover','Încarcă o copertă','Subir portada','Importer une pochette') }}</button>
+        <button type="button" :disabled="locked" :aria-pressed="coverMode === 'studio'" @click="coverMode = 'studio'"><Sparkles />{{ tr('Create with Sleeve','Creează cu Sleeve','Crea con Sleeve','Créer avec Sleeve') }}</button>
+      </div>
     </div>
     <div class="desk" :class="{ 'design-desk': coverMode === 'studio' && !!album }">
       <section class="sleeve">
-        <div v-if="album" class="actions cover-modes">
-          <button type="button" :disabled="locked" :aria-pressed="coverMode === 'upload'" @click="coverMode = 'upload'">{{ tr('Upload finished cover', 'Încarcă o copertă finală', 'Sube una portada terminada', 'Importer la pochette finale') }}</button>
-          <button type="button" :disabled="locked" :aria-pressed="coverMode === 'studio'" @click="coverMode = 'studio'">{{ tr('Make it with Sleeve', 'Creează cu Sleeve', 'Crea con Sleeve', 'Créer avec Sleeve') }}</button>
-        </div>
-        <AlbumCoverStudio v-if="album && coverMode === 'studio'" :key="`${album.id}:${revision}`" :endpoint="url" :saved="album.cover_design" :title="album.title" :artist="album.artist" :disabled="locked" @save="saveCover" />
+        <AlbumCoverStudio v-if="album" v-show="coverMode === 'studio'" :key="`${album.id}:${revision}`" :endpoint="url" :saved="album.cover_design" :title="album.title" :artist="album.artist" :disabled="locked" @save="saveCover" @changed="coverChanged = $event" />
         <template v-if="coverMode === 'upload'">
         <div class="art" :class="{ playing }">
           <img
@@ -326,9 +326,7 @@ async function play(track?: Track) {
             :src="`${url}/cover?v=${revision}`"
             :alt="tr('Album cover', 'Coperta albumului', 'Portada del álbum', 'Pochette de l’album')"
           />
-          <div v-else class="placeholder">
-            <Disc3 /><strong>{{ form.title || tr('Untitled', 'Fără titlu', 'Sin título', 'Sans titre') }}</strong><span>{{ form.artist }}</span>
-          </div>
+          <CoverTile v-else :size="720" id="6-0" class="placeholder" :fonts-ready="true" :title="form.title || tr('Untitled','Fără titlu','Sin título','Sans titre')" :artist="form.artist" />
         </div>
         <label v-if="album" class="picker"
           ><ImagePlus />{{ album.has_cover ? tr('Replace cover', 'Schimbă coperta', 'Cambiar portada', 'Changer la pochette') : tr('Add cover', 'Adaugă copertă', 'Añadir portada', 'Ajouter une pochette')
@@ -518,13 +516,14 @@ async function play(track?: Track) {
   </main>
 </template>
 <style scoped>
-.cover-modes { margin-bottom: 12px; }
-.album-journey { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 18px; }
-.journey-step { display:inline-flex; align-items:center; padding:8px 12px; background:#eeeae2; border:1px solid #dbd5c9; border-radius:999px; font-size:.8rem; color:#5f5a51; }
-.journey-step.done { background:#e2eee5; border-color:#a1c9ad; color:#254a35; }
-.cover-modes button[aria-pressed=true] { background: #242822; color: white; }
+.cover-modes { display:flex; margin-left:auto; background:var(--card); border:1px solid var(--border); border-radius:11px;padding:3px }
+.cover-modes button { font-size:12px; background:transparent; color:var(--muted-foreground); padding:9px 11px;gap:6px }
+.album-journey { display:flex; flex-wrap:wrap;align-items:center;gap:7px;margin:15px 0; }
+.journey-step { display:inline-flex; align-items:center; padding:6px 10px;font-weight:700; background:var(--card); border:1px solid var(--border); border-radius:999px; font-size:11px; color:var(--muted-foreground); }
+.journey-step.done { background:var(--success-bg); border-color:var(--success); color:var(--success); }
+.cover-modes button[aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); }
 .cover-thumb { object-fit: contain; }
-.handle {cursor:grab;color:#476280;padding:8px 2px;user-select:none}
+.handle {cursor:grab;color:var(--muted-foreground);padding:8px 2px;user-select:none}
 .handle:active {cursor:grabbing}
 .target {box-shadow:inset 0 -3px var(--deep-blue);background:var(--ice-blue)}
 .retry {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px}
@@ -535,7 +534,7 @@ async function play(track?: Track) {
   width: min(1140px, 100%);
   margin: auto;
   padding: 24px;
-  color: var(--navy);
+  color: var(--foreground);
   animation: sleeve-rise 0.4s var(--sleeve-ease);
 }
 nav,
@@ -562,17 +561,18 @@ nav {
   font-weight: 750;
 }
 header {
-  padding: 28px 0 18px;
+  padding: 0 0 16px;
   border-bottom: 1px solid var(--border);
+  margin-bottom:16px;
 }
 h1 {
-  font-size: 40px;
+  font-size: 32px;
   line-height: 1.2;
   font-weight: 850;
   flex: 1 1 300px;
 }
 h1 span {
-  color: #3879dc;
+  color: var(--ring);
 }
 h2 {
   font-weight: 850;
@@ -581,7 +581,7 @@ h2 {
 }
 small {
   font-size: 12px;
-  color: #536882;
+  color: var(--muted-foreground);
   font-weight: 600;
 }
 .notice {
@@ -590,7 +590,7 @@ small {
   z-index: 3;
   min-height: 36px;
   background: var(--background);
-  color: #15644e;
+  color: var(--success);
   font-weight: 700;
   font-size: 14px;
   padding: 8px 0;
@@ -598,7 +598,7 @@ small {
 }
 .notice span,
 .danger {
-  color: #a3213b;
+  color: var(--destructive);
 }
 .desk {
   display: grid;
@@ -607,12 +607,27 @@ small {
   align-items: start;
 }
 .design-desk {
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 4%;
+  grid-template-columns: minmax(0,1fr);
+  gap:24px;
+}
+.albums.designing {width:min(1580px,100%)}
+.design-desk .sleeve {position:static}
+.desk>section:last-child {padding:clamp(16px,2vw,28px);background:var(--card);border:1px solid var(--border);border-radius:16px}
+.design-desk>section:last-child {width:min(940px,100%);margin:auto}
+@media(max-width:760px) {
+  .albums.designing {padding:10px}
+  header button {font-size:12px;padding:12px}
+  .cover-modes {margin-inline:auto}
+  .album-journey {justify-content:center}
+  .cover-modes button {padding:8px;font-size:11px}
+  .journey-step {font-size:10px;padding:4px 7px}
+  .album-journey {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cover-modes {grid-column:1/-1}
 }
 .sleeve {
   position: sticky;
   top: 52px;
+  min-width:0;
 }
 .art {
   position: relative;
@@ -648,32 +663,6 @@ small {
   box-shadow: 0 10px 18px #101f3e20;
   animation: sleeve-rise 0.4s var(--sleeve-ease);
 }
-.placeholder {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 9%;
-  background: var(--stage-blue);
-  overflow: hidden;
-}
-.placeholder strong {
-  font-size: 28px;
-  line-height: 1.1;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.placeholder span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.placeholder svg {
-  width: 36px;
-  height: 36px;
-}
 button,
 .picker {
   font-weight: 750;
@@ -682,16 +671,16 @@ button,
   border-radius: 8px;
   justify-content: center;
   padding: 12px 16px;
-  background: var(--navy);
-  color: white;
+  background: var(--primary);
+  color: var(--primary-foreground);
   transition:
     background 0.18s,
     translate 0.18s;
 }
 button:hover:not(:disabled),
 .picker:hover {
-  background: var(--deep-blue);
-  color: white;
+  background: var(--accent);
+  color: var(--accent-foreground);
   translate: 0 -1px;
 }
 button:disabled,
@@ -726,8 +715,8 @@ input:not([type="checkbox"]) {
   min-width: 0;
   max-width: 100%;
   border: 1px solid var(--input);
-  background: white;
-  color: var(--navy);
+  background: var(--card);
+  color: var(--foreground);
   padding: 11px;
   border-radius: 7px;
   font-size: 15px;
@@ -793,7 +782,7 @@ li input,
   text-align: left;
 }
 .danger {
-  color: #a3213b;
+  color: var(--destructive);
 }
 .selected {
   background: var(--ice-blue);
@@ -825,9 +814,8 @@ li input,
     margin-right: auto;
     translate: -10% 0;
   }
-  .placeholder strong {
-    font-size: 22px;
-  }
+  header h1 {flex-basis:100%}
+  header select {width:0;flex:1 1 95px}
   h1 {
     font-size: 30px;
   }
@@ -849,15 +837,4 @@ li input,
     padding: 11px;
   }
 }
-:global([data-theme="dark"]) .albums { color:var(--foreground); }
-:global([data-theme="dark"]) .albums :is(input:not([type="checkbox"]), select, textarea) { background:var(--card); color:var(--foreground); border-color:var(--input); }
-:global([data-theme="dark"]) .albums small { color:var(--muted-foreground); }
-:global([data-theme="dark"]) .albums .notice { color:#91ebba; }
-:global([data-theme="dark"]) .albums .notice span,:global([data-theme="dark"]) .albums .danger { color:#ffb1ba; }
-:global([data-theme="dark"]) .albums .journey-step { background:#1b2c42; color:#c0d0e4; border-color:#3a506b; }
-:global([data-theme="dark"]) .albums .journey-step.done { background:#173f39; color:#aff0d0; border-color:#347e66; }
-:global([data-theme="dark"]) .albums .picker { background:var(--ice-blue); color:var(--foreground); }
-:global([data-theme="dark"]) .albums button:not(.danger):not(.quiet) { background:#274769; color:#ecf6ff; }
-:global([data-theme="dark"]) .albums button:hover:not(:disabled) { background:#37638c; }
-:global([data-theme="dark"]) .albums .placeholder { color:var(--foreground); }
 </style>

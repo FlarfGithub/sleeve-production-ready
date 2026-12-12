@@ -9,12 +9,23 @@ export function readTheme(): ThemeMode {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-export function applyTheme(mode: ThemeMode): void {
+function renderTheme(mode: ThemeMode): void {
   document.documentElement.dataset.theme = mode;
   document.documentElement.classList.toggle('dark', mode === 'dark');
   document.documentElement.style.colorScheme = mode;
-  try { localStorage.setItem(themeKey, mode); } catch { /* Still apply for this session. */ }
   window.dispatchEvent(new CustomEvent('sleeve-theme', { detail: mode }));
 }
 
-export function initTheme(): void { applyTheme(readTheme()); }
+export function applyTheme(mode: ThemeMode): void {
+  try { localStorage.setItem(themeKey, mode); } catch { /* Apply for this session. */ }
+  renderTheme(mode);
+}
+
+export function initTheme(): void {
+  const sync = () => renderTheme(readTheme());
+  sync();
+  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', sync);
+  window.addEventListener('storage', event => {
+    if (event.key === themeKey || event.key === null) sync();
+  });
+}

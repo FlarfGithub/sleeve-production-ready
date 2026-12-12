@@ -378,7 +378,7 @@ async function send(action: Action) {
 <style scoped>
 .bell {
   position: relative;
-  background: white;
+  background: var(--card);
   box-shadow: none;
 }
 .bell i {

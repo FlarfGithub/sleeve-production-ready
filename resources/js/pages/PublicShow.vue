@@ -120,7 +120,7 @@ const date = computed(() => new Date(props.show.date + 'T12:00:00Z').toLocaleDat
 <style scoped>
 @media(max-width:700px){.event .stage{grid-template-columns:1fr;padding:30px 0}}
 header, footer { flex-wrap: wrap }
-.event { min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto; padding: clamp(20px, 5vw, 70px); background: var(--navy); color: var(--ice-blue); overflow: hidden }
+.event { min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto; padding: clamp(20px, 5vw, 70px); background: var(--navy); color: var(--sidebar-foreground); overflow: hidden }
 header, footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; position: relative; z-index: 1 }
 .brand { font-size: clamp(30px, 4vw, 48px); font-weight: 850; letter-spacing: -.09em; color: white }
 .brand span, h1 span { color: var(--light-blue) }
@@ -131,23 +131,23 @@ h1 { font-size: clamp(45px, 7vw, 100px); font-weight: 850; line-height: .98; let
 .intro p { font-size: 20px; color: #c4d6ef }
 .details { display: grid; gap: 8px; margin-top: 30px; color: var(--light-blue) }
 .details strong { font-size: 25px }
-.ticket { border-radius: 16px; background: var(--background); color: var(--navy); padding: clamp(24px, 4vw, 40px); box-shadow: 0 40px 90px #070d2080; display: grid; gap: 13px; min-width: 0 }
+.ticket { border-radius: 16px; background: var(--background); color: var(--foreground); padding: clamp(24px, 4vw, 40px); box-shadow: 0 40px 90px #070d2080; display: grid; gap: 13px; min-width: 0 }
 .ticket .eyebrow { color: var(--deep-blue) }
 h2 { font-size: clamp(32px, 4vw, 58px); letter-spacing: -.06em; font-weight: 850; line-height: 1 }
 h2 em { font-family: Allison, cursive; font-size: 1.25em; color: var(--deep-blue); font-weight: 400 }
-.ticket p { color: #5e738e; line-height: 1.6 }
+.ticket p { color: var(--muted-foreground); line-height: 1.6 }
 .tiers { display: grid; gap: 10px }
 .tier { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer }
 .tier input { margin: 0 }
 .tier strong { font-size: 14px; font-weight: 750 }
-.tier span { font-size: 12px; color: #5e738e }
+.tier span { font-size: 12px; color: var(--muted-foreground) }
 .qr { max-width: 200px; margin: 10px 0 }
 .confirmed { display: grid; gap: 10px }
 .pass { padding: 10px; border: 1px solid var(--border); border-radius: 8px }
-.pass p { margin: 0; font-size: 12px; color: #5e738e }
+.pass p { margin: 0; font-size: 12px; color: var(--muted-foreground) }
 button, .button { background: var(--navy); color: white; border-radius: 8px; padding: 11px 15px; font-weight: 750; border: 1px solid var(--navy); cursor: pointer }
 button:disabled { opacity: .5; cursor: not-allowed }
 .button { display: inline-block; text-decoration: none }
 input, label { display: block; width: 100% }
-input[type="text"], input[type="number"], input[type="date"] { border: 1px solid var(--input); border-radius: 8px; padding: 11px; background: white; color: var(--navy) }
+input[type="text"], input[type="number"], input[type="date"] { border: 1px solid var(--input); border-radius: 8px; padding: 11px; background: var(--card); color: var(--foreground) }
 </style>

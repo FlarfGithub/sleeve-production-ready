@@ -189,10 +189,10 @@ const statusLabel = computed(() => {
 <style scoped>
 .release-overview {
   overflow: hidden;
-  background: white;
+  background: var(--card);
   border: 1px solid var(--border);
   border-radius: 14px;
-  color: var(--navy);
+  color: var(--foreground);
   min-width: 0;
 }
 .hero {
@@ -204,7 +204,7 @@ const statusLabel = computed(() => {
   padding: 28px 24px;
   min-height: 210px;
   background: radial-gradient(ellipse at 86% 54%, #284f83 0%, var(--navy) 62%);
-  color: var(--ice-blue);
+  color: var(--sidebar-foreground);
   isolation: isolate;
   overflow: hidden;
 }
@@ -312,7 +312,7 @@ const statusLabel = computed(() => {
   letter-spacing: -0.035em;
 }
 .muted {
-  color: #5e738e;
+  color: var(--muted-foreground);
   font-size: 12px;
   line-height: 1.5;
   margin: 0;
@@ -320,7 +320,7 @@ const statusLabel = computed(() => {
 .approval {
   font-weight: 800;
   font-size: 11px;
-  color: #186545;
+  color: var(--success);
   white-space: nowrap;
 }
 .distribute {
@@ -380,7 +380,7 @@ const statusLabel = computed(() => {
   display: block;
   font-size: 11px;
   line-height: 1.4;
-  color: #5e738e;
+  color: var(--muted-foreground);
   overflow-wrap: anywhere;
 }
 .tick {
@@ -403,7 +403,7 @@ const statusLabel = computed(() => {
   border: 1px solid var(--border);
   padding: 12px 28px 12px 12px;
   border-radius: 9px;
-  color: var(--navy);
+  color: var(--foreground);
   transition:
     background 0.2s,
     border-color 0.2s,

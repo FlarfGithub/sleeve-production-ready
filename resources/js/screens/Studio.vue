@@ -121,7 +121,7 @@ function publish() {
   <div class="stack enter">
     <Tabs v-model="draft.step" class="workflow">
       <TabsList
-        class="w-full bg-white border h-auto p-1.5 rounded-2xl"
+        class="w-full bg-card border h-auto p-1.5 rounded-2xl"
         :aria-label="tr('Release steps', 'Etapele lansării', 'Etapas del lanzamiento', 'Étapes de la sortie')"
       >
         <TabsTrigger

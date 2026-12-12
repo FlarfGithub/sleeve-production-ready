@@ -155,9 +155,9 @@ input[type='file'], textarea { width: 100%; border: 1px solid var(--input); padd
 input { accent-color: var(--deep-blue); }
 button { background: var(--navy); color: white; border-radius: 8px; padding: 11px 14px; justify-content: center; }
 button:disabled { opacity: .55; cursor: not-allowed; }
-.choices button, .secondary { background: var(--background); color: var(--navy); border: 1px solid var(--border); }
+.choices button, .secondary { background: var(--background); color: var(--foreground); border: 1px solid var(--border); }
 .choices button[aria-pressed='true'] { background: var(--ice-blue); border-color: var(--light-blue); }
-p, .consent { color: #506680; font-size: 13px; line-height: 1.55; font-weight: 500; }
-[role='alert'] { color: #8e2038; }
+p, .consent { color: var(--muted-foreground); font-size: 13px; line-height: 1.55; font-weight: 500; }
+[role='alert'] { color: var(--destructive); }
 svg { flex-shrink: 0; }
 </style>

@@ -133,7 +133,7 @@ onMounted(async () => {
 <style scoped>
 form {display:grid;gap:10px;margin-bottom:24px}a {display:inline-block;padding:10px}input:not([type=checkbox]){border:1px solid var(--border);padding:10px;width:100%}
 @media(max-width:700px){.workspace{grid-template-columns:1fr}.workspace aside{position:static;height:auto}.workspace .brand{margin-bottom:0}}
-.workspace { min-height: 100vh; display: grid; grid-template-columns: var(--rail) 1fr; background: var(--background); color: var(--navy) }
+.workspace { min-height: 100vh; display: grid; grid-template-columns: var(--rail) 1fr; background: var(--background); color: var(--foreground) }
 aside { position: sticky; top: 0; height: 100vh; padding: 28px 20px; display: flex; flex-direction: column; background: var(--navy); color: white; gap: 12px }
 .brand { font-size: 39px; font-weight: 850; letter-spacing: -.09em; margin-bottom: 35px }
 .brand span { color: var(--light-blue) }
@@ -143,7 +143,7 @@ aside .active { background: #223b64; color: white !important }
 .main { min-width: 0; padding: clamp(20px, 4vw, 48px); max-width: 1200px; width: 100%; margin: auto }
 h1 { font-size: clamp(40px, 6vw, 80px); font-weight: 850; letter-spacing: -.07em; margin: 12px 0 }
 h1 em { font-family: Allison, cursive; font-size: 1.2em; color: var(--deep-blue); font-weight: 400 }
-.card { background: white; border: 1px solid var(--border); border-radius: 14px; padding: 24px }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px }
 h2 { font-size: 26px; font-weight: 850; margin: 0 0 20px }
 .blocks { display: grid; gap: 12px; margin-bottom: 20px }
 .block { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; align-items: start }
@@ -158,5 +158,5 @@ input[type="text"], input[type="color"] { width: 100%; padding: 8px; border: 1px
 .check { display: flex; gap: 8px; align-items: center; font-size: 12px }
 button { background: var(--navy); color: white; padding: 11px 15px; border: 1px solid var(--navy); border-radius: 8px; font-weight: 750; cursor: pointer }
 button:disabled { opacity: .5; cursor: not-allowed }
-.notice { padding: 12px; background: #e8f5e9; color: #2e7d32; border-radius: 8px; font-size: 12px }
+.notice { padding: 12px; background: var(--success-bg); color: var(--success); border-radius: 8px; font-size: 12px }
 </style>

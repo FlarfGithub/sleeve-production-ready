@@ -186,7 +186,7 @@ onMounted(() => run(refresh));
 <style scoped>
 fieldset {border:1px solid var(--border);padding:12px;display:grid;gap:8px}input[type=checkbox]{width:auto}
 @media(max-width:700px){.workspace{grid-template-columns:1fr}.workspace aside{position:static;height:auto}.workspace .grid{grid-template-columns:1fr}.workspace .brand{margin-bottom:0}}
-.workspace { min-height: 100vh; display: grid; grid-template-columns: var(--rail) 1fr; background: var(--background); color: var(--navy) }
+.workspace { min-height: 100vh; display: grid; grid-template-columns: var(--rail) 1fr; background: var(--background); color: var(--foreground) }
 aside { position: sticky; top: 0; height: 100vh; padding: 28px 20px; display: flex; flex-direction: column; background: var(--navy); color: white; gap: 12px }
 .brand { font-size: 39px; font-weight: 850; letter-spacing: -.09em; margin-bottom: 35px }
 .brand span { color: var(--light-blue) }
@@ -196,19 +196,19 @@ aside .active { background: #223b64; color: white !important }
 .main { min-width: 0; padding: clamp(20px, 4vw, 48px); max-width: 1500px; width: 100%; margin: auto; align-self: start }
 h1 { font-size: clamp(40px, 6vw, 80px); font-weight: 850; letter-spacing: -.07em; line-height: 1; margin: 12px 0 }
 h1 em { font-family: Allison, cursive; font-size: 1.2em; color: var(--deep-blue); font-weight: 400; letter-spacing: 0 }
-p { color: #5e738e; line-height: 1.6; margin: 8px 0 15px }
+p { color: var(--muted-foreground); line-height: 1.6; margin: 8px 0 15px }
 .grid { display: grid; grid-template-columns: minmax(230px, 1fr) minmax(0, 2fr); gap: 20px; align-items: start; margin-top: 30px }
-.card { background: white; border: 1px solid var(--border); border-radius: 14px; padding: 24px; min-width: 0 }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px; min-width: 0 }
 .card h2 { font-size: 26px; font-weight: 850; letter-spacing: -.05em; margin: 8px 0 }
 form { display: grid; gap: 12px; margin-top: 18px }
 label { display: grid; gap: 6px; font-size: 12px; font-weight: 750 }
-input, select { min-width: 0; width: 100%; border: 1px solid var(--input); border-radius: 8px; padding: 11px; background: white; color: var(--navy) }
+input, select { min-width: 0; width: 100%; border: 1px solid var(--input); border-radius: 8px; padding: 11px; background: var(--card); color: var(--foreground) }
 button { background: var(--navy); color: white; border-radius: 8px; padding: 11px 15px; font-weight: 750; border: 1px solid var(--navy) }
 button:disabled { opacity: .5; cursor: not-allowed }
-.outline { background: white; color: var(--navy) }
+.outline { background: var(--card); color: var(--foreground) }
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px }
 .event-card { border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: grid; gap: 10px }
-.badge { padding: 4px 8px; border-radius: 4px; background: var(--deep-blue); color: white; font-size: 10px; font-weight: 850 }
+.badge { padding: 4px 8px; border-radius: 4px; background: #234f87; color: white; font-size: 10px; font-weight: 850 }
 .actions { display: flex; gap: 8px; flex-wrap: wrap }
 .actions a, .actions button { font-size: 12px; padding: 8px 12px }
 </style>

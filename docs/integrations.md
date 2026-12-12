@@ -17,7 +17,7 @@
 
 ### Workspace integrat
 
-`/workspace/albums` folosește sesiunea web verificată. Aprobarea privată permite simularea celor 40 de destinații și, separat, importul voluntar al unei piese eligibile și al copertei în Jackpot. Din `/workspace`, alege lansarea și **Import from Album Engine**. Exportul și publicarea unui preview în Hub sunt acțiuni ulterioare. Site-ul dedicat se publică din `/workspace/artist`. Editorul de copertă include preseturi și export PNG offline; opțional, `/api/workspace/albums/{id}/ai` permite doar schițe de fundal fal, cu acord explicit. Verificarea live a furnizorilor și CORS rămân pe roadmap. Vezi [roadmap](roadmap.md) și [contractul complet](album-engine.md).
+`/workspace/albums` folosește sesiunea web verificată. Aprobarea privată permite simularea celor 40 de destinații și, separat, importul voluntar al unei piese eligibile și al copertei în Jackpot. Din `/workspace`, alege lansarea și **Import from Album Engine**. Exportul și publicarea unui preview în Hub sunt acțiuni ulterioare. Site-ul dedicat se publică din `/workspace/artist`. Editorul de copertă include preseturi și export PNG offline. La apăsarea butonului **Generate cover**, `/api/workspace/albums/{id}/ai/cover-design` folosește Gemini pentru alegerea șablonului și fal pentru imagine. Pentru a păstra compoziția, `/cover-draft` cere numai fundalul de la fal. Editorul verifică automat starea cererii și afișează imaginea prin proxy-ul privat al albumului. Dacă ai editat între timp, rezultatul rămâne în previzualizare. Salvezi separat coperta. Verificarea live a furnizorilor rămâne pe roadmap. Vezi [roadmap](roadmap.md) și [contractul complet](album-engine.md).
 
 ## 1. Email local fără livrare externă
 

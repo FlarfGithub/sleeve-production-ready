@@ -465,7 +465,7 @@ onBeforeUnmount(() => {
             ><Music2 :size="15" />{{ draft.artist }} · {{ draft.title }}</span
           >
           <Button
-            class="bg-white text-navy hover:bg-ice-blue"
+            class="bg-card text-foreground hover:bg-ice-blue"
             @click="$emit('go', 4, variant.id)"
             >{{ tr('View artist page', 'Vezi pagina artistei', 'Ver página del artista', 'Voir la page de l’artiste') }} <ArrowUpRight
           /></Button>
@@ -645,7 +645,7 @@ onBeforeUnmount(() => {
   border-color: var(--light-blue);
 }
 .variant[aria-pressed="true"] {
-  background: #f1f7ff;
+  background: var(--muted);
   border-color: var(--chart-1);
   box-shadow: 0 0 0 1px var(--chart-1);
 }
@@ -774,7 +774,7 @@ onBeforeUnmount(() => {
   font-weight: 750;
 }
 .timeline-track span:nth-child(2) {
-  background: var(--deep-blue);
+  background: #234f87;
   color: white;
 }
 @media (max-width: 1100px) {

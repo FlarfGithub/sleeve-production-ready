@@ -31,9 +31,21 @@ final class WorkspaceAiController extends Controller
     {
         $this->ensureScope($request, $releaseId);
         $options = $this->ai->options();
+        if ($request->routeIs('workspace.album-ai.*')) {
+            $options['actions'] = [
+                'cover-design' => $options['actions']['brief'] && $options['actions']['cover-draft'],
+                'cover-draft' => $options['actions']['cover-draft'],
+            ];
+        }
         if ($options['mode'] === 'live' && $options['actions']['cover-draft']) {
             if ($id = Cache::get($this->coverKey($request, $releaseId))) {
                 $options['coverId'] = $id;
+                if ($request->routeIs('workspace.album-ai.*')) {
+                    $options['coverStatus'] = Cache::get($this->coverKey($request, $releaseId).":$id:status", 'IN_QUEUE');
+                }
+                if ($template = Cache::get($this->coverKey($request, $releaseId).":$id:template")) {
+                    $options['templateId'] = $template;
+                }
             }
         }
 
@@ -44,12 +56,15 @@ final class WorkspaceAiController extends Controller
     {
         $this->ensureScope($request, $releaseId);
         $options = $this->ai->options();
-        abort_unless($options['actions'][$action], 503);
+        $enabled = $action === 'cover-design'
+            ? $options['actions']['brief'] && $options['actions']['cover-draft']
+            : $options['actions'][$action];
+        abort_unless($enabled, 503);
         $live = $options['mode'] === 'live';
         $rules = $action === 'transcribe'
             ? ['audio' => 'required|file|max:2929|mimetypes:audio/mpeg,audio/wav,audio/x-wav']
             : ['prompt' => 'required|string|max:2000'];
-        if ($live) {
+        if ($live && ! $request->routeIs('workspace.album-ai.*')) {
             $rules['consent'] = 'accepted';
         }
         $data = Validator::make($request->post() + $request->allFiles(), $rules)->validate();
@@ -59,15 +74,19 @@ final class WorkspaceAiController extends Controller
         }
 
         return $this->providerResponse(fn () => match ($action) {
+            'cover-design' => $this->queueCover($this->coverKey($request, $releaseId), $data['prompt'], true),
             'cover-draft' => $this->queueCover($this->coverKey($request, $releaseId), $data['prompt']),
             'brief' => $this->ai->brief($data['prompt']),
             'transcribe' => $this->ai->transcribe($data['audio']->getPathname(), $durationMs),
         });
     }
 
-    private function queueCover(string $key, string $prompt): array
+    private function queueCover(string $key, string $prompt, bool $automatic = false): array
     {
-        $job = $this->ai->cover($prompt);
+        $job = $automatic ? $this->ai->design($prompt) : $this->ai->cover($prompt);
+        if ($automatic) {
+            Cache::put($key.':'.$job['requestId'].':template', $job['templateId'], now()->addHour());
+        }
         Cache::put($key, $job['requestId'], now()->addHour());
 
         return $job;
@@ -78,13 +97,21 @@ final class WorkspaceAiController extends Controller
         $this->ensureScope($request, $releaseId);
         $options = $this->ai->options();
         abort_unless($options['mode'] === 'live' && $options['actions']['cover-draft'], 503);
-        Validator::make($request->post(), ['consent' => 'accepted'])->validate();
-        abort_unless(Cache::get($this->coverKey($request, $releaseId)) === $requestId, 404);
+        $album = $request->routeIs('workspace.album-ai.*');
+        if (! $album) {
+            Validator::make($request->post(), ['consent' => 'accepted'])->validate();
+        }
+        $key = $this->coverKey($request, $releaseId);
+        abort_unless(Cache::get($key) === $requestId, 404);
 
-        return $this->providerResponse(function () use ($request, $releaseId, $requestId) {
+        return $this->providerResponse(function () use ($key, $album, $requestId) {
             $result = $this->ai->coverResult($requestId);
-            if (isset($result['url'])) {
-                Cache::put($this->coverKey($request, $releaseId).':url', $result['url'], now()->addHour());
+            if ($album) {
+                if (isset($result['url'])) {
+                    Cache::put("$key:$requestId:url", $result['url'], now()->addHour());
+                    unset($result['url']); // The editor always loads the authenticated image endpoint.
+                }
+                Cache::put("$key:$requestId:status", $result['status'], now()->addHour());
             }
 
             return $result;
@@ -96,7 +123,9 @@ final class WorkspaceAiController extends Controller
         $this->ensureScope($request, $releaseId);
         $key = $this->coverKey($request, $releaseId);
         abort_unless(Cache::get($key) === $requestId, 404);
-        $url = Cache::get($key.':url');
+        $options = $this->ai->options();
+        abort_unless($options['mode'] === 'live' && $options['actions']['cover-draft'], 503);
+        $url = Cache::get($key.":$requestId:url");
         abort_unless(is_string($url) && preg_match('~^https://(?:[a-z0-9-]+\.)*fal\.media/~i', $url), 404);
 
         try {

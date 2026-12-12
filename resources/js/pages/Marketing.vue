@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { locale, tr } from '@/lib/i18n';
+import ThemeToggle from '@/components/ThemeToggle.vue';
 import LanguagePicker from '@/components/LanguagePicker.vue';
 import { computed, ref } from "vue";
 import { ArrowUpRight } from "@lucide/vue";
@@ -114,7 +115,7 @@ function move(e: PointerEvent) {
         >
       </nav>
       <div class="access">
-        <LanguagePicker />
+        <LanguagePicker /><ThemeToggle />
         <a v-if="workspaceUrl" class="button small" :href="workspaceUrl">{{ workspaceLabel }} <ArrowUpRight :size="16" aria-hidden="true" /></a>
         <template v-else><a href="/login">{{ tr('Log in', 'Intră în cont', 'Acceder', 'Connexion') }}</a
         ><a class="button small" href="/register"
@@ -280,7 +281,7 @@ nav a:is([aria-current], :hover, :focus-visible)::after {
   transform: none;
 }
 nav a:is(:hover, :focus-visible),
-.access a:hover {
+.access a:not(.button):hover {
   color: white;
 }
 nav a[aria-current="page"] {
@@ -553,7 +554,7 @@ nav a[aria-current="page"] {
 }
 .lower {
   background: var(--background);
-  color: var(--navy);
+  color: var(--foreground);
   padding: 75px clamp(22px, 6vw, 88px) 90px;
 }
 .lower .kicker {
@@ -821,4 +822,22 @@ footer .brand {
     transform: rotate(-9deg);
   }
 }
+
+[data-theme="light"] .market {
+  background:var(--card);
+  color:var(--foreground);
+  --ring:var(--deep-blue);
+}
+[data-theme="light"] .top { border-color:var(--border); }
+[data-theme="light"] .market :is(nav a,.access>a:not(.button),.copy p,.note,footer) {color:var(--muted-foreground)}
+[data-theme="light"] .market :is(.brand,.top a[aria-current],.top a:not(.button):hover,footer .brand) {color:var(--foreground)}
+[data-theme="light"] .market :is(.kicker,.hero h1 em,.note b,.brand span) {color:var(--deep-blue)}
+[data-theme="light"] .hero:before {
+  background:linear-gradient(105deg,#f8fbff 8%,#f0f6ffed 42%,#c4deff50 100%),linear-gradient(transparent 65%,#f6f7fa);
+}
+[data-theme="light"] .market .button {background:var(--primary);color:var(--primary-foreground)}
+[data-theme="light"] .sea {color:#31558644}
+[data-theme="light"] .note {background:#f6f7faee;padding:6px;border-radius:8px}
+.access :deep(.sleeve-theme-toggle) { width:34px; padding:7px; border:0; }
+.access :deep(.sleeve-theme-toggle span) { display:none; }
 </style>

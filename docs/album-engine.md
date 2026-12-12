@@ -12,17 +12,33 @@ From a selected release in `/workspace`, choose **Import from Album Engine**. `P
 
 ## Artwork in the connected workspace
 
-The cover studio now offers 100 modern genre templates (10 genres × 10 art directions), in addition to the four classic layouts. Templates can be filtered and searched; each is rendered offline and can be customized before PNG export. The AI art director combines the selected template, mood, artist concept, and color palette into an editable text brief locally. Sending that brief to fal still requires the existing explicit consent and live provider configuration. These template recommendations are deterministic, not a remote inference service. The production progress strip covers album details, artwork, audio, and private approval.
+Save the album details first. **Upload cover** keeps a finished JPG or PNG as supplied. **Create with Sleeve** opens the layered canvas. Saving an edited design replaces the private cover and resets approval. Neither path publishes anything.
 
-Each genre preset now selects a distinct font family and layout. The custom cover inspector supports a font picker, text alignment and scale, numeric positions and dimensions for title, artist and image, plus pointer and keyboard movement on the cover canvas (arrows: 1%, Shift+arrows: 5%). The preview and PNG use the same normalized positions. **Save template** retains up to 30 personal layouts in this browser's localStorage for reuse; these templates are browser-local and available to anyone using that browser profile, while **Save as album cover** persists the selected design in the album's private API record. Fonts use local/browser font stacks with fallback faces; appearance can vary by operating system. The shared Sleeve header offers a saved Light/Dark toggle, with the system preference as the initial default.
+### Editing a cover
 
-UX reference points: [Canva element positioning](https://www.canva.com/en_in/help/moving-elements/), [Canva template customization](https://www.canva.com/design-school/resources/using-and-customizing-templates/), and [Figma typography properties](https://help.figma.com/hc/en-us/articles/360039956634-Explore-text-properties). These are interaction references; the cover editor implements its own canvas renderer.
+- **Templates** shows 110 genre designs and four classic layouts. Search by genre, direction or typeface. The thumbnails use the album title and the same renderer as the canvas. Genre artwork is procedural and works offline. An uploaded photo replaces the illustration. Removing it brings the illustration back.
+- **Text** changes the cover title or artist without editing record metadata. **Browse 36 typefaces** previews your own text. Each layer has its own font, size, letter spacing, uppercase switch and choice of shadow, outline or glow with an adjustable color. Heavy Metal includes Pirata One, Metal Mania, UnifrakturMaguntia and Nosifer. Experimental includes Rubik Glitch, Syncopate, Monoton and Orbitron. The 26 bundled Fontsource families and their licenses live in `resources/fonts/covers`. The ten legacy font stacks can vary by device.
+- Select a layer, drag it or resize from its lower right corner. Arrow keys move it by 1%, Shift + arrow by 5%. The inspector accepts exact percentages. Guides and canvas zoom are view controls only.
+- **Photo** offers crop zoom, focal position, brightness, contrast and saturation. **Style** controls colors, tint and grain. The optional logo sits above the other layers at a fixed size and position. Undo and redo include image changes. Unsaved history is temporary.
+- **Saved** stores up to 30 reusable layouts in localStorage. They are shared by the browser profile and exclude source files and custom cover text.
+- Check the 64 px proof and any resolution warning. Download the 1600 × 1600 PNG or choose **Save as album cover**. The private album record retains the layout and original photo and logo for later editing. Reopen **Create with Sleeve** after a refresh. Uploading a finished cover discards the editable design.
 
-For an existing install, apply `php artisan migrate` from `backend/` before opening the editor. The new migration adds a nullable layout document without rewriting existing covers.
+### Making a cover from a prompt
 
-Save album details first. **Upload finished cover** stores the original JPG/PNG bytes and shows the full cover and a 64 px proof; approval is still a separate step. **Make it with Sleeve** gives three coded compositions and a blank canvas. Try another typography, move the title, change ink and grain, or adjust the image crop. An optional original logo is composited last, at a fixed placement and aspect ratio, independently of grain and typography. The editor flags a title that does not fit and low-resolution imagery. Download or explicitly save the 1600 × 1600 PNG. Saving replaces the private cover and resets readiness. Saving also records the versioned layout and original photo/logo bytes in private storage. Reopen **Make it with Sleeve** after refresh to resume the saved design. Unsaved edits are temporary; replacing the cover with a finished file discards the prior editable design.
+Open **Create from a prompt** and describe a scene, mood and genre. For example, try “Heavy metal, a ruined cathedral beneath a red eclipse, woodcut shadows”. **Match template locally** uses keywords and renders a preset without calling a provider. Mock mode never generates a remote image.
 
-The optional **AI background · fal** sends only the entered text brief after explicit consent. Set `SLEEVE_AI_MODE=fal`, include `fal` in `SLEEVE_AI_WORKSPACE_PROVIDERS`, and configure `FAL_KEY` server-side. The latest job ID is scoped to the album and owner, and can be checked for up to one hour. A result is a candidate: choose **Use background** and then **Save as album cover**. The browser must be able to load the fal image with CORS to draw it on an exportable canvas. If this fails or the provider is disabled, use a local image or the presets. In `mock`, no remote image is generated. Neither a photo nor a logo is sent to fal. References, masks and historical approved revisions are not part of this demo implementation.
+For live use configure `SLEEVE_AI_MODE=fal`, `SLEEVE_AI_WORKSPACE_PROVIDERS=gemini,fal`, `GEMINI_API_KEY`, a supported `GEMINI_MODEL` and `FAL_KEY` on the server. Keep existing provider allowlists in mind when enabling features. The two modes are:
+
+- **Auto · Gemini + fal** sends only the entered text and the template selection instructions to Gemini. Its [structured output](https://ai.google.dev/gemini-api/docs/structured-output) must match the genre and direction in [the catalog](../contracts/cover-catalog.json). The server validates the selection before sending the visual brief to [fal FLUX Schnell](https://fal.ai/models/fal-ai/flux/schnell/api) for one 1000 × 1000 PNG. Both providers may charge. Title and artist are drawn locally.
+- **Keep layout · fal** sends the visible background brief with the selected style and palette. This also works when only fal is enabled. No photo, logo or automatic album metadata goes to either provider.
+
+Choose **Generate cover** or **Generate background** once. Ctrl + Enter or Cmd + Enter also submits. The editor displays the provider and a cost notice beside the prompt. Generation starts only on submission. The moving frame shows progress and respects reduced motion. Once the image loads, the editor applies the selected template and photo together, or just the background for **Keep layout**. Custom title and artist text stay editable. **Undo** restores the previous design. If edits were made while waiting, **Create** shows a preview to apply manually. Saving to the private album remains a separate action.
+
+The session, ownership, CSRF and rate checks apply to `/api/workspace/albums/{id}/ai`. Album requests send `prompt` to `/cover-design` or `/cover-draft`. The editor checks `POST /cover-draft/{requestId}` automatically without sending the prompt again. It loads the completed image through the private proxy at `GET /cover-draft/{requestId}/image`. After 36 checks or three consecutive check errors, use **Resume request**. **Pause updates** stops checking locally while the provider can still finish.
+
+The latest request ID, status and template are cached per owner and album for up to one hour. Reopening the editor resumes a pending job. A finished job is available through **Preview last result** without overwriting a saved cover. A new job replaces the previous lookup. If submission times out before a request ID is returned, reload and check provider history before retrying. Release assistant and standalone album routes remain separate.
+
+The catalog indices are persisted in layout version 1. Append entries without reordering and update the album layout validator when expanding the allowed range. For an existing installation missing the cover design migration, run `php artisan migrate` from the repository root.
 
 ## Standalone editor
 
@@ -30,7 +46,7 @@ The optional **AI background · fal** sends only the entered text brief after ex
 
 ## Try it locally
 
-With Composer dependencies installed and a working Laravel app key, run from `backend/`:
+With Composer dependencies installed and a working Laravel app key, run from the repository root:
 
 ```sh
 DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= SESSION_DRIVER=array CACHE_STORE=array php -S 127.0.0.1:8097 -t public public/index.php
@@ -51,7 +67,7 @@ Sign in via the account menu at `/demo` on the same origin (`/api/token/auth`). 
 
 Use a configured Laravel instance with the Sanctum token and album migrations applied to the intended environment. The editor's **Connect API** uses the existing same-origin Sleeve login (`auth_token`), never a user selector or demo identity. A client can instead use `Authorization: Bearer <Sanctum token>` and `Accept: application/json` directly. There is no anonymous album endpoint. Use HTTPS outside localhost.
 
-`backend/routes/albums.php` is included from `routes/api.php`. All routes below are relative to `/api/v1/albums` and use `auth:sanctum`. JSON unless marked multipart. Owner and status are server-controlled. Unauthenticated requests return 401, missing or foreign resources 404, invalid inputs 422 with `errors`.
+`routes/albums.php` is included from `routes/api.php`. All routes below are relative to `/api/v1/albums` and use `auth:sanctum`. JSON unless marked multipart. Owner and status are server-controlled. Unauthenticated requests return 401, missing or foreign resources 404, invalid inputs 422 with `errors`.
 
 | Method | Path | Contract |
 | --- | --- | --- |
@@ -73,7 +89,7 @@ Live uploads use PHP fileinfo and GD plus `ffprobe` on PATH. Audio: at most 50 t
 
 ## Isolated verification
 
-From `backend/` with no cached production configuration:
+From the repository root with no cached production configuration:
 
 ```sh
 APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= SESSION_DRIVER=array CACHE_STORE=array QUEUE_CONNECTION=sync vendor/bin/phpunit --do-not-cache-result tests/Feature/AlbumEngineTest.php

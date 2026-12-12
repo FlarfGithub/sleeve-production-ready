@@ -159,7 +159,7 @@ function reset() {
 </template>
 <style scoped>
 .track {
-  background: linear-gradient(130deg, #f3f8ff, #e6effc);
+  background: linear-gradient(130deg, var(--card), var(--muted));
   border-radius: 16px;
   padding: 20px;
   min-width: 0;

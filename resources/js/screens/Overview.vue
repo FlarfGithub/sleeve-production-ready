@@ -328,7 +328,7 @@ const steps = computed(() => [
   font-weight: 800;
 }
 .hero-cta:hover {
-  background: #deeeff;
+  background: var(--accent);
 }
 .controls :deep(.play) {
   color: white;
@@ -467,7 +467,7 @@ button:focus-visible {
   background: var(--chart-1);
 }
 .quick-card {
-  background: linear-gradient(125deg, #fff 22%, #edf4ff);
+  background: linear-gradient(125deg, var(--card) 22%, var(--muted));
 }
 .quick-grid {
   align-items: stretch;

@@ -194,7 +194,7 @@ function copy() {
   margin: 16px 0;
   border-block: 1px solid var(--border);
   font-size: 14px;
-  color: var(--navy);
+  color: var(--foreground);
 }
 summary,
 button,
@@ -226,7 +226,7 @@ select {
   border: 1px solid var(--border);
   padding: 10px;
   border-radius: 6px;
-  background: white;
+  background: var(--card);
 }
 button {
   justify-content: center;
@@ -241,7 +241,7 @@ button:disabled {
   cursor: not-allowed;
 }
 [role='alert'] {
-  color: #a3213b;
+  color: var(--destructive);
 }
 a {
   text-decoration: underline;

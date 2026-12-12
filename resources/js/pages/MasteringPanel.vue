@@ -181,6 +181,6 @@ button:disabled { opacity: .48; cursor: not-allowed; }
 .audition .measurement { font-size: 12px; font-variant-numeric: tabular-nums; color: #c0d7f4; }
 .actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; justify-content: space-between; }
 .actions a { color: #d3eaff; font-weight: 800; font-size: 12px; }
-.hint { font-size: 12px; color: #5e738e; }
-.error { background: #ffe8e5; color: #8d302a; border-radius: 8px; padding: 10px; font-size: 12px; }
+.hint { font-size: 12px; color: var(--muted-foreground); }
+.error { background: var(--error-bg); color: var(--destructive); border-radius: 8px; padding: 10px; font-size: 12px; }
 </style>

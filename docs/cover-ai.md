@@ -2,7 +2,7 @@
 
 > Product and provider research, not a list of released features. Model names, costs and proposed routes are not runtime configuration. See the [current feature and integration guide](../docs/integrations.md) and [setup](../QUICK_START.md).
 
-The [album guide](album-engine.md#artwork-in-the-connected-workspace) describes the current Canvas editor and optional text-only fal background workflow. The masked editing, version storage and provider comparisons below are proposals.
+The [album guide](album-engine.md#artwork-in-the-connected-workspace) describes the current Canvas editor and optional prompt-to-cover workflow with Gemini template selection and fal background generation. The masked editing, version storage and provider comparisons below are proposals.
 
 Research snapshot: 12 December 2026. USD list prices from provider documentation; taxes, storage, retries, resolution and input-token charges can change the total. No paid inference was performed. Provider choice is provisional until a small blind comparison with licensed test media.
 

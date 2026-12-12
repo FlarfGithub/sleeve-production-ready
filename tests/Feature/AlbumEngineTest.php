@@ -52,6 +52,28 @@ class AlbumEngineTest extends TestCase
         $this->assertCount(1, Storage::disk('local')->allFiles("albums/$id"));
     }
 
+    public function test_cover_filters_and_experimental_layout_round_trip_and_reject_invalid_values(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $base = '/api/workspace/albums';
+        $id = $this->postJson($base, ['title' => 'Echo', 'artist' => 'Mira'])->json('id');
+        $layout = ['version'=>1,'grid'=>'10-0','typography'=>'8-2','background'=>'#112233','ink'=>'#ffffff',
+            'showType'=>true,'grain'=>24,'focalX'=>0.7,'focalY'=>0.5,'titleOffset'=>0,'illustration'=>true,
+            'titleEffect'=>'outline','titleEffectColor'=>'#123abc','titleTracking'=>12,'titleUpper'=>true,
+            'artistEffect'=>'glow','artistTracking'=>-2,'artistUpper'=>false,
+            'fontId'=>'unifrakturmaguntia','artistFont'=>'playfair-display','artistScale'=>1.5,'zoom'=>2,'shade'=>23,
+            'brightness'=>113,'saturation'=>0,'contrast'=>124,'hideArtist'=>true,'titleText'=>'Echoes'];
+        $send = fn ($values) => $this->postJson("$base/$id/cover", [
+            'cover'=>UploadedFile::fake()->image('cover.png',1600,1600), 'design'=>json_encode($values),
+        ]);
+        $send($layout)->assertOk()->assertJsonPath('cover_design.layout.contrast',124);
+        $send(['grid'=>'11-1','zoom'=>0,'shade'=>101,'artistFont'=>'unknown','artistEffect'=>'fade','titleTracking'=>25] + $layout)
+            ->assertUnprocessable()->assertJsonValidationErrors(['layout.grid','layout.zoom','layout.shade','layout.artistFont','layout.artistEffect','layout.titleTracking']);
+        $this->getJson("$base/$id")->assertJsonPath('cover_design.layout.grid','10-0')->assertJsonPath('cover_design.layout.artistFont','playfair-display')
+            ->assertJsonPath('cover_design.layout.titleEffect','outline')->assertJsonPath('cover_design.layout.artistTracking',-2)
+            ->assertJsonPath('cover_design.layout.titleUpper',true)->assertJsonPath('cover_design.layout.titleEffectColor','#123abc');
+    }
+
     public function test_album_cover_ai_is_private_and_mock_never_calls_a_provider(): void
     {
         \Illuminate\Support\Facades\Http::fake();

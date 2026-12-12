@@ -73,17 +73,17 @@ async function logout() {
 </template>
 
 <style scoped>
-.sleeve-auth-layout{min-height:100vh;display:flex;flex-direction:column;background:var(--background,#f5f8fc);color:var(--navy,#10243d)}
+.sleeve-auth-layout{min-height:100vh;display:flex;flex-direction:column;background:var(--background,#f5f8fc);color: var(--foreground)}
 .sleeve-auth-body{flex:1;min-width:0}
-.sleeve-skip{position:absolute;left:8px;top:-100px;z-index:1000;background:white;padding:10px}.sleeve-skip:focus{top:8px}
-.sleeve-shell-bar{position:relative;z-index:20;display:flex;align-items:center;gap:clamp(12px,2vw,30px);padding:11px clamp(16px,3vw,42px);min-height:65px;background:#10243d;color:white;border-bottom:1px solid #304760;flex-wrap:wrap}
-.sleeve-shell-logo{font-size:27px;font-weight:900;letter-spacing:-.08em;color:inherit;text-decoration:none;line-height:1}.sleeve-shell-logo span{color:#8acbfc}
-.sleeve-shell-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1}.sleeve-shell-nav>a,.sleeve-shell-menu>summary,.sleeve-account-link{padding:10px 12px;color:#e3edf8;text-decoration:none;border-radius:8px;font-size:13px;font-weight:750;cursor:pointer}
+.sleeve-skip{position:absolute;left:8px;top:-100px;z-index:1000;background: var(--card);padding:10px}.sleeve-skip:focus{top:8px}
+.sleeve-shell-bar{position:relative;z-index:20;display:flex;align-items:center;gap:clamp(12px,2vw,30px);padding:11px clamp(16px,3vw,42px);min-height:65px;background:var(--card);color:var(--foreground);border-bottom:1px solid var(--border);flex-wrap:wrap}
+.sleeve-shell-logo{font-size:27px;font-weight:900;letter-spacing:-.08em;color:inherit;text-decoration:none;line-height:1}.sleeve-shell-logo span{color:#8acbfc}.sleeve-shell-bar .sleeve-shell-logo span{color:var(--deep-blue)}
+.sleeve-shell-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1}.sleeve-shell-nav>a,.sleeve-shell-menu>summary,.sleeve-account-link{padding:10px 12px;color:var(--foreground);text-decoration:none;border-radius:8px;font-size:13px;font-weight:750;cursor:pointer}
 .sleeve-shell-menu{position:relative}.sleeve-shell-menu summary,.sleeve-footer-links summary{list-style:none}.sleeve-shell-menu summary::-webkit-details-marker,.sleeve-footer-links summary::-webkit-details-marker{display:none}
-.sleeve-shell-menu summary span{margin-left:5px}.sleeve-shell-nav>a:hover,.sleeve-shell-menu>summary:hover,.sleeve-account-link:hover,.sleeve-shell-nav [aria-current=page]{background:#284566;color:white}
-.sleeve-shell-options{position:absolute;top:calc(100% + 7px);left:0;min-width:205px;background:white;color:#10243d;border:1px solid #d5e0ec;border-radius:10px;box-shadow:0 12px 28px #081c3440;padding:7px;display:grid;gap:2px}
+.sleeve-shell-menu summary span{margin-left:5px}.sleeve-shell-nav>a:hover,.sleeve-shell-menu>summary:hover,.sleeve-account-link:hover,.sleeve-shell-nav>[aria-current=page]{background:var(--accent);color:var(--accent-foreground)}
+.sleeve-shell-options{position:absolute;top:calc(100% + 7px);left:0;min-width:205px;background: var(--card);color:var(--foreground);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 28px #081c3440;padding:7px;display:grid;gap:2px}
 .sleeve-shell-menu:not([open]) .sleeve-shell-options,.sleeve-footer-links details:not([open])>div{display:none}
-.sleeve-shell-options a{display:block;color:#193454;padding:10px 12px;text-decoration:none;border-radius:7px;font-size:13px}.sleeve-shell-options a:hover,.sleeve-shell-options [aria-current=page]{background:#e8f1fb}
+.sleeve-shell-options a{display:block;color:var(--foreground);padding:10px 12px;text-decoration:none;border-radius:7px;font-size:13px}.sleeve-shell-options a:hover,.sleeve-shell-options [aria-current=page]{background:var(--accent);color:var(--accent-foreground)}
 .sleeve-shell-end{display:flex;align-items:center;gap:14px}.sleeve-shell-end :deep(select){max-width:145px}
 .sleeve-shell-footer{background:#10243d;color:#edf4fc;padding:clamp(28px,4vw,48px) clamp(18px,4vw,60px) 20px;display:grid;gap:25px}
 .sleeve-footer-heading p{color:#afc2d7;margin:12px 0 0;font-size:13px}
@@ -92,9 +92,6 @@ async function logout() {
 .sleeve-footer-links details>div{display:grid;gap:9px;padding:10px 0}.sleeve-footer-links a,.sleeve-footer-links button{color:#c4d6eb;text-align:left;font:inherit;font-size:13px;text-decoration:none;background:none;border:0;padding:4px 0;cursor:pointer}.sleeve-footer-links a:hover,.sleeve-footer-links button:hover{text-decoration:underline;color:white}
 .sleeve-footer-bottom{border-top:1px solid #426080;padding-top:20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#b9cee2;font-size:12px}
 .sleeve-shell-bar :is(a,summary,button):focus-visible,.sleeve-shell-footer :is(a,summary,button):focus-visible{outline:2px solid #9ed5ff;outline-offset:3px}
-:global([data-theme="dark"]) .sleeve-shell-options { background:#1a2c41; color:#e7f2ff; border-color:#435771; }
-:global([data-theme="dark"]) .sleeve-shell-options a { color:#e7f2ff; }
-:global([data-theme="dark"]) .sleeve-shell-options a:hover,:global([data-theme="dark"]) .sleeve-shell-options [aria-current=page] { background:#294967; }
-@media(max-width:850px){.sleeve-shell-end{margin-left:auto}.sleeve-shell-nav{order:3;flex-basis:100%;overflow-x:auto;flex-wrap:nowrap}.sleeve-shell-menu{flex:none}.sleeve-footer-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:480px){.sleeve-shell-bar{gap:7px}.sleeve-shell-end{gap:6px}.sleeve-shell-nav>a,.sleeve-shell-menu>summary,.sleeve-account-link{padding:8px}.sleeve-footer-links{grid-template-columns:1fr}}
+@media(max-width:850px){.sleeve-shell-end{margin-left:auto}.sleeve-shell-nav{order:3;flex-basis:100%;flex-wrap:wrap}.sleeve-shell-menu{flex:none}.sleeve-footer-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.sleeve-shell-bar{gap:7px}.sleeve-shell-menu:last-child .sleeve-shell-options{left:auto;right:0}.sleeve-shell-nav{gap:1px;justify-content:space-between}.sleeve-shell-nav .sleeve-shell-menu>summary,.sleeve-shell-nav>a{font-size:12px;padding:7px 4px}.sleeve-shell-end{gap:6px}.sleeve-shell-nav>a,.sleeve-shell-menu>summary,.sleeve-account-link{padding:8px}.sleeve-footer-links{grid-template-columns:1fr}}
 </style>

@@ -900,7 +900,7 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .jackpot-modes { display: flex; gap: .5rem; margin-block: .75rem; }
-.jackpot-modes button[aria-pressed=true] { background: var(--accent); color: #151612; }
+.jackpot-modes button[aria-pressed=true] { background: var(--accent); color: var(--foreground); }
 .opening-clip { display: block; width: min(100%, 320px); margin-block: .75rem; }
 
 .workspace .content {
@@ -936,7 +936,7 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: var(--rail) 1fr;
   background: var(--background);
-  color: var(--navy);
+  color: var(--foreground);
 }
 aside {
   position: sticky;
@@ -1025,7 +1025,7 @@ h1 em {
   letter-spacing: 0;
 }
 p {
-  color: #5e738e;
+  color: var(--muted-foreground);
   line-height: 1.6;
   margin: 8px 0 15px;
 }
@@ -1040,7 +1040,7 @@ p {
   gap: 20px;
 }
 .card {
-  background: white;
+  background: var(--card);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 24px;
@@ -1070,8 +1070,8 @@ select {
   border: 1px solid var(--input);
   border-radius: 8px;
   padding: 11px;
-  background: white;
-  color: var(--navy);
+  background: var(--card);
+  color: var(--foreground);
 }
 .check {
   display: flex;
@@ -1100,12 +1100,12 @@ button:disabled {
 }
 .outline {
   background: transparent;
-  color: var(--navy);
+  color: var(--foreground);
   white-space: nowrap;
 }
 .demo-note {
   font-size: 11px;
-  color: #5e738e;
+  color: var(--muted-foreground);
   line-height: 1.45;
 }
 #release-media,
@@ -1124,7 +1124,7 @@ button:disabled {
   gap: 10px;
   text-align: left;
   background: var(--background);
-  color: var(--navy);
+  color: var(--foreground);
   border: 1px solid var(--border);
   justify-content: flex-start;
 }
@@ -1139,7 +1139,7 @@ button:disabled {
 }
 .release small {
   display: block;
-  color: #5e738e;
+  color: var(--muted-foreground);
   text-transform: capitalize;
 }
 .disc {
@@ -1178,7 +1178,7 @@ button:disabled {
 }
 .assets span {
   font-size: 11px;
-  color: #5e738e;
+  color: var(--muted-foreground);
 }
 .projects article {
   border-top: 1px solid var(--border);
@@ -1204,7 +1204,7 @@ button:disabled {
 }
 .variant span {
   text-transform: capitalize;
-  color: #5e738e;
+  color: var(--muted-foreground);
 }
 .variant progress {
   width: 100%;
@@ -1221,8 +1221,8 @@ button:disabled {
   font-weight: 800;
 }
 .alert {
-  background: #fff0f2;
-  color: #8e2038;
+  background: var(--error-bg);
+  color: var(--destructive);
   padding: 14px;
   border-radius: 9px;
   margin-bottom: 20px;

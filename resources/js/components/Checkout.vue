@@ -30,7 +30,7 @@ defineEmits<{ confirm: []; close: []; tickets: [] }>();
       }
     "
   >
-    <DialogContent :show-close-button="false" class="bg-white gap-5">
+    <DialogContent :show-close-button="false" class="bg-card gap-5">
       <DialogClose
         class="absolute top-4 right-4 p-1 text-muted-foreground"
         :aria-label="tr('Close', 'Închide', 'Cerrar', 'Fermer')"

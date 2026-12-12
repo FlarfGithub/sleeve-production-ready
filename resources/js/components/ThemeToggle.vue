@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref } from 'vue';
 import { Moon, Sun } from '@lucide/vue';
-import { applyTheme, readTheme, type ThemeMode } from '@/lib/themeMode';
+import { applyTheme, type ThemeMode } from '@/lib/themeMode';
 
 const mode = ref<ThemeMode>('light');
-function sync() { mode.value = readTheme(); }
+function sync() { mode.value = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'; }
 function switchTheme() { applyTheme(mode.value === 'dark' ? 'light' : 'dark'); sync(); }
 onMounted(() => { sync(); window.addEventListener('sleeve-theme', sync); });
 onBeforeUnmount(() => window.removeEventListener('sleeve-theme', sync));

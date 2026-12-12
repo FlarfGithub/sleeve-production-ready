@@ -101,7 +101,7 @@ const statusText = (status: string) => {
 </template>
 <style scoped>
 .destinations {
-  color: var(--navy);
+  color: var(--foreground);
   margin-top: 16px;
   font-size: 13px;
   min-width: 0;
@@ -154,7 +154,7 @@ li {
   overflow-wrap: anywhere;
 }
 li svg {
-  color: #11765b;
+  color: var(--success);
   flex: none;
 }
 small {
@@ -162,6 +162,6 @@ small {
 }
 p {
   margin-top: 10px;
-  color: #465e78;
+  color: var(--muted-foreground);
 }
 </style>
