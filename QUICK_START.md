@@ -29,6 +29,7 @@ Pentru fișiere mari folosește în locul comenzii de mai sus `composer dev:medi
 | Scop | Adresă pe serverul Laravel |
 | --- | --- |
 | Site și cont web | `/`, `/register`, `/login`, `/workspace` |
+| Sleeve Tickets: glob 3D, săli și concerte publicate | `/tickets` |
 | Prezentare distribuție simulată | `/distribution`, apoi `/workspace/distribution` pentru utilizatorul conectat |
 | Evenimente gratuite | `/workspace/tickets` |
 | Test local cu API și date fictive | `/demo` |
@@ -41,6 +42,8 @@ Pentru fișiere mari folosește în locul comenzii de mai sus `composer dev:medi
 Paginile `/demo`, `/album-demo` și `/jackpot-demo` sunt pentru mediul local sau de test. Separat, `pnpm dev` pornește numai interfața demonstrativă cu date în memorie, nu workspace-ul Laravel.
 
 Vezi [integrările și verificarea funcțiilor](docs/integrations.md) pentru email, hCaptcha, AI, fișiere și teste. [Ghidul de dezvoltare](docs/development.md) explică modurile frontend și contractul demonstrativ.
+
+Pe `/tickets`, trage de glob sau deplasează personajul cu săgețile ori WASD. Folosește rotița, două degete sau butoanele de zoom. Selectează globul, regiunea sau orașul din dreapta sus. Notele aurii indică orașe cu concerte. Alege un oraș pentru program și străzi 3D, apoi titlul concertului pentru rezervare. Pozițiile sunt centre de oraș, nu adresele sălilor. Detaliile regionale și urbane necesită conexiune la OpenFreeMap și AWS Terrain Tiles.
 
 ## Sleeve Studio pe desktop și telefon
 

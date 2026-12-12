@@ -2,6 +2,7 @@
 import { computed, ref, onMounted } from 'vue';
 import { locale, tr } from '@/lib/i18n';
 import LanguagePicker from '@/components/LanguagePicker.vue';
+import { Globe2 } from '@lucide/vue';
 import { request } from '../lib/session';
 type Event={id:number;title:string;city:string;venue:string;date:string;status:string;capacity:number;reserved:number;url:string|null};
 type Reservation={reference:string;created_at:string};
@@ -79,6 +80,7 @@ onMounted(()=>run(refresh));
       <header>
         <div class="top">
           <div class="eyebrow">{{ tr('YOUR LIVE WORKSPACE', 'SPAȚIUL TĂU PENTRU CONCERTE', 'TU ESPACIO DE CONCIERTOS', 'VOTRE ESPACE CONCERTS') }}</div>
+          <a class="inline-flex items-center gap-2 text-sm font-bold" href="/tickets"><Globe2 :size="18" />{{ tr('Concert map', 'Harta concertelor', 'Mapa de conciertos', 'Carte des concerts') }}</a>
           <LanguagePicker />
         </div>
         <h1>{{ tr('Make it', 'Urcă pe', 'Sube al', 'Montez sur') }} <em>{{ tr('live.', 'scenă.', 'escenario.', 'scène.') }}</em></h1>
