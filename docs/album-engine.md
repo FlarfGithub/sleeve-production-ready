@@ -77,6 +77,7 @@ Use a configured Laravel instance with the Sanctum token and album migrations ap
 | POST, GET | `/{album}/cover` | Multipart `cover` replaces artwork. Assisted saves add JSON `design` (schema version 1) and optional `photo`/`logo`. GET returns the private square export. |
 | GET | `/{album}/cover/layers/{layer}` | Private original `photo` or `logo` from the current saved design. |
 | POST | `/{album}/tracks` | Multipart `title`, `audio`, optional UUID `upload_id`. Appends one track (201). Replaying the same ID on the same album while the track exists returns the current album (200) without changing approval or track order. |
+| PUT | `/{album}/tracks` | Both connected editors send the audio bytes as `application/octet-stream` with `X-Track-Title` (percent-encoded UTF-8) and `X-Upload-Id` (UUID). Same validation and retry behavior as multipart POST. |
 | PATCH, DELETE | `/{album}/tracks/{track}` | Rename with `title`, or delete and compact positions |
 | PUT | `/{album}/tracks/order` | `{"track_ids":[3,1,2]}`: every current integer track ID exactly once |
 | GET | `/{album}/tracks/{track}/audio` | Private audio, supports byte ranges |
@@ -85,7 +86,7 @@ Use a configured Laravel instance with the Sanctum token and album migrations ap
 
 Detail and successful writes other than album deletion return `id`, `title`, `artist`, `release_date`, `status` (`draft` or `ready`), `has_cover`, `duration_ms`, `issues` and `tracks` (ID, title, one-based `position`, `duration_ms`). An empty `issues` means the content checks passed; approval still needs consent. Request media separately with the bearer header, not URL parameters. The editor uses temporary blob URLs.
 
-Live uploads use PHP fileinfo and GD plus `ffprobe` on PATH. Audio: at most 50 tracks, 200 MiB and one hour each. PHP `upload_max_filesize`, `post_max_size` and reverse proxy body limits can be lower. Use Laravel's private `local` disk; never expose `storage/app/private` via a web symlink. No MinIO or external inference.
+Live uploads use PHP fileinfo and GD plus `ffprobe` on PATH. Each album supports up to 50 tracks of up to 200 MiB and one hour each. The binary PUT streams to a temporary file with a 200 MiB cap. PHP `upload_max_filesize` and `post_max_size` still apply to multipart POST requests, including covers. Reverse proxy body limits apply to both methods. Use Laravel's private `local` disk and keep `storage/app/private` outside the public web root.
 
 ## Isolated verification
 

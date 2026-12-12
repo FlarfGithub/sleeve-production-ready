@@ -2,16 +2,18 @@
 
 namespace App\Services\Media;
 
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 
 class AlbumMedia
 {
-    public function duration(UploadedFile $audio): int
+    public const MAX_AUDIO_BYTES = 200 * 1024 * 1024;
+
+    public function duration(File $audio): int
     {
         // Never let a disguised playlist make network requests or follow other files.
         $probe = new Process([

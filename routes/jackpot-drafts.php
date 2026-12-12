@@ -9,3 +9,12 @@ Route::middleware(['auth', 'verified', 'throttle:60,1,jackpot-draft:', OwnsWorks
         Route::get('/api/v1/releases/{releaseId}/jackpot/draft', 'show')->whereNumber('releaseId');
         Route::put('/api/v1/releases/{releaseId}/jackpot/draft', 'update')->whereNumber('releaseId');
     });
+
+Route::middleware(['auth', 'verified', OwnsWorkspaceResource::class])
+    ->prefix('/api/v1/releases/{releaseId}/jackpot')->whereNumber('releaseId')
+    ->controller(\App\Http\Controllers\JackpotStudioController::class)->group(function () {
+        Route::get('/sources', 'sources')->middleware('throttle:30,1,studio-sources:');
+        Route::get('/evidence', 'direction')->middleware('throttle:20,1,studio-media:');
+        Route::post('/plan', 'direction')->middleware('throttle:6,10,studio-plan:');
+        Route::post('/speech', 'speech')->middleware('throttle:6,10,studio-speech:');
+    });

@@ -111,13 +111,14 @@ const name = text => {
     return text.trim();
 };
 
-async function api(path, method = 'GET', data, binary = false) {
+async function api(path, method = 'GET', data, binary = false, extraHeaders = {}) {
     if (!token || token !== currentToken()) throw Error('Session changed. Reconnect to the API.');
-    const headers = {Accept:'application/json', Authorization:`Bearer ${token}`};
-    const form = data instanceof FormData;
-    if (data && !form) headers['Content-Type'] = 'application/json';
+    const headers = {Accept:'application/json', ...extraHeaders, Authorization:`Bearer ${token}`};
+    const raw = data instanceof FormData || data instanceof Blob;
+    if (data instanceof Blob) headers['Content-Type'] = 'application/octet-stream';
+    else if (data && !raw) headers['Content-Type'] = 'application/json';
     const response = await fetch(root + path, {method, headers, credentials:'omit', redirect:'error', cache:'no-store',
-        body:data == null ? undefined : form ? data : JSON.stringify(data)});
+        body:data == null ? undefined : raw ? data : JSON.stringify(data)});
     if (!response.ok) {
         const issue = await response.json().catch(() => ({}));
         throw Error(issue.errors ? Object.values(issue.errors).flat().join(' ') : issue.message || `Request failed (${response.status})`);
@@ -350,10 +351,10 @@ el('files').onchange = () => task(async () => {
         if (!/\.(mp3|wav|flac)$/i.test(file.name) || file.size > 200*1024**2) throw Error('Choose MP3, WAV or FLAC up to 200 MiB.');
         const title = name(file.name.replace(/\.[^.]+$/,''));
         if (live()) {
-            const data = new FormData();
-            data.append('title',title);
-            data.append('audio',file);
-            await render(await api(`/${album.id}/tracks`,'POST',data));
+            await render(await api(`/${album.id}/tracks`,'PUT',file,false,{
+                'X-Upload-Id':crypto.randomUUID(),
+                'X-Track-Title':encodeURIComponent(title)
+            }));
         } else {
             const track = {title,audio:file,id:crypto.randomUUID(),duration_ms:await trackDuration(file)};
             await render(await saveLocal({...album,tracks:[...album.tracks,track]}));

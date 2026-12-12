@@ -3,10 +3,12 @@
 use App\Http\Middleware\CloudHealthTrustHosts;
 use App\Http\Middleware\RequireEmailVerification;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\ValidateUploadSize;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\TrustHosts;
+use Illuminate\Http\Middleware\ValidatePostSize;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -18,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
+        $middleware->replace(ValidatePostSize::class, ValidateUploadSize::class);
         $middleware->web(append: [Inertia\Middleware::class]);
         $middleware->redirectUsersTo('/workspace');
         $middleware->alias(['verified' => RequireEmailVerification::class]);

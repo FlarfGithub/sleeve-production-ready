@@ -12,7 +12,7 @@ import ReleaseOverview from './ReleaseOverview.vue';
 import JackpotEditor from './JackpotEditor.vue';
 import AlbumImport from './AlbumImport.vue';
 import MasteringPanel from './MasteringPanel.vue';
-import type { Design } from '../lib/jackpotEditor';
+import type { RenderProject as Project } from '../lib/jackpotStudio';
 import type { Distribution } from '../lib/distribution';
 type Release = {
   id: number;
@@ -24,14 +24,6 @@ type Release = {
   distribution: Distribution;
 };
 type Asset = { id: number; role: string; mime_type: string; duration_ms: number | null };
-type Variant = {
-  job_id: number;
-  variant_id: string;
-  status: string;
-  progress_percent: number;
-  export_url?: string | null;
-};
-type Project = { project_id: number; status: string; variants: Variant[] };
 const releaseTypes = computed<Record<string, string>>(() => ({
   single: tr('Single', 'Single', 'Sencillo', 'Single'),
   ep: 'EP',
@@ -40,13 +32,8 @@ const releaseTypes = computed<Record<string, string>>(() => ({
 const assetRoles = computed<Record<string, string>>(() => ({
   master: tr('master', 'master', 'máster', 'master'),
   cover: tr('cover', 'copertă', 'portada', 'pochette'),
+  voice_note:'Voice note', early_demo:'Early demo', music_video:'Music video', bts:'Behind the scenes',
   phone_clip: tr('opening clip', 'clip de început', 'clip de apertura', 'clip d’ouverture'),
-}));
-const renderStatuses = computed<Record<string, string>>(() => ({
-  queued: tr('queued', 'în așteptare', 'en cola', 'en attente'),
-  running: tr('running', 'în curs', 'en proceso', 'en cours'),
-  completed: tr('completed', 'finalizat', 'completado', 'terminé'),
-  failed: tr('failed', 'eșuat', 'fallido', 'échec'),
 }));
 const props = defineProps<{ name: string; userId: number; uploadMaxBytes: number }>();
 const creationStorageKey = `sleeve:release-create:${props.userId}`;
@@ -72,8 +59,6 @@ const title = ref(''),
   consent = ref(false),
   master = ref<number | null>(null),
   cover = ref<number | null>(null),
-  openingClip = ref<number | null>(null),
-  jackpotMode = ref<'automatic' | 'manual'>('automatic'),
   error = ref(''),
   selectionNotice = ref(false),
   busy = ref(false),
@@ -91,12 +76,12 @@ const draftDirty = computed(() => !!release.value && (
   || draftDate.value !== (release.value.release_date?.slice(0, 10) ?? '')
 ));
 function guardUnsaved(event: BeforeUnloadEvent) {
-  if (!draftDirty.value) return;
+  if (!draftDirty.value && !jackpot.value?.isDirty()) return;
   event.preventDefault();
   event.returnValue = '';
 }
 function canLeaveDraft() {
-  return (!draftDirty.value && !tracklistEditor.value?.isDirty()) || window.confirm(tr(
+  return (!draftDirty.value && !tracklistEditor.value?.isDirty() && !jackpot.value?.isDirty()) || window.confirm(tr(
     'Discard unsaved release or track changes?', 'Renunți la modificările nesalvate ale lansării sau pieselor?',
     '¿Descartar los cambios sin guardar?', 'Abandonner les modifications non enregistrées ?',
   ));
@@ -193,8 +178,7 @@ const masters = computed(() =>
     assets.value.filter((a) => ['master', 'mastered'].includes(a.role) && a.duration_ms !== null && a.duration_ms >= 15000),
   ),
   originalMasters = computed(() => masters.value.filter((a) => a.role === 'master')),
-  covers = computed(() => assets.value.filter((a) => a.role === 'cover')),
-  openingClips = computed(() => assets.value.filter((a) => a.role === 'phone_clip'));
+  covers = computed(() => assets.value.filter((a) => a.role === 'cover'));
 const rendering = computed(() => projects.value.some(p => p.variants.some(v => ['queued', 'running'].includes(v.status))));
 const previewRevision = computed(() =>
   projects.value
@@ -229,7 +213,7 @@ async function refreshAssets(id: number, version: number) {
 async function refreshProjects(id: number, version: number) {
   const result = await request<{ projects: Project[] }>(`/api/v1/releases/${id}/projects`);
   if (version !== epoch || stopped) return;
-  projects.value = result.projects.slice(0, 6);
+  projects.value = result.projects;
 }
 function schedule() {
   clearTimeout(timer);
@@ -248,7 +232,7 @@ function schedule() {
       if (v === epoch) error.value = e instanceof Error ? e.message : 'Unable to refresh.';
     }
     if (v === epoch) schedule();
-  }, 15000);
+  }, 4500);
 }
 function writeSelection(id: number, push: boolean) {
   const url = new URL(location.href);
@@ -272,7 +256,6 @@ async function select(item: Release, push = false) {
   projects.value = [];
   master.value = null;
   cover.value = null;
-  openingClip.value = null;
   file.value = null;
   consent.value = false;
   uploadNotice.value = null;
@@ -377,31 +360,12 @@ async function upload() {
     readinessRevision.value++;
   });
 }
-async function generate({ cue, design }: { cue: number; design: Design }) {
-  if (!release.value || master.value === null || cover.value === null) return;
-  const id = release.value.id,
-    version = epoch;
-  await perform(async () => {
-    await request(`/api/v1/releases/${id}/jackpot`, 'POST', {
-      recipe_type: 'moving_sleeve',
-      asset_selections: { master: { id: master.value }, cover: { id: cover.value },
-        ...(openingClip.value !== null ? { phone_clip: { id: openingClip.value } } : {}) },
-      design,
-      music_cues: { chorus_start_ms: Math.round(cue * 1000) },
-    });
-    await refreshProjects(id, version);
-    schedule();
-  });
+async function refreshRenders() {
+  if (!release.value) return;
+  await refreshProjects(release.value.id,epoch);
+  schedule();
 }
-async function generateAutomatically() {
-  if (!release.value || (release.value.distribution.revision === null && (!masters.value.length || !covers.value.length))) return;
-  const id = release.value.id, version = epoch;
-  await perform(async () => {
-    await request(`/api/v1/releases/${id}/jackpot`, 'POST', { recipe_type: 'moving_sleeve', mode: 'automatic' });
-    await refreshProjects(id, version);
-    schedule();
-  });
-}
+const jackpot = ref<{isDirty:()=>boolean}|null>(null);
 onMounted(async () => {
   window.addEventListener('beforeunload', guardUnsaved);
   try {
@@ -712,6 +676,10 @@ onBeforeUnmount(() => {
                       )
                     }}
                   </option>
+                  <option value="voice_note">Voice note · MP3 / WAV</option>
+                  <option value="early_demo">Early demo · MP3 / WAV</option>
+                  <option value="music_video">Music video · MP4 / MOV</option>
+                  <option value="bts">Behind the scenes · MP4 / MOV</option>
                   <option value="phone_clip">{{ tr('Opening clip (MP4 / MOV)', 'Clip de început (MP4 / MOV)', 'Clip de apertura (MP4 / MOV)', 'Clip d’ouverture (MP4 / MOV)') }}</option>
                 </select></label
               ><label
@@ -719,7 +687,7 @@ onBeforeUnmount(() => {
                 }}<input
                   ref="fileInput"
                   type="file"
-                  :accept="role === 'master' ? 'audio/mpeg,audio/wav,.wav,.mp3' : role === 'phone_clip' ? 'video/mp4,video/quicktime,.mp4,.mov' : 'image/png,image/jpeg'"
+                  :accept="['master','voice_note','early_demo'].includes(role) ? 'audio/mpeg,audio/wav,.wav,.mp3' : role !== 'cover' ? 'video/mp4,video/quicktime,.mp4,.mov' : 'image/png,image/jpeg'"
                   :disabled="busy"
                   @change="chooseFile"
                   required /></label
@@ -761,115 +729,6 @@ onBeforeUnmount(() => {
           <ReleaseTracklist :key="release.id" ref="tracklistEditor" :release-id="release.id" :source-ids="originalMasters.map(a => a.id)" :release-title="release.title" :artist-name="props.name" :draft-version="release.draft_version" :disabled="busy || draftDirty" @saved="version => { if (release) release.draft_version = version; readinessRevision++ }" />
           <MasteringPanel :key="'mastering-' + release.id" :release-id="release.id" :sources="originalMasters" :disabled="busy" @approved="masterApproved" />
           <WorkspaceAi :key="'ai-' + release.id" :release-id="release.id" />
-          <section id="release-jackpot" class="card jackpot">
-            <div class="eyebrow">03 / JACKPOT</div>
-            <h2>{{ tr('Make it move.', 'Dă-i viață.', 'Dale movimiento.', 'Animez votre pochette.') }}</h2>
-            <div class="jackpot-modes" role="group" aria-label="Jackpot mode">
-              <button type="button" :aria-pressed="jackpotMode === 'automatic'" @click="jackpotMode = 'automatic'">{{ tr('Automatic', 'Automat', 'Automático', 'Automatique') }}</button>
-              <button type="button" :aria-pressed="jackpotMode === 'manual'" @click="jackpotMode = 'manual'">{{ tr('Manual', 'Manual', 'Manual', 'Manuel') }}</button>
-            </div>
-            <p v-if="jackpotMode === 'automatic' && release.distribution.revision !== null">
-              {{ tr('Uses the first approved master and cover from revision', 'Folosește primul master aprobat și coperta din revizia', 'Usa el primer máster aprobado y la portada de la revisión', 'Utilise le premier master approuvé et la pochette de la révision') }} {{ release.distribution.revision }}.
-            </p>
-            <button v-if="jackpotMode === 'automatic'" type="button" :disabled="busy || rendering || (release.distribution.revision === null && (!masters.length || !covers.length))" @click="generateAutomatically">
-              {{ tr('Generate 3 drafts', 'Generează 3 variante', 'Generar 3 borradores', 'Générer 3 brouillons') }}
-            </button>
-            <div v-show="jackpotMode === 'manual'" class="form">
-              <label
-                >{{
-                  tr(
-                    'Master (15 seconds minimum)',
-                    'Master (minimum 15 secunde)',
-                    'Máster (mínimo 15 segundos)',
-                    'Master (15 secondes minimum)',
-                  )
-                }}<select v-model="master" required :disabled="busy">
-                  <option :value="null" disabled>
-                    {{
-                      tr('Choose audio', 'Alege fișierul audio', 'Elegir audio', 'Choisir le fichier audio')
-                    }}
-                  </option>
-                  <option v-for="a in masters" :key="a.id" :value="a.id">
-                    {{ tr('Master #', 'Master nr. ', 'Máster n.º ', 'Master n° ') }}{{ a.id }} ·
-                    {{ Math.round((a.duration_ms ?? 0) / 1000) }}s
-                  </option>
-                </select></label
-              ><label
-                >{{ tr('Cover artwork', 'Copertă', 'Portada', 'Pochette')
-                }}<select v-model="cover" required :disabled="busy">
-                  <option :value="null" disabled>
-                    {{ tr('Choose cover', 'Alege coperta', 'Elegir portada', 'Choisir la pochette') }}
-                  </option>
-                  <option v-for="a in covers" :key="a.id" :value="a.id">
-                    {{ tr('Artwork #', 'Copertă nr. ', 'Portada n.º ', 'Pochette n° ') }}{{ a.id }}
-                  </option>
-                </select></label
-              >
-            </div>
-            <label v-if="jackpotMode === 'manual' && openingClips.length">
-              {{ tr('Opening B footage', 'Filmarea pentru începutul B', 'Vídeo de apertura B', 'Vidéo d’ouverture B') }}
-              <select v-model="openingClip" :disabled="busy">
-                <option :value="null">{{ tr('Animated artwork', 'Copertă animată', 'Portada animada', 'Pochette animée') }}</option>
-                <option v-for="clip in openingClips" :key="clip.id" :value="clip.id">MP4/MOV #{{ clip.id }}</option>
-              </select>
-            </label>
-            <video v-if="jackpotMode === 'manual' && openingClip" class="opening-clip" :src="`/api/v1/releases/${release.id}/assets/${openingClip}/preview`" controls muted playsinline preload="metadata" />
-            <JackpotEditor v-if="jackpotMode === 'manual'"
-              :key="release.id"
-              :release-id="release.id"
-              :master-id="master"
-              :cover-id="cover"
-              :disabled="busy || rendering"
-              @update:masterId="master = $event"
-              @update:coverId="cover = $event"
-              @generate="generate"
-            />
-            <div v-if="projects.length" class="projects">
-              <article v-for="p in projects" :key="p.project_id">
-                <h3>
-                  {{ tr('Project #', 'Proiect nr. ', 'Proyecto n.º ', 'Projet n° ') }}{{ p.project_id }}
-                </h3>
-                <div class="variants">
-                  <div v-for="v in p.variants" :key="v.job_id || v.variant_id" class="variant">
-                    <b>{{ tr('Variant', 'Varianta', 'Variante', 'Variante') }} {{ v.variant_id }}</b
-                    ><span>{{ renderStatuses[v.status] ?? v.status }}</span
-                    ><progress
-                      v-if="['queued', 'running'].includes(v.status)"
-                      :value="v.progress_percent"
-                      max="100"
-                      :aria-label="
-                        tr(
-                          'Render progress',
-                          'Progresul randării',
-                          'Progreso de renderizado',
-                          'Progression du rendu',
-                        ) +
-                        ' ' +
-                        v.variant_id
-                      "
-                    ></progress
-                    ><video
-                      v-if="v.status === 'completed' && v.export_url"
-                      :src="v.export_url"
-                      controls
-                      preload="metadata"
-                      playsinline
-                    ></video
-                    ><a v-if="v.status === 'completed' && v.export_url" :href="v.export_url" download
-                      >{{ tr('Download MP4', 'Descarcă MP4', 'Descargar MP4', 'Télécharger le MP4') }} ↓</a
-                    >
-                  </div>
-                </div>
-              </article>
-            </div>
-          </section>
-          <HubPanel
-            :request-error="requestError"
-            id="release-hub"
-            :key="release.id"
-            :release-id="release.id"
-            :preview-revision="previewRevision"
-          />
         </div>
         <section v-else class="card empty">
           <div class="disc big">◎</div>
@@ -894,15 +753,24 @@ onBeforeUnmount(() => {
             }}
           </p>
         </section>
+        <div v-if="release" class="promotion">
+          <JackpotEditor ref="jackpot" id="release-jackpot" :key="'jackpot-'+release.id"
+            :release-id="release.id" :title="release.title" :master-id="master" :cover-id="cover"
+            :assets="assets" :projects="projects" :disabled="busy" :rendering="rendering" :refresh="refreshRenders" />
+          <HubPanel
+            :request-error="requestError"
+            id="release-hub"
+            :key="release.id"
+            :release-id="release.id"
+            :preview-revision="previewRevision"
+          />
+        </div>
       </div>
     </main>
   </div>
 </template>
 <style scoped>
-.jackpot-modes { display: flex; gap: .5rem; margin-block: .75rem; }
-.jackpot-modes button[aria-pressed=true] { background: var(--accent); color: var(--foreground); }
-.opening-clip { display: block; width: min(100%, 320px); margin-block: .75rem; }
-
+.promotion {grid-column:1/-1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
 .workspace .content {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
@@ -918,8 +786,7 @@ onBeforeUnmount(() => {
 .workspace .release:hover {
   translate: 3px 0;
 }
-.workspace .content > section,
-.workspace .projects article {
+.workspace .content > section {
   animation: sleeve-rise 0.35s var(--sleeve-ease) backwards;
 }
 .workspace main {
@@ -1179,53 +1046,6 @@ button:disabled {
 .assets span {
   font-size: 11px;
   color: var(--muted-foreground);
-}
-.projects article {
-  border-top: 1px solid var(--border);
-  margin-top: 24px;
-  padding-top: 16px;
-}
-.projects h3 {
-  font-weight: 850;
-}
-.variants {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-top: 10px;
-}
-.variant {
-  display: grid;
-  gap: 8px;
-  background: var(--background);
-  padding: 12px;
-  border-radius: 9px;
-  min-width: 0;
-}
-.variant span {
-  text-transform: capitalize;
-  color: var(--muted-foreground);
-}
-.variant progress {
-  width: 100%;
-  accent-color: var(--deep-blue);
-}
-.variant video {
-  width: 100%;
-  max-height: 350px;
-  background: var(--navy);
-  border-radius: 8px;
-}
-.variant a {
-  color: var(--deep-blue);
-  font-weight: 800;
-}
-.alert {
-  background: var(--error-bg);
-  color: var(--destructive);
-  padding: 14px;
-  border-radius: 9px;
-  margin-bottom: 20px;
 }
 @media (max-width: 900px) {
   .workspace {

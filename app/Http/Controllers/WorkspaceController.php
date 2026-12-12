@@ -105,10 +105,35 @@ final class WorkspaceController extends Controller
             'created_at' => $projects[$i]->created_at, ...$state])];
     }
 
-    public function export(int $jobId)
+    public function export(\Illuminate\Http\Request $request, int $jobId)
     {
         $export = DB::table('media_exports')->where('render_job_id', $jobId)->first();
         abort_unless($export && str_starts_with($export->export_url, 'exports/') && Storage::disk('local')->exists($export->export_url), 404);
+        $format = $request->query('format','mp4');
+        $timeline = DB::table('jackpot_timelines')->find($export->timeline_id);
+        $data = json_decode($timeline->timeline_data, true);
+        $sources = $data['sources'] ?? [];
+        if ($sources) {
+            $valid = DB::table('media_assets')->whereIn('id', array_keys($sources))->where('rights_consent',true)->pluck('sha256','id');
+            foreach ($sources as $id=>$ref) abort_unless($valid->get($id) === $ref['sha256'], 404);
+        }
+        if ($format === 'poster') {
+            abort_unless($export->poster_url && str_starts_with($export->poster_url,'exports/') && Storage::disk('local')->exists($export->poster_url),404);
+            return response()->file(Storage::disk('local')->path($export->poster_url), [
+                'Content-Type'=>'image/jpeg', 'Cache-Control'=>'private, no-store', 'X-Content-Type-Options'=>'nosniff',
+            ]);
+        }
+        if (in_array($format, ['srt','vtt'], true)) {
+            abort_unless(isset($data['edit']['sequence']),404);
+            $text = \App\Services\Jackpot\StudioCaptions::subtitles($data, $format);
+            abort_if(trim($text) === '' || trim($text) === 'WEBVTT', 404);
+            return response($text,200,[
+                'Content-Disposition'=>"attachment; filename=jackpot-$jobId.$format",
+                'Content-Type'=>($format === 'vtt' ? 'text/vtt' : 'application/x-subrip').'; charset=utf-8',
+                'Cache-Control'=>'private, no-store', 'X-Content-Type-Options'=>'nosniff',
+            ]);
+        }
+        abort_unless($format === 'mp4',404);
         return response()->file(Storage::disk('local')->path($export->export_url), [
             'Content-Type' => 'video/mp4', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
         ]);

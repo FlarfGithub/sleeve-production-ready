@@ -15,7 +15,7 @@ class AssetController extends Controller
     {
         $data = $request->validate([
             'file' => 'required|file|max:'.self::MAX_UPLOAD_KIB,
-            'role' => 'required|in:master,cover,phone_clip',
+            'role' => 'required|in:master,cover,phone_clip,bts,music_video,early_demo,voice_note',
             'rights_consent' => 'required|accepted',
         ]);
         $release = DB::table('releases')->where('id', $releaseId)->first();

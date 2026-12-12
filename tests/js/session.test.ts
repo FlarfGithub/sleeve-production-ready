@@ -28,3 +28,23 @@ test('password change rotates the CSRF header used by the next logout', async t 
   await request('/api/auth/logout', 'POST');
   assert.deepEqual(sent, ['old', 'new']);
 });
+
+test('album audio is sent as the original bytes with CSRF and retry metadata', async t => {
+  const { request } = await import('../../resources/js/lib/session.ts');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { querySelector: () => ({content: 'test'}) } });
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  const file = new File(['audio'], 'Piesă.mp3', { type: 'audio/mpeg' });
+  const id = crypto.randomUUID();
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    assert.equal(init.body, file);
+    assert.equal(headers.get('Content-Type'), 'application/octet-stream');
+    assert.equal(headers.get('X-CSRF-TOKEN'), 'test');
+    assert.equal(headers.get('X-Upload-Id'), id);
+    assert.equal(headers.get('X-Track-Title'), 'Pies%C4%83');
+    return Response.json({}, { status: 201 });
+  });
+  await request('/api/workspace/albums/1/tracks', 'PUT', file, undefined, {
+    'X-Upload-Id': id, 'X-Track-Title': encodeURIComponent('Piesă'),
+  });
+});

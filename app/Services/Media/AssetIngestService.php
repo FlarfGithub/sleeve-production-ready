@@ -37,7 +37,7 @@ class AssetIngestService
         }
 
         $mimeType = $file->getMimeType();
-        if (!in_array($mimeType, self::ALLOWED_MIME_TYPES, true) || !$rightsConsent || ($role === 'master' && !str_starts_with($mimeType, 'audio/')) || ($role === 'cover' && !str_starts_with($mimeType, 'image/'))) {
+        if (!in_array($mimeType, self::ALLOWED_MIME_TYPES, true) || !$rightsConsent || (in_array($role, ['master','voice_note','early_demo'], true) && !str_starts_with($mimeType, 'audio/')) || ($role === 'cover' && !str_starts_with($mimeType, 'image/'))) {
             throw new RuntimeException("Unsupported MIME type: {$mimeType}");
         }
 
@@ -81,11 +81,15 @@ class AssetIngestService
             throw ValidationException::withMessages(['file' => 'Coperta trebuie să aibă cel mult 6000 pixeli pe fiecare latură.']);
         }
 
-        if ($role === 'phone_clip' && (!in_array($mimeType, ['video/mp4', 'video/quicktime'], true)
+        if (in_array($role, ['voice_note','early_demo'], true) && (empty($metadata['has_audio'])
+            || ($metadata['duration_ms'] ?? 0) < 3000 || $metadata['duration_ms'] > 3600000)) {
+            throw ValidationException::withMessages(['file' => 'Use a recording between three seconds and one hour.']);
+        }
+        if (in_array($role, ['music_video','bts','phone_clip'], true) && (!in_array($mimeType, ['video/mp4', 'video/quicktime'], true)
             || ($metadata['video_duration_ms'] ?? 0) < 3000 || empty($metadata['width']) || empty($metadata['height']))) {
             throw ValidationException::withMessages(['file' => 'Alege un MP4 sau MOV cu minimum trei secunde de imagine.']);
         }
-        if ($role === 'phone_clip') $metadata['duration_ms'] = $metadata['video_duration_ms'];
+        if (in_array($role, ['music_video','bts','phone_clip'], true)) $metadata['duration_ms'] = $metadata['video_duration_ms'];
 
         // Generate object key
         $extension = $this->guessExtension($mimeType);

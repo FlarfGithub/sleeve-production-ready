@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Album;
 use App\Services\Media\AlbumMedia;
 use Closure;
+use Illuminate\Http\File;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
@@ -58,11 +60,11 @@ class AlbumController
     }
 
     // Serialize changes on the parent, including numbering and readiness transitions.
-    private function change(Request $request, int $album, Closure $edit, ?UploadedFile $upload = null): array
+    private function change(Request $request, int $album, Closure $edit, File|UploadedFile|null $upload = null): array
     {
         $path = null;
         if ($upload) {
-            $path = $upload->store("albums/$album", 'local');
+            $path = Storage::disk('local')->putFile("albums/$album", $upload);
             abort_unless($path, 503, 'Could not save the upload.');
         }
 
@@ -202,11 +204,43 @@ class AlbumController
     public function addTrack(Request $request, int $album): JsonResponse
     {
         $this->owned($request)->findOrFail($album);
-        $data = $request->validate([
+
+        return $this->saveTrack($request, $album, $request->only('title', 'upload_id', 'audio'));
+    }
+
+    public function uploadTrack(Request $request, int $album): JsonResponse
+    {
+        $this->owned($request)->findOrFail($album);
+        abort_unless($request->header('Content-Type') === 'application/octet-stream', 415);
+        $temp = tmpfile();
+        abort_unless($temp, 503, 'Could not receive the upload.');
+
+        try {
+            // Bound the actual stream even when the client omits Content-Length.
+            $size = stream_copy_to_stream($request->getContent(true), $temp, AlbumMedia::MAX_AUDIO_BYTES + 1);
+            abort_if($size === false || ! fflush($temp), 503, 'Could not receive the upload.');
+            abort_if($size > AlbumMedia::MAX_AUDIO_BYTES, 413, 'Maximum track size is 200 MiB.');
+            if ($size === 0 || $size !== (int) $request->header('Content-Length', $size)) {
+                throw ValidationException::withMessages(['audio' => 'Incomplete audio upload.']);
+            }
+
+            return $this->saveTrack($request, $album, [
+                'title' => trim(rawurldecode($request->header('X-Track-Title', ''))),
+                'upload_id' => $request->header('X-Upload-Id'),
+                'audio' => new File(stream_get_meta_data($temp)['uri']),
+            ]);
+        } finally {
+            fclose($temp);
+        }
+    }
+
+    private function saveTrack(Request $request, int $album, array $input): JsonResponse
+    {
+        $data = Validator::make($input, [
             'title' => 'required|string|max:160',
             'upload_id' => 'sometimes|uuid',
-            'audio' => 'required|file|max:204800|mimetypes:audio/mpeg,audio/wav,audio/x-wav,audio/wave,audio/flac,audio/x-flac',
-        ]);
+            'audio' => 'required|file|max:'.(AlbumMedia::MAX_AUDIO_BYTES / 1024).'|mimetypes:audio/mpeg,audio/wav,audio/x-wav,audio/wave,audio/flac,audio/x-flac',
+        ])->validate();
         $duration = $this->media->duration($data['audio']);
         $save = function (Album $record, string $path) use ($data, $duration) {
             $count = $record->tracks()->count();

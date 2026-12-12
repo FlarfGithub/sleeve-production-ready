@@ -1,13 +1,15 @@
-export async function request<T = Record<string, unknown>>(path: string, method = "GET", data?: object, signal?: AbortSignal): Promise<T> {
+export async function request<T = Record<string, unknown>>(path: string, method = "GET", data?: object, signal?: AbortSignal, extraHeaders?: Record<string, string>): Promise<T> {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]');
   const token = meta?.content;
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: "application/json", ...extraHeaders };
   if (method !== "GET") {
     if (!token) throw new Error("Session unavailable. Reload the page.");
     headers["X-CSRF-TOKEN"] = token;
   }
-  if (data && !(data instanceof FormData)) headers["Content-Type"] = "application/json";
-  const response = await fetch(path, { signal, method, headers, credentials: "same-origin", redirect: "error", body: data instanceof FormData ? data : data ? JSON.stringify(data) : undefined });
+  if (data instanceof Blob) headers["Content-Type"] = "application/octet-stream";
+  else if (data && !(data instanceof FormData)) headers["Content-Type"] = "application/json";
+  const body = data instanceof FormData || data instanceof Blob ? data : data ? JSON.stringify(data) : undefined;
+  const response = await fetch(path, { signal, method, headers, credentials: "same-origin", redirect: "error", body });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     const errors = Object.values(result.errors ?? {}).flat().filter((x): x is string => typeof x === "string");

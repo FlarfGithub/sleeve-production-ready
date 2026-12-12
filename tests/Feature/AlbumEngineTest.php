@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -181,6 +182,51 @@ class AlbumEngineTest extends TestCase
             ->assertJsonMissingPath('tracks.0.upload_id')->assertJsonPath('status','ready');
         $this->assertCount(3, Storage::disk('local')->allFiles("albums/$id"));
         $this->postJson("$url/tracks", ['upload_id'=>'bad'] + $this->audio('Third'))->assertUnprocessable();
+    }
+
+    public function test_binary_track_above_default_php_post_limit_round_trips_and_retries_once(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $base = '/api/workspace/albums';
+        $id = $this->postJson($base, ['title' => 'Coast', 'artist' => 'Mira'])->assertCreated()->json('id');
+        $url = "$base/$id/tracks";
+        $bytes = 9 * 1024 * 1024;
+        $audio = pack('a4Va4a4VvvVVvva4V', 'RIFF', $bytes + 36, 'WAVE', 'fmt ', 16, 1, 1, 8000, 16000, 2, 16, 'data', $bytes)
+            .str_repeat("\0", $bytes);
+        $headers = [
+            'CONTENT_TYPE' => 'application/octet-stream',
+            'CONTENT_LENGTH' => strlen($audio),
+            'HTTP_X_TRACK_TITLE' => rawurlencode('În zbor + 100%'),
+            'HTTP_X_UPLOAD_ID' => (string) Str::uuid(),
+        ];
+        $send = fn () => $this->call('PUT', $url, [], [], [], $headers, $audio);
+        $track = $send()->assertCreated()->assertJsonPath('tracks.0.title', 'În zbor + 100%')->json('tracks.0.id');
+        $send()->assertOk()->assertJsonCount(1, 'tracks')->assertJsonPath('tracks.0.id', $track);
+        $this->assertCount(1, Storage::disk('local')->allFiles());
+        $download = $this->get("$url/$track/audio")->assertOk()->baseResponse->getFile();
+        $this->assertSame(hash('sha256', $audio), hash_file('sha256', $download->getPathname()));
+    }
+
+    public function test_binary_album_upload_checks_owner_size_and_actual_audio_before_saving(): void
+    {
+        Sanctum::actingAs($owner = User::factory()->create());
+        $url = $this->draft().'/tracks';
+        $audio = $this->audio('Demo')['audio']->get();
+        $send = fn ($content, $size = null) => $this->call('PUT', $url, [], [], [], [
+            'CONTENT_TYPE' => 'application/octet-stream',
+            'CONTENT_LENGTH' => $size ?? strlen($content),
+            'HTTP_X_TRACK_TITLE' => 'Demo',
+            'HTTP_X_UPLOAD_ID' => (string) Str::uuid(),
+        ], $content);
+
+        Sanctum::actingAs(User::factory()->create());
+        $send($audio)->assertNotFound();
+        Sanctum::actingAs($owner);
+        $send($audio, 200 * 1024 * 1024 + 1)->assertStatus(413);
+        $send($audio, strlen($audio) + 1)->assertUnprocessable()->assertJsonValidationErrors('audio');
+        $send('invalid')->assertUnprocessable()->assertJsonValidationErrors('audio');
+        $this->assertSame([], Storage::disk('local')->allFiles());
+        $send($audio)->assertCreated()->assertJsonPath('tracks.0.duration_ms', 1000);
     }
 
     public function test_waveform_is_private_and_measures_the_track_in_time_order(): void

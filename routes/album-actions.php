@@ -17,6 +17,7 @@ Route::controller(AlbumController::class)
         Route::get('/{album}/cover', 'cover');
         Route::get('/{album}/cover/layers/{layer}', 'coverLayer')->whereIn('layer', ['photo', 'logo']);
         Route::post('/{album}/tracks', 'addTrack');
+        Route::put('/{album}/tracks', 'uploadTrack');
         Route::put('/{album}/tracks/order', 'reorder');
         Route::patch('/{album}/tracks/{track}', 'renameTrack');
         Route::delete('/{album}/tracks/{track}', 'removeTrack');

@@ -219,4 +219,106 @@ class JackpotEditorTest extends TestCase
         $this->assertGreaterThan(190, ord($row[4 * 3 + 1]));
         $this->assertLessThan(40, ord($row[9 * 3 + 1]));
     }
+
+    private function source(string $role, string $signal, string $ext): int
+    {
+        $path = Storage::disk('local')->path("$role.$ext");
+        Process::run(['ffmpeg','-v','error','-f','lavfi','-i',$signal,'-threads','1',$path])->throw();
+        return $this->post($this->base.'/assets', [
+            'role'=>$role, 'file'=>new UploadedFile($path,"$role.$ext",null,null,true), 'rights_consent'=>'1',
+        ], ['Accept'=>'application/json'])->assertCreated()->json('asset_id');
+    }
+
+    private function sequence(): array
+    {
+        return $this->input + [
+            'design'=>['layout'=>'inset','palette'=>'mint','zoom'=>110],
+            'sequence'=>['style'=>'pulse','position'=>'bottom','batch'=>false,'cta'=>'Ascultă acum',
+                'captions'=>[['text'=>'Șoapte în noapte','startMs'=>300,'endMs'=>4250]]],
+        ];
+    }
+
+    public function test_studio_sequence_checks_sources_and_revisions_before_rendering(): void
+    {
+        Queue::fake();
+        $url = $this->base.'/jackpot';
+        $draft = $this->sequence() + ['version'=>0,'variant'=>'A'];
+        $this->putJson("$url/draft?studio=1", $draft)->assertOk()->assertJsonPath('version',1);
+        $this->putJson("$url/draft?studio=1", $draft)->assertStatus(409);
+        $draft['version'] = 1;
+        $draft['sequence']['cta'] = 'Final';
+        $this->putJson("$url/draft?studio=1", $draft)->assertOk()->assertJsonPath('version',2);
+        $this->getJson("$url/draft?studio=1")->assertJsonPath('history.1.draft.sequence.cta','Ascultă acum');
+        foreach ([
+            ['intro'=>['assetId'=>$this->input['asset_selections']['master']['id'],'sourceInMs'=>0,'level'=>80]],
+            ['captions'=>[['text'=>'{bad}','startMs'=>0,'endMs'=>1200]]],
+            ['cta'=>"bad\\Ncode"],
+            ['captions'=>[['text'=>'one','startMs'=>0,'endMs'=>2000],['text'=>'two','startMs'=>1500,'endMs'=>2700]]],
+            ['shots'=>[['slot'=>'one','assetId'=>999999,'sourceInMs'=>0,'fit'=>'cover','focus'=>0]]],
+        ] as $patch) {
+            $input = $this->sequence();
+            $input['sequence'] = $patch + $input['sequence'];
+            $this->postJson($url,$input)->assertUnprocessable();
+        }
+        Queue::assertNothingPushed();
+    }
+
+    public function test_studio_real_voice_and_video_cuts_captions_and_downloads(): void
+    {
+        $input = $this->sequence();
+        $voice = $this->source('voice_note','sine=frequency=700:duration=5','wav');
+        $video = $this->source('bts','testsrc2=s=160x240:d=5:r=30','mp4');
+        $input['sequence']['intro'] = ['assetId'=>$voice,'sourceInMs'=>500,'level'=>78];
+        foreach (['b','one'] as $slot) {
+            $input['sequence']['shots'][] = ['slot'=>$slot,'assetId'=>$video,'sourceInMs'=>1000,'fit'=>'cover','focus'=>35];
+        }
+        $result = $this->postJson($this->base.'/jackpot',$input)->assertAccepted()->json();
+        $this->postJson($this->base.'/jackpot',$input)->assertJsonPath('project_id',$result['project_id']);
+        $this->assertDatabaseCount('media_exports',2);
+        foreach ($result['render_jobs'] as $job) {
+            $url = '/api/v1/jobs/'.$job['job_id'].'/export';
+            $this->get($url.'?format=poster')->assertOk()->assertHeader('Content-Type','image/jpeg');
+            $this->get($url.'?format=srt')->assertOk()->assertSee('00:00:00,300')->assertSee('Șoapte în noapte');
+            $this->get($url.'?format=vtt')->assertOk()->assertSee('WEBVTT')->assertSee('Ascultă acum');
+            $path = $this->get($url)->assertOk()->baseResponse->getFile()->getPathname();
+            foreach (['opening'=>['-t','2','-an'],'body'=>['-ss','3','-an'],'audio'=>['-vn']] as $type=>$args) {
+                $hashes[$type][] = Process::run(['ffmpeg','-v','error','-i',$path,...$args,'-f','hash','-'])->throw()->output();
+            }
+        }
+        $this->assertNotSame(...$hashes['opening']);
+        $this->assertSame(...$hashes['body']);
+        $this->assertSame(...$hashes['audio']);
+        DB::table('media_assets')->where('id',$voice)->update(['rights_consent'=>false]);
+        $this->get($url)->assertNotFound();
+        $this->postJson($this->base.'/jackpot',$input)->assertUnprocessable();
+    }
+
+    public function test_studio_planner_only_accepts_evidence_and_never_resends_cached_input(): void
+    {
+        $base = $this->base.'/jackpot';
+        $id = $this->input['asset_selections']['master']['id'];
+        $payload = ['master'=>$id,'brief'=>'An icy opening','scope'=>'all'];
+        $response = ['cue'=>'0','shot'=>'cover','layout'=>'fit','palette'=>'ice','style'=>'pulse',
+            'position'=>'bottom','cta'=>'Listen now','reason'=>'Measured energy at the selected point.'];
+        $plan = fn ($fields) => ['candidates'=>[['content'=>['parts'=>[['text'=>json_encode($fields)]]]]]];
+        \Illuminate\Support\Facades\Http::fake([
+            'generativelanguage.googleapis.com/*'=>\Illuminate\Support\Facades\Http::sequence()
+                ->push($plan(['cue'=>'50'] + $response))->push($plan($response)),
+            'api.groq.com/*'=>\Illuminate\Support\Facades\Http::response(['text'=>'Nou','words'=>[['word'=>'Nou','start'=>0.2,'end'=>1.2]]]),
+        ]);
+        config(['sleeve-ai.mode'=>'mock']);
+        $this->getJson("$base/evidence?master=$id")->assertOk()->assertJsonCount(68,'bins');
+        $this->postJson("$base/plan",$payload)->assertStatus(503);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        config(['sleeve-ai.mode'=>'fal','sleeve-ai.workspace_providers'=>['gemini','groq'],
+            'services.gemini.api_key'=>'test-only','services.groq.api_key'=>'test-only']);
+        $this->getJson("$base/sources")->assertJsonPath('planner',true)->assertJsonPath('speech',true);
+        $this->postJson("$base/plan",$payload)->assertStatus(502);
+        foreach ([1,2] as $i) $this->postJson("$base/plan",$payload)->assertOk()->assertJsonPath('palette','ice')->assertJsonPath('shot',null);
+        $voice = $this->source('voice_note','sine=frequency=700:duration=5','wav');
+        foreach ([1,2] as $i) $this->postJson("$base/speech",['assetId'=>$voice,'sourceInMs'=>500])->assertOk()->assertJsonPath('words.0.startMs',200);
+        $this->postJson("$base/speech",['assetId'=>$id,'sourceInMs'=>500])->assertUnprocessable();
+        $this->actingAs(User::factory()->create())->postJson("$base/plan",$payload)->assertNotFound();
+        \Illuminate\Support\Facades\Http::assertSentCount(3);
+    }
 }

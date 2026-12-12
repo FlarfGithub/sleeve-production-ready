@@ -7,6 +7,7 @@ use App\Services\Jackpot\ApprovedReleaseInput;
 use App\Services\Jackpot\MovingSleeveInput;
 use App\Services\Jackpot\TimelineCompilerService;
 use App\Services\Jackpot\ProjectStatusService;
+use App\Services\Jackpot\StudioSequence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -28,6 +29,8 @@ class JackpotController extends Controller
             'cover' => ['image/png', 'image/jpeg', 'image/jpg'],
             'phone_clip' => ['video/mp4', 'video/quicktime'],
         ];
+        foreach (StudioSequence::VIDEO as $role) $types[$role] = $types['phone_clip'];
+        foreach (StudioSequence::INTRO as $role) $types[$role] = $types['master'];
         $disk = Storage::disk('local');
         abort_unless($asset && in_array($asset->mime_type, $types[$asset->role] ?? [], true)
             && str_starts_with($asset->object_key, 'assets/') && $disk->exists($asset->object_key), 404);
@@ -44,8 +47,8 @@ class JackpotController extends Controller
             'recipe_type' => 'required|in:moving_sleeve',
             'mode' => 'sometimes|in:automatic,manual',
         ] + ($automatic ? [
-            'asset_selections' => 'missing', 'design' => 'missing', 'music_cues' => 'missing',
-        ] : MovingSleeveInput::rules()));
+            'sequence' => 'missing', 'asset_selections' => 'missing', 'design' => 'missing', 'music_cues' => 'missing',
+        ] : MovingSleeveInput::rules() + StudioSequence::rules()));
         $release = DB::table('releases')->where('id', $releaseId)->first();
         abort_unless($release, 404);
         $result = DB::transaction(function () use ($releaseId, $release, $automatic, $data) {
@@ -60,8 +63,11 @@ class JackpotController extends Controller
                 $design = ['layout' => 'inset', 'zoom' => 100, 'palette' => 'ink'];
             }
             $selected = MovingSleeveInput::selections($releaseId, $release->artist_id, $data);
-            if ($automatic) {
+            $verified = StudioSequence::validate($releaseId, $release->artist_id, $data);
+            if ($verified) $snapshot = $verified['snapshot'];
+            if ($automatic || $verified) {
                 $cacheInput = $snapshot ? ['approved_revision' => $snapshot['id'], 'assets' => $selected] : $data['asset_selections'];
+                if ($verified) $cacheInput = ['studio_v1', $data, $verified];
                 $revision = (string) \Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,
                     'sleeve:jackpot:auto:v1:'.$releaseId.':'.json_encode($cacheInput, JSON_THROW_ON_ERROR));
                 $prior = (clone $existing)->where('revision_id', $revision)->first();
@@ -82,6 +88,7 @@ class JackpotController extends Controller
             ]);
             $compiler = app(TimelineCompilerService::class);
             $timeline = $compiler->compile($projectId, 'moving_sleeve', $selected, $data['music_cues'] ?? [], design: $design, automatic: $automatic);
+            if ($verified) $timeline = StudioSequence::apply($timeline, $data, $verified);
             if ($snapshot) {
                 $timeline['approvedRelease'] = $snapshot;
             }

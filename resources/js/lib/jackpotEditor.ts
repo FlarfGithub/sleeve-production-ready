@@ -8,7 +8,7 @@ export type JackpotDraft = {
   variant: Variant;
   design: Design;
   music_cues: { chorus_start_ms: number };
-  asset_selections: { master: { id: number }; cover: { id: number } };
+  asset_selections: { master: { id: number }; cover: { id: number }; phone_clip?: { id: number } };
 };
 type Edit = Design & { cue: number };
 const initial: Edit = { layout: "inset", palette: "ink", zoom: 100, cue: 0 };
@@ -28,12 +28,12 @@ export function frameAt(seconds: number, variant: Variant) {
 }
 
 // Input updates the canvas immediately; change commits one snapshot per gesture.
-export function createEditor() {
-  const current = shallowRef(initial);
-  const past = shallowRef<Edit[]>([]);
-  const future = shallowRef<Edit[]>([]);
-  let saved = initial;
-  function reset(edit: Edit = initial) {
+export function createEditor<T extends Edit = Edit>(seed: T = initial as T) {
+  const current = shallowRef<T>(seed);
+  const past = shallowRef<T[]>([]);
+  const future = shallowRef<T[]>([]);
+  let saved = seed;
+  function reset(edit: T = seed) {
     current.value = saved = edit;
     past.value = [];
     future.value = [];
@@ -44,16 +44,16 @@ export function createEditor() {
   }
   function commit() {
     const next = current.value;
-    if (next.cue === saved.cue && next.zoom === saved.zoom && next.layout === saved.layout && next.palette === saved.palette) return;
+    if (JSON.stringify(next) === JSON.stringify(saved)) return;
     past.value = [...past.value.slice(-49), saved];
     saved = next;
     future.value = [];
   }
   return {
-    get value() { return current.value; },
+    get value(): T { return current.value; },
     get canUndo() { return !!past.value.length; },
     get canRedo() { return !!future.value.length; },
-    update(patch: Partial<Edit>) { current.value = { ...current.value, ...patch }; },
+    update(patch: Partial<T>) { current.value = { ...current.value, ...patch }; },
     commit,
     undo() {
       commit();
@@ -80,7 +80,7 @@ export function createEditor() {
       };
     },
     restore(draft: JackpotDraft) {
-      reset({ ...draft.design, cue: draft.music_cues.chorus_start_ms / 1000 });
+      reset({ ...seed, ...draft.design, cue: draft.music_cues.chorus_start_ms / 1000 });
       const { master, cover } = draft.asset_selections;
       return { variant: draft.variant, masterId: master.id, coverId: cover.id };
     },
