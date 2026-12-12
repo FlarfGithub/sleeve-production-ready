@@ -14,6 +14,7 @@ use RuntimeException;
 final class MasteringPipeline
 {
     public const PROFILES = ['reference', 'warm', 'clear'];
+    public const VERSION = 1;
     private const LOUDNESS = 'I=-14:TP=-1:LRA=11';
 
     public function render(object $source, int $runId, string $profile): array
@@ -64,6 +65,7 @@ final class MasteringPipeline
             return [
                 'object_key' => $key, 'sha256' => hash_file('sha256', $outputPath),
                 'measurements' => [
+                    'pipeline_version' => self::VERSION,
                     'target_lufs' => -14, 'target_true_peak_db' => -1,
                     'input_lufs' => (float) $analysis['input_i'],
                     'output_lufs' => (float) ($actual['input_i'] ?? 0),

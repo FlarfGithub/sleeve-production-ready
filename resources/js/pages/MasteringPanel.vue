@@ -17,10 +17,14 @@ const props = defineProps<{ releaseId: number; sources: Source[]; disabled: bool
 const emit = defineEmits<{ approved: [assetId: number] }>();
 const state = ref<State>({ runs: [], candidates: [], approvals: [] });
 const chosen = ref<number | null>(null);
+const profile = ref<Candidate['profile']>('reference');
+const player = ref<HTMLAudioElement | null>(null);
 const busy = ref(false);
 const error = ref('');
+const audioUnavailable = ref(false);
 let timer: ReturnType<typeof setTimeout> | undefined;
 let generation = 0;
+let resumePlayback: { time: number; playing: boolean } | null = null;
 
 const sourceIds = computed(() => props.sources.map(s => s.id));
 const run = computed(() => state.value.runs.find(r => r.source_asset_id === chosen.value));
@@ -29,11 +33,37 @@ const candidates = computed(() =>
     .sort((a, b) => ['reference', 'warm', 'clear'].indexOf(a.profile) - ['reference', 'warm', 'clear'].indexOf(b.profile)),
 );
 const approval = computed(() => state.value.approvals.find(a => a.source_asset_id === chosen.value));
+const selected = computed(() => candidates.value.find(candidate => candidate.profile === profile.value));
+const assetUrl = (candidate: Candidate) => `/api/v1/releases/${props.releaseId}/assets/${candidate.asset_id}/preview`;
 const label = (profile: string) => profile === 'reference'
-  ? tr('Reference · level matched', 'Referință · volum egalizat', 'Referencia · volumen igualado', 'Référence · niveau égalisé')
+    ? tr('Reference', 'Referință', 'Referencia', 'Référence')
   : profile === 'warm'
     ? tr('Warm · softer presence', 'Warm · prezență delicată', 'Cálido · presencia suave', 'Chaud · présence douce')
     : tr('Clear · more presence', 'Clear · prezență accentuată', 'Claro · más presencia', 'Clair · présence accrue');
+
+function scheduleRefresh() {
+  clearTimeout(timer);
+  if (state.value.runs.some(run => ['queued', 'running'].includes(run.status))) {
+    timer = setTimeout(load, 12000);
+  }
+}
+
+function selectProfile(candidate: Candidate) {
+  if (candidate.profile === profile.value) return;
+  if (player.value && player.value.readyState > 0) {
+    resumePlayback = { time: player.value.currentTime, playing: !player.value.paused };
+  }
+  profile.value = candidate.profile;
+}
+
+function restorePlayback(event: Event) {
+  if (!resumePlayback) return;
+  const audio = event.currentTarget as HTMLAudioElement;
+  const { time, playing } = resumePlayback;
+  resumePlayback = null;
+  audio.currentTime = Math.min(time, audio.duration);
+  if (playing) void audio.play().catch(() => undefined);
+}
 
 async function load(): Promise<void> {
   const id = props.releaseId, version = generation;
@@ -42,12 +72,12 @@ async function load(): Promise<void> {
     if (version !== generation) return;
     state.value = data;
     if (!sourceIds.value.includes(chosen.value ?? -1)) chosen.value = sourceIds.value[0] ?? null;
-    clearTimeout(timer);
-    if (data.runs.some(r => ['queued', 'running'].includes(r.status))) {
-      timer = setTimeout(load, 12000);
-    }
+    scheduleRefresh();
   } catch (e) {
-    if (version === generation) error.value = e instanceof Error ? e.message : 'Mastering unavailable.';
+    if (version === generation) {
+      error.value = e instanceof Error ? e.message : 'Mastering unavailable.';
+      scheduleRefresh();
+    }
   }
 }
 async function act(task: () => Promise<void>): Promise<void> {
@@ -60,7 +90,8 @@ function start() {
   if (chosen.value === null) return;
   act(async () => {
     state.value = await request<State>(`/api/v1/releases/${props.releaseId}/mastering`, 'POST', { source_asset_id: chosen.value });
-    await load();
+    audioUnavailable.value = false;
+    scheduleRefresh();
   });
 }
 function approve(candidate: Candidate) {
@@ -78,15 +109,19 @@ watch(() => props.releaseId, () => {
 watch(sourceIds, ids => {
   if (!ids.includes(chosen.value ?? -1)) chosen.value = ids[0] ?? null;
 });
+watch(chosen, () => {
+  profile.value = 'reference';
+  resumePlayback = null;
+  audioUnavailable.value = false;
+});
 onMounted(() => { chosen.value = sourceIds.value[0] ?? null; void load(); });
 onBeforeUnmount(() => { generation++; clearTimeout(timer); });
 </script>
 
 <template>
   <section class="mastering card" id="release-mastering">
-    <div class="eyebrow">02B / MASTERING</div>
-    <h2>{{ tr('Listen. Compare. Approve.', 'Ascultă. Compară. Aprobă.', 'Escucha. Compara. Aprueba.', 'Écoutez. Comparez. Approuvez.') }}</h2>
-    <p>{{ tr('Three real private 24-bit WAV renders. The reference and both processing presets are matched to −14 LUFS / −1 dBTP for comparison.', 'Trei fișiere WAV reale, private, pe 24 de biți. Referința și cele două preseturi sunt aduse la −14 LUFS / −1 dBTP pentru comparație.', 'Tres archivos WAV privados de 24 bits, igualados a −14 LUFS / −1 dBTP.', 'Trois WAV privés 24 bits, alignés à −14 LUFS / −1 dBTP.') }}</p>
+    <h2>Mastering</h2>
+    <p>{{ tr('Compare three private 24-bit WAVs at a target of −14 LUFS and a peak ceiling of −1 dBTP.', 'Compară trei WAV-uri private pe 24 de biți, cu țintă de −14 LUFS și plafon de vârf de −1 dBTP.', 'Compara tres WAV privados de 24 bits con un objetivo de −14 LUFS y un límite de pico de −1 dBTP.', 'Comparez trois WAV privés 24 bits avec une cible de −14 LUFS et un plafond de crête de −1 dBTP.') }}</p>
     <div class="controls">
       <label>{{ tr('Original audio', 'Audio original', 'Audio original', 'Audio original') }}
         <select v-model="chosen" :disabled="busy || disabled">
@@ -96,8 +131,8 @@ onBeforeUnmount(() => { generation++; clearTimeout(timer); });
           </option>
         </select>
       </label>
-      <button type="button" :disabled="busy || disabled || chosen === null || ['queued', 'running'].includes(run?.status ?? '')" @click="start">
-        {{ run?.status === 'completed' ? tr('Regenerate', 'Regenerează', 'Regenerar', 'Régénérer') : tr('Generate masters', 'Generează masterele', 'Generar másters', 'Générer les masters') }} ↗
+      <button v-if="run?.status !== 'completed' || audioUnavailable" type="button" :disabled="busy || disabled || chosen === null || ['queued', 'running'].includes(run?.status ?? '')" @click="start">
+        {{ run?.status === 'failed' || audioUnavailable ? tr('Retry mastering', 'Reia masteringul', 'Reintentar masterización', 'Relancer le mastering') : tr('Generate masters', 'Generează masterele', 'Generar másters', 'Générer les masters') }} ↗
       </button>
     </div>
     <p v-if="!sources.length" class="hint">{{ tr('Upload an MP3 or WAV first.', 'Încarcă întâi un MP3 sau WAV.', 'Sube primero un MP3 o WAV.', 'Importez d’abord un MP3 ou WAV.') }}</p>
@@ -106,23 +141,23 @@ onBeforeUnmount(() => { generation++; clearTimeout(timer); });
     </p>
     <div v-if="run?.status === 'failed'" role="alert" class="error">{{ run.error_message }}</div>
     <div v-if="error" role="alert" class="error">{{ error }}</div>
-    <div v-if="run?.status === 'completed'" class="comparisons">
-      <article v-for="candidate in candidates" :key="candidate.id" class="candidate">
-        <div class="candidate-top">
-          <strong>{{ label(candidate.profile) }}</strong>
-          <span v-if="approval?.candidate_id === candidate.id" class="approved">✓ {{ tr('Approved', 'Aprobat', 'Aprobado', 'Approuvé') }}</span>
-        </div>
-        <audio controls preload="none" :src="`/api/v1/releases/${releaseId}/assets/${candidate.asset_id}/preview`" :aria-label="label(candidate.profile)" />
-        <p class="measurement">{{ candidate.measurements.output_lufs.toFixed(1) }} LUFS · {{ candidate.measurements.output_true_peak_db.toFixed(1) }} dBTP · {{ candidate.measurements.loudness_range_lu.toFixed(1) }} LU</p>
-        <div class="actions">
-          <a :href="`/api/v1/releases/${releaseId}/assets/${candidate.asset_id}/preview`" :download="`sleeve-${candidate.profile}.wav`">
-            {{ tr('Download WAV', 'Descarcă WAV', 'Descargar WAV', 'Télécharger WAV') }} ↓
-          </a>
-          <button v-if="candidate.profile !== 'reference'" type="button" :disabled="busy || disabled || approval?.candidate_id === candidate.id" @click="approve(candidate)">
-            {{ tr('Approve master', 'Aprobă masterul', 'Aprobar máster', 'Approuver le master') }}
-          </button>
-        </div>
-      </article>
+    <div v-if="run?.status === 'completed' && selected" class="audition">
+      <div class="presets" role="group" :aria-label="tr('Compare masters', 'Compară masterele', 'Comparar másters', 'Comparer les masters')">
+        <button v-for="candidate in candidates" :key="candidate.id" type="button" :aria-pressed="profile === candidate.profile" @click="selectProfile(candidate)">
+          {{ label(candidate.profile) }}
+          <span v-if="approval?.candidate_id === candidate.id">✓ {{ tr('Approved', 'Aprobat', 'Aprobado', 'Approuvé') }}</span>
+        </button>
+      </div>
+      <audio :key="selected.run_id" ref="player" controls :preload="resumePlayback ? 'metadata' : 'none'" :src="assetUrl(selected)" :aria-label="label(selected.profile)" @loadedmetadata="restorePlayback" @error="audioUnavailable = true" />
+      <p class="measurement">{{ selected.measurements.output_lufs.toFixed(1) }} LUFS · {{ selected.measurements.output_true_peak_db.toFixed(1) }} dBTP · {{ selected.measurements.loudness_range_lu.toFixed(1) }} LU</p>
+      <div class="actions">
+        <a :href="assetUrl(selected)" :download="`sleeve-${selected.profile}.wav`">
+          {{ tr('Download WAV', 'Descarcă WAV', 'Descargar WAV', 'Télécharger WAV') }} ↓
+        </a>
+        <button v-if="selected.profile !== 'reference' && approval?.candidate_id !== selected.id" type="button" :disabled="busy || disabled" @click="approve(selected)">
+          {{ tr('Approve master', 'Aprobă masterul', 'Aprobar máster', 'Approuver le master') }}
+        </button>
+      </div>
     </div>
     <p class="hint">{{ tr('Approve one candidate for each original track before simulated distribution. Mastering does not publish music.', 'Aprobă câte o variantă pentru fiecare piesă originală înainte de distribuirea simulată. Masteringul nu publică muzică.', 'Aprueba una versión por pista antes de la distribución simulada.', 'Approuvez une version par titre avant la distribution simulée.') }}</p>
   </section>
@@ -137,14 +172,15 @@ onBeforeUnmount(() => { generation++; clearTimeout(timer); });
 .controls select { width: 100%; }
 .controls button, .actions button { padding: 11px 15px; border-radius: 8px; background: var(--navy); color: white; font-size: 12px; font-weight: 800; }
 button:disabled { opacity: .48; cursor: not-allowed; }
-.comparisons { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
-.candidate { display: grid; align-content: start; gap: 13px; border: 1px solid var(--border); background: var(--background); border-radius: 10px; padding: 15px; min-width: 0; }
-.candidate-top { display: flex; justify-content: space-between; gap: 10px; align-items: start; font-size: 13px; }
-.candidate audio { width: 100%; }
-.candidate .measurement { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--deep-blue); }
-.approved { color: #147253; font-size: 11px; font-weight: 800; }
+.audition { display: grid; gap: 15px; border: 1px solid #42648e; background: linear-gradient(145deg, #17345b, var(--navy)); color: white; border-radius: 16px; padding: clamp(14px, 2vw, 22px); }
+.presets { display: flex; gap: 8px; flex-wrap: wrap; }
+.presets button { border: 1px solid #597aa1; border-radius: 8px; padding: 8px 11px; background: #193958; color: white; text-align: left; font-size: 13px; font-weight: 750; }
+.presets button[aria-pressed="true"], .audition .actions button { background: var(--stage-blue); color: var(--stage-ink); border-color: var(--stage-blue); }
+.presets button span { display: block; font-size: 11px; }
+.audition audio { width: 100%; }
+.audition .measurement { font-size: 12px; font-variant-numeric: tabular-nums; color: #c0d7f4; }
 .actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; justify-content: space-between; }
-.actions a { color: var(--deep-blue); font-weight: 800; font-size: 12px; }
+.actions a { color: #d3eaff; font-weight: 800; font-size: 12px; }
 .hint { font-size: 12px; color: #5e738e; }
 .error { background: #ffe8e5; color: #8d302a; border-radius: 8px; padding: 10px; font-size: 12px; }
 </style>
