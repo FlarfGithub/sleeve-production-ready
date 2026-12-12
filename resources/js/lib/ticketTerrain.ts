@@ -1,6 +1,7 @@
 import { Map as VectorMap, setWorkerCount, type StyleSpecification, type LayerSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Point, Stop } from './ticketWorld';
+import { keyboardMotion, jumpDuration } from './ticketCamera';
 
 const minZoom = 3;
 const regionZoom = 6.4;
@@ -63,7 +64,8 @@ export function createTerrain(container: HTMLElement, initial: Point, city: bool
   setWorkerCount(lite ? 1 : 2);
   const map = new VectorMap({
     container, style: style(lite), center: location(initial), zoom: city ? cityZoom : regionZoom,
-    minZoom, maxZoom: 20, pitch, maxPitch: lite ? 55 : 68, bearing: -16,
+    minZoom, maxZoom: 20, pitch: city ? pitch : 35, maxPitch: lite ? 55 : 68, bearing: city ? -16 : 0,
+    keyboard: false,
     pixelRatio: Math.min(devicePixelRatio, lite ? 1.5 : 2), maxTileCacheSize: lite ? 32 : 96,
     canvasContextAttributes: { antialias: !lite, powerPreference: lite ? 'low-power' : 'default' },
     cancelPendingTileRequestsWhileZooming: true, fadeDuration: lite ? 0 : 150,
@@ -118,24 +120,24 @@ export function createTerrain(container: HTMLElement, initial: Point, city: bool
     if (map.getZoom() <= minZoom + .01) exit(center());
     else relief();
   });
-  const directions: Record<string, [number,number]> = { a:[-1,0], d:[1,0], w:[0,-1], s:[0,1] };
-  function walk(event: KeyboardEvent) {
-    if (event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement)?.closest('input,select,textarea,[contenteditable]')) return;
-    const dir = directions[event.key.toLowerCase()];
-    if (dir) map.panBy([dir[0]*32,dir[1]*32], {duration: 0});
-  }
-  window.addEventListener('keydown',walk);
+  const unbind = keyboardMotion((x,y) => {
+    map.panBy([x,y], {duration:0});
+    panel.classList.add('walking');
+  }, () => panel.classList.remove('walking'));
   return {
     center,
+    jump(x:number,y:number) {
+      map.easeTo({center:map.unproject([x,y]), duration:jumpDuration, easing:t=>t*t*(3-2*t)});
+    },
     focus(point: Point, city: boolean) {
-      const options = {center: location(point), zoom: city ? cityZoom : regionZoom, pitch, bearing: -16};
+      const options = {center: location(point), zoom: city ? cityZoom : regionZoom, pitch: city ? pitch : 35, bearing: city ? -16 : 0};
       if (lite || !map.getBounds().contains(options.center)) map.jumpTo(options);
       else map.easeTo({...options,duration:650});
     },
     zoom(delta: number) { map.zoomTo(map.getZoom()+delta,{duration:180}); },
     tilt() { map.easeTo({pitch:map.getPitch() ? 0 : pitch, duration:300}); },
     dispose() {
-      clearTimeout(timeout); window.removeEventListener('keydown',walk); resize.disconnect();
+      clearTimeout(timeout); unbind(); resize.disconnect();
       panel.classList.remove('walking'); map.remove();
     },
   };

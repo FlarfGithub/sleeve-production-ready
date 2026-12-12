@@ -1,42 +1,46 @@
 {
-  "_AccountMenu-BlSY1g7T.js": {
-    "file": "assets/AccountMenu-BlSY1g7T.js",
+  "_AccountMenu-CE495ZHs.js": {
+    "file": "assets/AccountMenu-CE495ZHs.js",
     "name": "AccountMenu",
     "imports": [
       "resources/js/inertia.ts",
-      "_x-CazbSGYO.js"
+      "_x-BtGSRtq3.js"
     ],
     "css": [
-      "assets/AccountMenu-CrATbtK6.css"
+      "assets/AccountMenu-Dp6DGbfd.css"
     ]
   },
-  "_AccountMenu-CrATbtK6.css": {
-    "file": "assets/AccountMenu-CrATbtK6.css",
-    "src": "_AccountMenu-CrATbtK6.css"
+  "_AccountMenu-Dp6DGbfd.css": {
+    "file": "assets/AccountMenu-Dp6DGbfd.css",
+    "src": "_AccountMenu-Dp6DGbfd.css"
   },
   "_Artist-BCw3pDSZ.css": {
     "file": "assets/Artist-BCw3pDSZ.css",
     "src": "_Artist-BCw3pDSZ.css"
   },
-  "_Artist-kHEN4gR0.js": {
-    "file": "assets/Artist-kHEN4gR0.js",
+  "_Artist-BVCB983t.js": {
+    "file": "assets/Artist-BVCB983t.js",
     "name": "Artist",
     "imports": [
       "_rolldown-runtime-DRW34idl.js",
       "resources/js/inertia.ts",
-      "_arrow-up-right-BJmffE36.js",
-      "_play-D5YPsOmx.js",
-      "_x-CazbSGYO.js",
-      "_search-BuJ5q1Ty.js",
-      "_ticket-Dm0F3Ggd.js",
+      "_arrow-up-right-CfOPP6z5.js",
+      "_play-uvvYUfGf.js",
+      "_x-BtGSRtq3.js",
+      "_search-BwoGJwE6.js",
+      "_ticket-9yt-2quV.js",
       "_artist--YJQF00H.js"
     ],
     "css": [
       "assets/Artist-BCw3pDSZ.css"
     ]
   },
-  "_Auth-CiNr7BM1.js": {
-    "file": "assets/Auth-CiNr7BM1.js",
+  "_Auth-Uxaa8Tv_.css": {
+    "file": "assets/Auth-Uxaa8Tv_.css",
+    "src": "_Auth-Uxaa8Tv_.css"
+  },
+  "_Auth-uvx2NpDn.js": {
+    "file": "assets/Auth-uvx2NpDn.js",
     "name": "Auth",
     "imports": [
       "_rolldown-runtime-DRW34idl.js",
@@ -44,45 +48,41 @@
       "_mira-K_zswgrD.js"
     ],
     "css": [
-      "assets/Auth-eoa6cxci.css"
+      "assets/Auth-Uxaa8Tv_.css"
     ]
   },
-  "_Auth-eoa6cxci.css": {
-    "file": "assets/Auth-eoa6cxci.css",
-    "src": "_Auth-eoa6cxci.css"
-  },
-  "_Destinations-BFeQvv1Z.js": {
-    "file": "assets/Destinations-BFeQvv1Z.js",
+  "_Destinations-DLWFZMUC.js": {
+    "file": "assets/Destinations-DLWFZMUC.js",
     "name": "Destinations",
     "imports": [
       "resources/js/inertia.ts",
-      "_check-B58-dQrc.js",
-      "_search-BuJ5q1Ty.js"
+      "_check-CqAWV_bm.js",
+      "_search-BwoGJwE6.js"
     ],
     "css": [
-      "assets/Destinations-DJJzTyb2.css"
+      "assets/Destinations-DXikrSMF.css"
     ]
   },
-  "_Destinations-DJJzTyb2.css": {
-    "file": "assets/Destinations-DJJzTyb2.css",
-    "src": "_Destinations-DJJzTyb2.css"
+  "_Destinations-DXikrSMF.css": {
+    "file": "assets/Destinations-DXikrSMF.css",
+    "src": "_Destinations-DXikrSMF.css"
   },
-  "_EmptyDescription-oQreRwGL.js": {
-    "file": "assets/EmptyDescription-oQreRwGL.js",
+  "_EmptyDescription-C2Uht5s9.js": {
+    "file": "assets/EmptyDescription-C2Uht5s9.js",
     "name": "EmptyDescription",
     "imports": [
       "resources/js/inertia.ts",
       "resources/js/App.vue"
     ]
   },
-  "_Event-BZcmruL8.js": {
-    "file": "assets/Event-BZcmruL8.js",
+  "_Event-B-7-hX9e.js": {
+    "file": "assets/Event-B-7-hX9e.js",
     "name": "Event",
     "imports": [
       "resources/js/inertia.ts",
-      "_map-pin-Jzn9bCeW.js",
+      "_map-pin-09eyIr6w.js",
       "resources/js/App.vue",
-      "_Progress-BI_HhaVB.js"
+      "_Progress-o7yb1pjo.js"
     ],
     "css": [
       "assets/Event-pGyMCMIE.css"
@@ -95,62 +95,62 @@
     "file": "assets/Event-pGyMCMIE.css",
     "src": "_Event-pGyMCMIE.css"
   },
-  "_Input-C2DTHCMJ.js": {
-    "file": "assets/Input-C2DTHCMJ.js",
+  "_Input-CjOmM8Jl.js": {
+    "file": "assets/Input-CjOmM8Jl.js",
     "name": "Input",
     "imports": [
       "resources/js/inertia.ts",
       "resources/js/App.vue"
     ]
   },
-  "_Progress-BI_HhaVB.js": {
-    "file": "assets/Progress-BI_HhaVB.js",
+  "_Progress-o7yb1pjo.js": {
+    "file": "assets/Progress-o7yb1pjo.js",
     "name": "Progress",
     "imports": [
       "resources/js/inertia.ts",
       "resources/js/App.vue"
     ]
   },
-  "_ReleaseReadiness-BTm5q9Fh.js": {
-    "file": "assets/ReleaseReadiness-BTm5q9Fh.js",
+  "_ReleaseReadiness-CPwKgnK2.css": {
+    "file": "assets/ReleaseReadiness-CPwKgnK2.css",
+    "src": "_ReleaseReadiness-CPwKgnK2.css"
+  },
+  "_ReleaseReadiness-RJbApGZO.js": {
+    "file": "assets/ReleaseReadiness-RJbApGZO.js",
     "name": "ReleaseReadiness",
     "imports": [
       "resources/js/inertia.ts"
     ],
     "css": [
-      "assets/ReleaseReadiness-DGbFiWIr.css"
+      "assets/ReleaseReadiness-CPwKgnK2.css"
     ]
   },
-  "_ReleaseReadiness-DGbFiWIr.css": {
-    "file": "assets/ReleaseReadiness-DGbFiWIr.css",
-    "src": "_ReleaseReadiness-DGbFiWIr.css"
-  },
-  "_TooltipContentImpl-Boql4Duk.js": {
-    "file": "assets/TooltipContentImpl-Boql4Duk.js",
+  "_TooltipContentImpl-DRUQyMza.js": {
+    "file": "assets/TooltipContentImpl-DRUQyMza.js",
     "name": "TooltipContentImpl",
     "imports": [
       "resources/js/App.vue",
-      "_VisuallyHidden-DSFk1TQn.js",
+      "_VisuallyHidden-BDNnX1ha.js",
       "resources/js/inertia.ts"
     ]
   },
-  "_VisuallyHidden-DSFk1TQn.js": {
-    "file": "assets/VisuallyHidden-DSFk1TQn.js",
+  "_VisuallyHidden-BDNnX1ha.js": {
+    "file": "assets/VisuallyHidden-BDNnX1ha.js",
     "name": "VisuallyHidden",
     "imports": [
       "resources/js/App.vue",
       "resources/js/inertia.ts"
     ]
   },
-  "_arrow-left-CNXqe7Vh.js": {
-    "file": "assets/arrow-left-CNXqe7Vh.js",
+  "_arrow-left-BCAPZEYQ.js": {
+    "file": "assets/arrow-left-BCAPZEYQ.js",
     "name": "arrow-left",
     "imports": [
       "resources/js/inertia.ts"
     ]
   },
-  "_arrow-up-right-BJmffE36.js": {
-    "file": "assets/arrow-up-right-BJmffE36.js",
+  "_arrow-up-right-CfOPP6z5.js": {
+    "file": "assets/arrow-up-right-CfOPP6z5.js",
     "name": "arrow-up-right",
     "imports": [
       "resources/js/inertia.ts"
@@ -160,8 +160,8 @@
     "file": "assets/artist--YJQF00H.js",
     "name": "artist"
   },
-  "_check-B58-dQrc.js": {
-    "file": "assets/check-B58-dQrc.js",
+  "_check-CqAWV_bm.js": {
+    "file": "assets/check-CqAWV_bm.js",
     "name": "check",
     "imports": [
       "resources/js/inertia.ts"
@@ -174,66 +174,45 @@
       "assets/coast-Cf1j_8Ph.webp"
     ]
   },
-  "_disc-3-BalD9tSO.js": {
-    "file": "assets/disc-3-BalD9tSO.js",
-    "name": "disc-3",
+  "_download-Bjn6DI_o.js": {
+    "file": "assets/download-Bjn6DI_o.js",
+    "name": "download",
     "imports": [
       "resources/js/inertia.ts"
     ]
   },
-  "_eighth-note-0rEUuV6B.js": {
-    "file": "assets/eighth-note-0rEUuV6B.js",
+  "_eighth-note-DhO3qP7L.js": {
+    "file": "assets/eighth-note-DhO3qP7L.js",
     "name": "eighth-note",
     "imports": [
       "resources/js/inertia.ts"
     ]
   },
-  "_empty-Dg1II8H8.js": {
-    "file": "assets/empty-Dg1II8H8.js",
+  "_empty-howApGBQ.js": {
+    "file": "assets/empty-howApGBQ.js",
     "name": "empty",
     "imports": [
       "resources/js/inertia.ts",
       "resources/js/App.vue"
     ]
   },
-  "_eye-ZZNrLwxJ.js": {
-    "file": "assets/eye-ZZNrLwxJ.js",
-    "name": "eye",
-    "imports": [
-      "resources/js/inertia.ts"
-    ]
-  },
-  "_globe-BUBTwkzZ.js": {
-    "file": "assets/globe-BUBTwkzZ.js",
+  "_globe-BEiNgId8.js": {
+    "file": "assets/globe-BEiNgId8.js",
     "name": "globe",
     "imports": [
       "resources/js/inertia.ts"
     ]
   },
-  "_loader-circle-GSDby_7T.js": {
-    "file": "assets/loader-circle-GSDby_7T.js",
+  "_loader-circle-CQGTmkmV.js": {
+    "file": "assets/loader-circle-CQGTmkmV.js",
     "name": "loader-circle",
     "imports": [
       "resources/js/inertia.ts"
     ]
   },
-  "_lock-C66k2Gke.js": {
-    "file": "assets/lock-C66k2Gke.js",
-    "name": "lock",
-    "imports": [
-      "resources/js/inertia.ts"
-    ]
-  },
-  "_map-pin-Jzn9bCeW.js": {
-    "file": "assets/map-pin-Jzn9bCeW.js",
+  "_map-pin-09eyIr6w.js": {
+    "file": "assets/map-pin-09eyIr6w.js",
     "name": "map-pin",
-    "imports": [
-      "resources/js/inertia.ts"
-    ]
-  },
-  "_minus-BafcB6-d.js": {
-    "file": "assets/minus-BafcB6-d.js",
-    "name": "minus",
     "imports": [
       "resources/js/inertia.ts"
     ]
@@ -245,15 +224,22 @@
       "assets/mira-D1pRjRDb.webp"
     ]
   },
-  "_play-D5YPsOmx.js": {
-    "file": "assets/play-D5YPsOmx.js",
+  "_pause-Dw8vhQgS.js": {
+    "file": "assets/pause-Dw8vhQgS.js",
+    "name": "pause",
+    "imports": [
+      "resources/js/inertia.ts"
+    ]
+  },
+  "_play-uvvYUfGf.js": {
+    "file": "assets/play-uvvYUfGf.js",
     "name": "play",
     "imports": [
       "resources/js/inertia.ts"
     ]
   },
-  "_plus-CxnGFxwR.js": {
-    "file": "assets/plus-CxnGFxwR.js",
+  "_plus-BtAlpk5Y.js": {
+    "file": "assets/plus-BtAlpk5Y.js",
     "name": "plus",
     "imports": [
       "resources/js/inertia.ts"
@@ -263,64 +249,57 @@
     "file": "assets/rolldown-runtime-DRW34idl.js",
     "name": "rolldown-runtime"
   },
-  "_rotate-ccw-DiRabrfP.js": {
-    "file": "assets/rotate-ccw-DiRabrfP.js",
+  "_rotate-ccw-DKjPLIK6.js": {
+    "file": "assets/rotate-ccw-DKjPLIK6.js",
     "name": "rotate-ccw",
     "imports": [
       "resources/js/inertia.ts"
     ]
   },
-  "_save-CaAnSxL7.js": {
-    "file": "assets/save-CaAnSxL7.js",
+  "_save-BHNw4hIG.js": {
+    "file": "assets/save-BHNw4hIG.js",
     "name": "save",
     "imports": [
       "resources/js/inertia.ts"
     ]
   },
-  "_search-BuJ5q1Ty.js": {
-    "file": "assets/search-BuJ5q1Ty.js",
+  "_search-BwoGJwE6.js": {
+    "file": "assets/search-BwoGJwE6.js",
     "name": "search",
     "imports": [
       "resources/js/inertia.ts"
     ]
   },
-  "_shuffle-BbwoiURx.js": {
-    "file": "assets/shuffle-BbwoiURx.js",
+  "_shuffle-CniWvrnQ.js": {
+    "file": "assets/shuffle-CniWvrnQ.js",
     "name": "shuffle",
     "imports": [
       "resources/js/inertia.ts"
     ]
   },
-  "_sliders-horizontal-BXw2Tk5t.js": {
-    "file": "assets/sliders-horizontal-BXw2Tk5t.js",
-    "name": "sliders-horizontal",
-    "imports": [
-      "resources/js/inertia.ts"
-    ]
-  },
-  "_sparkles-BNFSAPG-.js": {
-    "file": "assets/sparkles-BNFSAPG-.js",
+  "_sparkles-BSLiLYlq.js": {
+    "file": "assets/sparkles-BSLiLYlq.js",
     "name": "sparkles",
     "imports": [
       "resources/js/inertia.ts"
     ]
   },
-  "_ticket-Dm0F3Ggd.js": {
-    "file": "assets/ticket-Dm0F3Ggd.js",
+  "_ticket-9yt-2quV.js": {
+    "file": "assets/ticket-9yt-2quV.js",
     "name": "ticket",
     "imports": [
       "resources/js/inertia.ts"
     ]
   },
-  "_volume-x-R6cYPejy.js": {
-    "file": "assets/volume-x-R6cYPejy.js",
+  "_volume-x-DPGDLr0E.js": {
+    "file": "assets/volume-x-DPGDLr0E.js",
     "name": "volume-x",
     "imports": [
       "resources/js/inertia.ts"
     ]
   },
-  "_x-CazbSGYO.js": {
-    "file": "assets/x-CazbSGYO.js",
+  "_x-BtGSRtq3.js": {
+    "file": "assets/x-BtGSRtq3.js",
     "name": "x",
     "imports": [
       "resources/js/inertia.ts"
@@ -355,232 +334,44 @@
     "src": "node_modules/.pnpm/@fontsource-variable+manrope@5.3.2/node_modules/@fontsource-variable/manrope/files/manrope-vietnamese-wght-normal.woff2"
   },
   "node_modules/.pnpm/reka-ui@2.12.0_vue@3.5.47_typescript@5.9.3_/node_modules/reka-ui/dist/TooltipContentHoverable.js": {
-    "file": "assets/TooltipContentHoverable-GMnM-xYw.js",
+    "file": "assets/TooltipContentHoverable-C8TDL9ei.js",
     "name": "TooltipContentHoverable",
     "src": "node_modules/.pnpm/reka-ui@2.12.0_vue@3.5.47_typescript@5.9.3_/node_modules/reka-ui/dist/TooltipContentHoverable.js",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/App.vue",
       "resources/js/inertia.ts",
-      "_TooltipContentImpl-Boql4Duk.js"
+      "_TooltipContentImpl-DRUQyMza.js"
     ]
   },
   "node_modules/.pnpm/reka-ui@2.12.0_vue@3.5.47_typescript@5.9.3_/node_modules/reka-ui/dist/TooltipContentImpl.js": {
-    "file": "assets/TooltipContentImpl-HAmxwP_c.js",
+    "file": "assets/TooltipContentImpl-CvNoMdHv.js",
     "name": "TooltipContentImpl",
     "src": "node_modules/.pnpm/reka-ui@2.12.0_vue@3.5.47_typescript@5.9.3_/node_modules/reka-ui/dist/TooltipContentImpl.js",
     "isDynamicEntry": true,
     "imports": [
-      "_TooltipContentImpl-Boql4Duk.js"
+      "_TooltipContentImpl-DRUQyMza.js"
     ]
   },
-  "resources/fonts/covers/almendra-latin-700-normal.woff2": {
-    "file": "assets/almendra-latin-700-normal-CcSzIg09.woff2",
-    "src": "resources/fonts/covers/almendra-latin-700-normal.woff2"
-  },
-  "resources/fonts/covers/anton-latin-400-normal.woff2": {
-    "file": "assets/anton-latin-400-normal-Byf51wtH.woff2",
-    "src": "resources/fonts/covers/anton-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/anton-latin-ext-400-normal.woff2": {
-    "file": "assets/anton-latin-ext-400-normal-SyiqE2Jt.woff2",
-    "src": "resources/fonts/covers/anton-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/audiowide-latin-400-normal.woff2": {
-    "file": "assets/audiowide-latin-400-normal-6GFCX7ni.woff2",
-    "src": "resources/fonts/covers/audiowide-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/audiowide-latin-ext-400-normal.woff2": {
-    "file": "assets/audiowide-latin-ext-400-normal-DBgo3hnO.woff2",
-    "src": "resources/fonts/covers/audiowide-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/barlow-condensed-latin-700-normal.woff2": {
-    "file": "assets/barlow-condensed-latin-700-normal-v1xN8_Wq.woff2",
-    "src": "resources/fonts/covers/barlow-condensed-latin-700-normal.woff2"
-  },
-  "resources/fonts/covers/barlow-condensed-latin-ext-700-normal.woff2": {
-    "file": "assets/barlow-condensed-latin-ext-700-normal-CwuXbfVR.woff2",
-    "src": "resources/fonts/covers/barlow-condensed-latin-ext-700-normal.woff2"
-  },
-  "resources/fonts/covers/bebas-neue-latin-400-normal.woff2": {
-    "file": "assets/bebas-neue-latin-400-normal-9mHNbWWO.woff2",
-    "src": "resources/fonts/covers/bebas-neue-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/bebas-neue-latin-ext-400-normal.woff2": {
-    "file": "assets/bebas-neue-latin-ext-400-normal-DWiEslNC.woff2",
-    "src": "resources/fonts/covers/bebas-neue-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/black-ops-one-latin-400-normal.woff2": {
-    "file": "assets/black-ops-one-latin-400-normal-CYRH0z_U.woff2",
-    "src": "resources/fonts/covers/black-ops-one-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/black-ops-one-latin-ext-400-normal.woff2": {
-    "file": "assets/black-ops-one-latin-ext-400-normal-CMPv-r5W.woff2",
-    "src": "resources/fonts/covers/black-ops-one-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/bungee-shade-latin-400-normal.woff2": {
-    "file": "assets/bungee-shade-latin-400-normal-CY8ybpt1.woff2",
-    "src": "resources/fonts/covers/bungee-shade-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/bungee-shade-latin-ext-400-normal.woff2": {
-    "file": "assets/bungee-shade-latin-ext-400-normal-BYVpoCsn.woff2",
-    "src": "resources/fonts/covers/bungee-shade-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/cinzel-latin-700-normal.woff2": {
-    "file": "assets/cinzel-latin-700-normal-Dkw14w9r.woff2",
-    "src": "resources/fonts/covers/cinzel-latin-700-normal.woff2"
-  },
-  "resources/fonts/covers/cinzel-latin-ext-700-normal.woff2": {
-    "file": "assets/cinzel-latin-ext-700-normal-C24KFjuG.woff2",
-    "src": "resources/fonts/covers/cinzel-latin-ext-700-normal.woff2"
-  },
-  "resources/fonts/covers/creepster-latin-400-normal.woff2": {
-    "file": "assets/creepster-latin-400-normal-DnKpM-ys.woff2",
-    "src": "resources/fonts/covers/creepster-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/dancing-script-latin-700-normal.woff2": {
-    "file": "assets/dancing-script-latin-700-normal-CX8AaSVl.woff2",
-    "src": "resources/fonts/covers/dancing-script-latin-700-normal.woff2"
-  },
-  "resources/fonts/covers/dancing-script-latin-ext-700-normal.woff2": {
-    "file": "assets/dancing-script-latin-ext-700-normal-DuhEb1O2.woff2",
-    "src": "resources/fonts/covers/dancing-script-latin-ext-700-normal.woff2"
-  },
-  "resources/fonts/covers/fraunces-latin-700-normal.woff2": {
-    "file": "assets/fraunces-latin-700-normal-Bzln1y2v.woff2",
-    "src": "resources/fonts/covers/fraunces-latin-700-normal.woff2"
-  },
-  "resources/fonts/covers/fraunces-latin-ext-700-normal.woff2": {
-    "file": "assets/fraunces-latin-ext-700-normal-CFyVX7HK.woff2",
-    "src": "resources/fonts/covers/fraunces-latin-ext-700-normal.woff2"
-  },
-  "resources/fonts/covers/metal-mania-latin-400-normal.woff2": {
-    "file": "assets/metal-mania-latin-400-normal-BU9ZNXhH.woff2",
-    "src": "resources/fonts/covers/metal-mania-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/metal-mania-latin-ext-400-normal.woff2": {
-    "file": "assets/metal-mania-latin-ext-400-normal-D_nGxvmU.woff2",
-    "src": "resources/fonts/covers/metal-mania-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/monoton-latin-400-normal.woff2": {
-    "file": "assets/monoton-latin-400-normal--Xn4BnFH.woff2",
-    "src": "resources/fonts/covers/monoton-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/monoton-latin-ext-400-normal.woff2": {
-    "file": "assets/monoton-latin-ext-400-normal-CgkMCLzF.woff2",
-    "src": "resources/fonts/covers/monoton-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/nosifer-latin-400-normal.woff2": {
-    "file": "assets/nosifer-latin-400-normal-DC0JbRme.woff2",
-    "src": "resources/fonts/covers/nosifer-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/nosifer-latin-ext-400-normal.woff2": {
-    "file": "assets/nosifer-latin-ext-400-normal-BYxd_lOP.woff2",
-    "src": "resources/fonts/covers/nosifer-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/orbitron-latin-700-normal.woff2": {
-    "file": "assets/orbitron-latin-700-normal-4jsRXGGJ.woff2",
-    "src": "resources/fonts/covers/orbitron-latin-700-normal.woff2"
-  },
-  "resources/fonts/covers/pacifico-latin-400-normal.woff2": {
-    "file": "assets/pacifico-latin-400-normal-7HIToT7q.woff2",
-    "src": "resources/fonts/covers/pacifico-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/pacifico-latin-ext-400-normal.woff2": {
-    "file": "assets/pacifico-latin-ext-400-normal-Ba3kv-va.woff2",
-    "src": "resources/fonts/covers/pacifico-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/permanent-marker-latin-400-normal.woff2": {
-    "file": "assets/permanent-marker-latin-400-normal-BF23djCy.woff2",
-    "src": "resources/fonts/covers/permanent-marker-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/pirata-one-latin-400-normal.woff2": {
-    "file": "assets/pirata-one-latin-400-normal-C8jLWNfm.woff2",
-    "src": "resources/fonts/covers/pirata-one-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/pirata-one-latin-ext-400-normal.woff2": {
-    "file": "assets/pirata-one-latin-ext-400-normal-CI_wL8s0.woff2",
-    "src": "resources/fonts/covers/pirata-one-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/playfair-display-latin-700-normal.woff2": {
-    "file": "assets/playfair-display-latin-700-normal-CuDiGg7c.woff2",
-    "src": "resources/fonts/covers/playfair-display-latin-700-normal.woff2"
-  },
-  "resources/fonts/covers/playfair-display-latin-ext-700-normal.woff2": {
-    "file": "assets/playfair-display-latin-ext-700-normal-C58ejOkc.woff2",
-    "src": "resources/fonts/covers/playfair-display-latin-ext-700-normal.woff2"
-  },
-  "resources/fonts/covers/righteous-latin-400-normal.woff2": {
-    "file": "assets/righteous-latin-400-normal-DIzXvQUm.woff2",
-    "src": "resources/fonts/covers/righteous-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/righteous-latin-ext-400-normal.woff2": {
-    "file": "assets/righteous-latin-ext-400-normal-rbdiPHGJ.woff2",
-    "src": "resources/fonts/covers/righteous-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/rubik-glitch-latin-400-normal.woff2": {
-    "file": "assets/rubik-glitch-latin-400-normal-CgfFPstv.woff2",
-    "src": "resources/fonts/covers/rubik-glitch-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/rubik-glitch-latin-ext-400-normal.woff2": {
-    "file": "assets/rubik-glitch-latin-ext-400-normal-DtHEdYGd.woff2",
-    "src": "resources/fonts/covers/rubik-glitch-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/space-mono-latin-700-normal.woff2": {
-    "file": "assets/space-mono-latin-700-normal-mWgeinG7.woff2",
-    "src": "resources/fonts/covers/space-mono-latin-700-normal.woff2"
-  },
-  "resources/fonts/covers/space-mono-latin-ext-700-normal.woff2": {
-    "file": "assets/space-mono-latin-ext-700-normal-B2s3bDs2.woff2",
-    "src": "resources/fonts/covers/space-mono-latin-ext-700-normal.woff2"
-  },
-  "resources/fonts/covers/special-elite-latin-400-normal.woff2": {
-    "file": "assets/special-elite-latin-400-normal-YjDd9tmf.woff2",
-    "src": "resources/fonts/covers/special-elite-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/special-elite-latin-ext-400-normal.woff2": {
-    "file": "assets/special-elite-latin-ext-400-normal-ChcxYnmu.woff2",
-    "src": "resources/fonts/covers/special-elite-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/staatliches-latin-400-normal.woff2": {
-    "file": "assets/staatliches-latin-400-normal-CssKf2bH.woff2",
-    "src": "resources/fonts/covers/staatliches-latin-400-normal.woff2"
-  },
-  "resources/fonts/covers/staatliches-latin-ext-400-normal.woff2": {
-    "file": "assets/staatliches-latin-ext-400-normal-DrUetcJP.woff2",
-    "src": "resources/fonts/covers/staatliches-latin-ext-400-normal.woff2"
-  },
-  "resources/fonts/covers/syncopate-latin-700-normal.woff2": {
-    "file": "assets/syncopate-latin-700-normal-D6Fv_luC.woff2",
-    "src": "resources/fonts/covers/syncopate-latin-700-normal.woff2"
-  },
-  "resources/fonts/covers/syncopate-latin-ext-700-normal.woff2": {
-    "file": "assets/syncopate-latin-ext-700-normal-DIzsNXDw.woff2",
-    "src": "resources/fonts/covers/syncopate-latin-ext-700-normal.woff2"
-  },
-  "resources/fonts/covers/unifrakturmaguntia-latin-400-normal.woff2": {
-    "file": "assets/unifrakturmaguntia-latin-400-normal-ColWi6tl.woff2",
-    "src": "resources/fonts/covers/unifrakturmaguntia-latin-400-normal.woff2"
-  },
   "resources/js/App.vue": {
-    "file": "assets/App--UmeE28r.js",
+    "file": "assets/App-B9CBSFIU.js",
     "name": "App",
     "src": "resources/js/App.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/inertia.ts",
-      "_disc-3-BalD9tSO.js",
-      "_arrow-up-right-BJmffE36.js",
-      "_arrow-left-CNXqe7Vh.js",
-      "_ticket-Dm0F3Ggd.js",
-      "_x-CazbSGYO.js",
+      "_rotate-ccw-DKjPLIK6.js",
+      "_pause-Dw8vhQgS.js",
+      "_arrow-up-right-CfOPP6z5.js",
+      "_arrow-left-BCAPZEYQ.js",
+      "_ticket-9yt-2quV.js",
+      "_x-BtGSRtq3.js",
       "_mira-K_zswgrD.js",
-      "_loader-circle-GSDby_7T.js",
-      "_AccountMenu-BlSY1g7T.js",
-      "_globe-BUBTwkzZ.js",
-      "_rotate-ccw-DiRabrfP.js",
-      "_check-B58-dQrc.js",
-      "_play-D5YPsOmx.js"
+      "_loader-circle-CQGTmkmV.js",
+      "_AccountMenu-CE495ZHs.js",
+      "_globe-BEiNgId8.js",
+      "_check-CqAWV_bm.js",
+      "_play-uvvYUfGf.js"
     ],
     "dynamicImports": [
       "node_modules/.pnpm/reka-ui@2.12.0_vue@3.5.47_typescript@5.9.3_/node_modules/reka-ui/dist/TooltipContentImpl.js",
@@ -591,7 +382,7 @@
       "resources/js/screens/Tickets.vue"
     ],
     "css": [
-      "assets/App-DiKzI3a-.css"
+      "assets/App-CY1eY6os.css"
     ],
     "assets": [
       "assets/demo-DDnXffMl.mp3",
@@ -636,29 +427,31 @@
     "src": "resources/js/assets/ticket-height.png"
   },
   "resources/js/components/TicketWorld.vue": {
-    "file": "assets/TicketWorld-YUuDxM6V.js",
+    "file": "assets/TicketWorld-DMyl3_mQ.js",
     "name": "TicketWorld",
     "src": "resources/js/components/TicketWorld.vue",
     "isDynamicEntry": true,
     "imports": [
+      "_rolldown-runtime-DRW34idl.js",
       "resources/js/inertia.ts",
-      "_arrow-up-right-BJmffE36.js",
-      "_check-B58-dQrc.js",
-      "_map-pin-Jzn9bCeW.js",
-      "_minus-BafcB6-d.js",
-      "_eighth-note-0rEUuV6B.js",
-      "_plus-CxnGFxwR.js",
-      "_search-BuJ5q1Ty.js",
-      "_shuffle-BbwoiURx.js",
-      "_x-CazbSGYO.js",
-      "_loader-circle-GSDby_7T.js"
+      "_arrow-up-right-CfOPP6z5.js",
+      "_check-CqAWV_bm.js",
+      "_map-pin-09eyIr6w.js",
+      "_eighth-note-DhO3qP7L.js",
+      "_plus-BtAlpk5Y.js",
+      "_search-BwoGJwE6.js",
+      "_shuffle-CniWvrnQ.js",
+      "_x-BtGSRtq3.js",
+      "_loader-circle-CQGTmkmV.js",
+      "_ticket-9yt-2quV.js"
     ],
     "dynamicImports": [
-      "resources/js/lib/ticketGlobe.ts",
+      "resources/js/lib/ticketFlat.ts",
+      "resources/js/lib/ticketSphere.ts",
       "resources/js/lib/ticketTerrain.ts"
     ],
     "css": [
-      "assets/TicketWorld-D68sHl6H.css"
+      "assets/TicketWorld-CoL-N7Gs.css"
     ]
   },
   "resources/js/demo.mp3": {
@@ -666,16 +459,16 @@
     "src": "resources/js/demo.mp3"
   },
   "resources/js/inertia.ts": {
-    "file": "assets/inertia-DVfRZ17y.js",
+    "file": "assets/inertia-C8SiB5YF.js",
     "name": "inertia",
     "src": "resources/js/inertia.ts",
     "isEntry": true,
     "dynamicImports": [
       "resources/js/pages/Account.vue",
       "resources/js/pages/Albums.vue",
-      "_Artist-kHEN4gR0.js",
+      "_Artist-BVCB983t.js",
       "resources/js/pages/ArtistSettings.vue",
-      "_Auth-CiNr7BM1.js",
+      "_Auth-uvx2NpDn.js",
       "resources/js/pages/DistributionWorkspace.vue",
       "resources/js/pages/Hub.vue",
       "resources/js/pages/Marketing.vue",
@@ -689,7 +482,7 @@
       "resources/js/App.vue"
     ],
     "css": [
-      "assets/inertia-zlxwQgzI.css"
+      "assets/inertia-DNVuRpUd.css"
     ],
     "assets": [
       "assets/manrope-cyrillic-wght-normal-DfGDO6bq.woff2",
@@ -701,10 +494,16 @@
       "assets/allison-latin-400-normal-q94ueYZr.woff"
     ]
   },
-  "resources/js/lib/ticketGlobe.ts": {
-    "file": "assets/ticketGlobe-C0AvLfwH.js",
-    "name": "ticketGlobe",
-    "src": "resources/js/lib/ticketGlobe.ts",
+  "resources/js/lib/ticketFlat.ts": {
+    "file": "assets/ticketFlat-OCmagd2I.js",
+    "name": "ticketFlat",
+    "src": "resources/js/lib/ticketFlat.ts",
+    "isDynamicEntry": true
+  },
+  "resources/js/lib/ticketSphere.ts": {
+    "file": "assets/ticketSphere-CUV7KrXF.js",
+    "name": "ticketSphere",
+    "src": "resources/js/lib/ticketSphere.ts",
     "isDynamicEntry": true,
     "assets": [
       "assets/ticket-earth-DkEjfd1a.webp",
@@ -712,137 +511,85 @@
     ]
   },
   "resources/js/lib/ticketTerrain.ts": {
-    "file": "assets/ticketTerrain-DFPjmLQo.js",
+    "file": "assets/ticketTerrain-B85vZZL8.js",
     "name": "ticketTerrain",
     "src": "resources/js/lib/ticketTerrain.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_rolldown-runtime-DRW34idl.js"
+      "_rolldown-runtime-DRW34idl.js",
+      "resources/js/components/TicketWorld.vue"
     ],
     "css": [
       "assets/ticketTerrain-B2k4QVOw.css"
     ]
   },
   "resources/js/pages/Account.vue": {
-    "file": "assets/Account-lev4gqL2.js",
+    "file": "assets/Account-CoKX_H10.js",
     "name": "Account",
     "src": "resources/js/pages/Account.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/inertia.ts",
-      "_Auth-CiNr7BM1.js"
+      "_Auth-uvx2NpDn.js"
     ]
   },
   "resources/js/pages/Albums.vue": {
-    "file": "assets/Albums-BcZ8RtbC.js",
+    "file": "assets/Albums-pIjFECZg.js",
     "name": "Albums",
     "src": "resources/js/pages/Albums.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/inertia.ts",
-      "_sparkles-BNFSAPG-.js",
-      "_check-B58-dQrc.js",
-      "_Destinations-BFeQvv1Z.js",
-      "_rotate-ccw-DiRabrfP.js",
-      "_eighth-note-0rEUuV6B.js",
-      "_play-D5YPsOmx.js",
-      "_plus-CxnGFxwR.js",
-      "_save-CaAnSxL7.js",
-      "_x-CazbSGYO.js",
-      "_sliders-horizontal-BXw2Tk5t.js",
-      "_eye-ZZNrLwxJ.js",
-      "_lock-C66k2Gke.js",
-      "_minus-BafcB6-d.js",
-      "_search-BuJ5q1Ty.js"
+      "_arrow-left-BCAPZEYQ.js",
+      "_check-CqAWV_bm.js",
+      "_rotate-ccw-DKjPLIK6.js",
+      "_Destinations-DLWFZMUC.js",
+      "_eighth-note-DhO3qP7L.js",
+      "_play-uvvYUfGf.js",
+      "_plus-BtAlpk5Y.js",
+      "_save-BHNw4hIG.js",
+      "_x-BtGSRtq3.js",
+      "_download-Bjn6DI_o.js",
+      "_sparkles-BSLiLYlq.js"
     ],
     "css": [
-      "assets/Albums-C2URIxhd.css"
-    ],
-    "assets": [
-      "assets/pirata-one-latin-400-normal-C8jLWNfm.woff2",
-      "assets/pirata-one-latin-ext-400-normal-CI_wL8s0.woff2",
-      "assets/metal-mania-latin-400-normal-BU9ZNXhH.woff2",
-      "assets/metal-mania-latin-ext-400-normal-D_nGxvmU.woff2",
-      "assets/rubik-glitch-latin-400-normal-CgfFPstv.woff2",
-      "assets/rubik-glitch-latin-ext-400-normal-DtHEdYGd.woff2",
-      "assets/syncopate-latin-700-normal-D6Fv_luC.woff2",
-      "assets/syncopate-latin-ext-700-normal-DIzsNXDw.woff2",
-      "assets/anton-latin-400-normal-Byf51wtH.woff2",
-      "assets/anton-latin-ext-400-normal-SyiqE2Jt.woff2",
-      "assets/barlow-condensed-latin-700-normal-v1xN8_Wq.woff2",
-      "assets/barlow-condensed-latin-ext-700-normal-CwuXbfVR.woff2",
-      "assets/fraunces-latin-700-normal-Bzln1y2v.woff2",
-      "assets/fraunces-latin-ext-700-normal-CFyVX7HK.woff2",
-      "assets/space-mono-latin-700-normal-mWgeinG7.woff2",
-      "assets/space-mono-latin-ext-700-normal-B2s3bDs2.woff2",
-      "assets/pacifico-latin-400-normal-7HIToT7q.woff2",
-      "assets/pacifico-latin-ext-400-normal-Ba3kv-va.woff2",
-      "assets/righteous-latin-400-normal-DIzXvQUm.woff2",
-      "assets/righteous-latin-ext-400-normal-rbdiPHGJ.woff2",
-      "assets/unifrakturmaguntia-latin-400-normal-ColWi6tl.woff2",
-      "assets/creepster-latin-400-normal-DnKpM-ys.woff2",
-      "assets/nosifer-latin-400-normal-DC0JbRme.woff2",
-      "assets/nosifer-latin-ext-400-normal-BYxd_lOP.woff2",
-      "assets/bungee-shade-latin-400-normal-CY8ybpt1.woff2",
-      "assets/bungee-shade-latin-ext-400-normal-BYVpoCsn.woff2",
-      "assets/monoton-latin-400-normal--Xn4BnFH.woff2",
-      "assets/monoton-latin-ext-400-normal-CgkMCLzF.woff2",
-      "assets/orbitron-latin-700-normal-4jsRXGGJ.woff2",
-      "assets/audiowide-latin-400-normal-6GFCX7ni.woff2",
-      "assets/audiowide-latin-ext-400-normal-DBgo3hnO.woff2",
-      "assets/staatliches-latin-400-normal-CssKf2bH.woff2",
-      "assets/staatliches-latin-ext-400-normal-DrUetcJP.woff2",
-      "assets/playfair-display-latin-700-normal-CuDiGg7c.woff2",
-      "assets/playfair-display-latin-ext-700-normal-C58ejOkc.woff2",
-      "assets/dancing-script-latin-700-normal-CX8AaSVl.woff2",
-      "assets/dancing-script-latin-ext-700-normal-DuhEb1O2.woff2",
-      "assets/permanent-marker-latin-400-normal-BF23djCy.woff2",
-      "assets/special-elite-latin-400-normal-YjDd9tmf.woff2",
-      "assets/special-elite-latin-ext-400-normal-ChcxYnmu.woff2",
-      "assets/bebas-neue-latin-400-normal-9mHNbWWO.woff2",
-      "assets/bebas-neue-latin-ext-400-normal-DWiEslNC.woff2",
-      "assets/almendra-latin-700-normal-CcSzIg09.woff2",
-      "assets/cinzel-latin-700-normal-Dkw14w9r.woff2",
-      "assets/cinzel-latin-ext-700-normal-C24KFjuG.woff2",
-      "assets/black-ops-one-latin-400-normal-CYRH0z_U.woff2",
-      "assets/black-ops-one-latin-ext-400-normal-CMPv-r5W.woff2"
+      "assets/Albums-DwnWG4kZ.css"
     ]
   },
   "resources/js/pages/ArtistSettings.vue": {
-    "file": "assets/ArtistSettings-BUxxOfky.js",
+    "file": "assets/ArtistSettings-CiVvvvzv.js",
     "name": "ArtistSettings",
     "src": "resources/js/pages/ArtistSettings.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/inertia.ts",
-      "_arrow-left-CNXqe7Vh.js",
-      "_arrow-up-right-BJmffE36.js",
-      "_eye-ZZNrLwxJ.js",
-      "_globe-BUBTwkzZ.js",
-      "_save-CaAnSxL7.js",
-      "_x-CazbSGYO.js",
-      "_Artist-kHEN4gR0.js",
+      "_arrow-left-BCAPZEYQ.js",
+      "_arrow-up-right-CfOPP6z5.js",
+      "_globe-BEiNgId8.js",
+      "_save-BHNw4hIG.js",
+      "_x-BtGSRtq3.js",
+      "_Artist-BVCB983t.js",
       "_artist--YJQF00H.js"
     ],
     "css": [
-      "assets/ArtistSettings-C5ponduq.css"
+      "assets/ArtistSettings-6xc3J0hF.css"
     ]
   },
   "resources/js/pages/DistributionWorkspace.vue": {
-    "file": "assets/DistributionWorkspace-aYIUnRfD.js",
+    "file": "assets/DistributionWorkspace-CPu-et5V.js",
     "name": "DistributionWorkspace",
     "src": "resources/js/pages/DistributionWorkspace.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/inertia.ts",
-      "_ReleaseReadiness-BTm5q9Fh.js"
+      "_ReleaseReadiness-RJbApGZO.js"
     ],
     "css": [
-      "assets/DistributionWorkspace-Ctbz2Hqw.css"
+      "assets/DistributionWorkspace-2cpMS7z8.css"
     ]
   },
   "resources/js/pages/Hub.vue": {
-    "file": "assets/Hub-Do_19ng5.js",
+    "file": "assets/Hub-o-bsVnph.js",
     "name": "Hub",
     "src": "resources/js/pages/Hub.vue",
     "isDynamicEntry": true,
@@ -851,18 +598,18 @@
       "_artist--YJQF00H.js"
     ],
     "css": [
-      "assets/Hub-D8jZNu7E.css"
+      "assets/Hub-BVzFtKUR.css"
     ]
   },
   "resources/js/pages/Marketing.vue": {
-    "file": "assets/Marketing-D9kxoQBN.js",
+    "file": "assets/Marketing-B3JXBjQ-.js",
     "name": "Marketing",
     "src": "resources/js/pages/Marketing.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/inertia.ts",
-      "_arrow-up-right-BJmffE36.js",
-      "_AccountMenu-BlSY1g7T.js",
+      "_arrow-up-right-CfOPP6z5.js",
+      "_AccountMenu-CE495ZHs.js",
       "_mira-K_zswgrD.js",
       "_coast-n4joV-qs.js"
     ],
@@ -870,7 +617,7 @@
       "resources/js/components/TicketWorld.vue"
     ],
     "css": [
-      "assets/Marketing-_nay8BhL.css"
+      "assets/Marketing-B9vpXH24.css"
     ],
     "assets": [
       "assets/concert-DXt2npUm.webp",
@@ -878,7 +625,7 @@
     ]
   },
   "resources/js/pages/MerchWorkspace.vue": {
-    "file": "assets/MerchWorkspace-DtU7mIOU.js",
+    "file": "assets/MerchWorkspace-6kWRZzzV.js",
     "name": "MerchWorkspace",
     "src": "resources/js/pages/MerchWorkspace.vue",
     "isDynamicEntry": true,
@@ -886,11 +633,11 @@
       "resources/js/inertia.ts"
     ],
     "css": [
-      "assets/MerchWorkspace-Cqq2ZwD8.css"
+      "assets/MerchWorkspace-DHU7m_dH.css"
     ]
   },
   "resources/js/pages/PublicEvent.vue": {
-    "file": "assets/PublicEvent-BnRHczcI.js",
+    "file": "assets/PublicEvent-Cxh8IgXZ.js",
     "name": "PublicEvent",
     "src": "resources/js/pages/PublicEvent.vue",
     "isDynamicEntry": true,
@@ -898,11 +645,11 @@
       "resources/js/inertia.ts"
     ],
     "css": [
-      "assets/PublicEvent-BV-eNhgF.css"
+      "assets/PublicEvent-BH5kic99.css"
     ]
   },
   "resources/js/pages/PublicShow.vue": {
-    "file": "assets/PublicShow-CXKrgP7P.js",
+    "file": "assets/PublicShow-CfxzjaS6.js",
     "name": "PublicShow",
     "src": "resources/js/pages/PublicShow.vue",
     "isDynamicEntry": true,
@@ -910,11 +657,11 @@
       "resources/js/inertia.ts"
     ],
     "css": [
-      "assets/PublicShow-Bivt6qpk.css"
+      "assets/PublicShow-C3gnTfWG.css"
     ]
   },
   "resources/js/pages/ShowsWorkspace.vue": {
-    "file": "assets/ShowsWorkspace-DcR2eQLQ.js",
+    "file": "assets/ShowsWorkspace-BsSJuvoC.js",
     "name": "ShowsWorkspace",
     "src": "resources/js/pages/ShowsWorkspace.vue",
     "isDynamicEntry": true,
@@ -922,11 +669,11 @@
       "resources/js/inertia.ts"
     ],
     "css": [
-      "assets/ShowsWorkspace-TFyvKrQ9.css"
+      "assets/ShowsWorkspace-ek8mGPKB.css"
     ]
   },
   "resources/js/pages/SiteBuilder.vue": {
-    "file": "assets/SiteBuilder-DGylpkxj.js",
+    "file": "assets/SiteBuilder-DnXdwD7o.js",
     "name": "SiteBuilder",
     "src": "resources/js/pages/SiteBuilder.vue",
     "isDynamicEntry": true,
@@ -934,11 +681,11 @@
       "resources/js/inertia.ts"
     ],
     "css": [
-      "assets/SiteBuilder-rpTZP-jf.css"
+      "assets/SiteBuilder-DdCrryoS.css"
     ]
   },
   "resources/js/pages/TicketsWorkspace.vue": {
-    "file": "assets/TicketsWorkspace-Dj71azA5.js",
+    "file": "assets/TicketsWorkspace-DgQWhWi2.js",
     "name": "TicketsWorkspace",
     "src": "resources/js/pages/TicketsWorkspace.vue",
     "isDynamicEntry": true,
@@ -946,84 +693,83 @@
       "resources/js/inertia.ts"
     ],
     "css": [
-      "assets/TicketsWorkspace-BraRYE6w.css"
+      "assets/TicketsWorkspace-CV6iehGT.css"
     ]
   },
   "resources/js/pages/Workspace.vue": {
-    "file": "assets/Workspace-5mRpyu8j.js",
+    "file": "assets/Workspace-MLAm0Cbv.js",
     "name": "Workspace",
     "src": "resources/js/pages/Workspace.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/inertia.ts",
-      "_disc-3-BalD9tSO.js",
-      "_globe-BUBTwkzZ.js",
-      "_Destinations-BFeQvv1Z.js",
-      "_arrow-up-right-BJmffE36.js",
-      "_sparkles-BNFSAPG-.js",
-      "_ReleaseReadiness-BTm5q9Fh.js",
-      "_check-B58-dQrc.js",
-      "_eighth-note-0rEUuV6B.js",
-      "_rotate-ccw-DiRabrfP.js",
-      "_play-D5YPsOmx.js",
-      "_save-CaAnSxL7.js",
-      "_volume-x-R6cYPejy.js"
+      "_pause-Dw8vhQgS.js",
+      "_globe-BEiNgId8.js",
+      "_arrow-up-right-CfOPP6z5.js",
+      "_sparkles-BSLiLYlq.js",
+      "_ReleaseReadiness-RJbApGZO.js",
+      "_Destinations-DLWFZMUC.js",
+      "_check-CqAWV_bm.js",
+      "_eighth-note-DhO3qP7L.js",
+      "_play-uvvYUfGf.js",
+      "_rotate-ccw-DKjPLIK6.js",
+      "_save-BHNw4hIG.js",
+      "_volume-x-DPGDLr0E.js"
     ],
     "css": [
-      "assets/Workspace-CvYUvzxe.css"
+      "assets/Workspace-BEiVwC78.css"
     ]
   },
   "resources/js/screens/Hub.vue": {
-    "file": "assets/Hub-BmuEAPdJ.js",
+    "file": "assets/Hub-DtCMGdz6.js",
     "name": "Hub",
     "src": "resources/js/screens/Hub.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/inertia.ts",
       "resources/js/App.vue",
-      "_arrow-up-right-BJmffE36.js",
-      "_map-pin-Jzn9bCeW.js",
-      "_eighth-note-0rEUuV6B.js",
-      "_Input-C2DTHCMJ.js",
-      "_Event-BZcmruL8.js",
-      "_ticket-Dm0F3Ggd.js",
-      "_empty-Dg1II8H8.js",
+      "_arrow-up-right-CfOPP6z5.js",
+      "_map-pin-09eyIr6w.js",
+      "_eighth-note-DhO3qP7L.js",
+      "_Input-CjOmM8Jl.js",
+      "_Event-B-7-hX9e.js",
+      "_ticket-9yt-2quV.js",
+      "_empty-howApGBQ.js",
       "_mira-K_zswgrD.js"
     ],
     "css": [
-      "assets/Hub-Ddni37qP.css"
+      "assets/Hub-DChp59rm.css"
     ],
     "assets": [
       "assets/coast-Cf1j_8Ph.webp"
     ]
   },
   "resources/js/screens/Jackpot.vue": {
-    "file": "assets/Jackpot-DyYEAcbm.js",
+    "file": "assets/Jackpot-7S4DPl0h.js",
     "name": "Jackpot",
     "src": "resources/js/screens/Jackpot.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/inertia.ts",
-      "_arrow-up-right-BJmffE36.js",
-      "_volume-x-R6cYPejy.js",
-      "_x-CazbSGYO.js",
-      "_play-D5YPsOmx.js",
-      "_rotate-ccw-DiRabrfP.js",
-      "_disc-3-BalD9tSO.js",
-      "_sliders-horizontal-BXw2Tk5t.js",
-      "_sparkles-BNFSAPG-.js",
-      "_eighth-note-0rEUuV6B.js",
-      "_check-B58-dQrc.js",
-      "_plus-CxnGFxwR.js",
+      "_arrow-up-right-CfOPP6z5.js",
+      "_volume-x-DPGDLr0E.js",
+      "_x-BtGSRtq3.js",
+      "_play-uvvYUfGf.js",
+      "_pause-Dw8vhQgS.js",
+      "_download-Bjn6DI_o.js",
+      "_sparkles-BSLiLYlq.js",
+      "_eighth-note-DhO3qP7L.js",
+      "_check-CqAWV_bm.js",
+      "_plus-BtAlpk5Y.js",
       "resources/js/App.vue",
-      "_Progress-BI_HhaVB.js",
-      "_Input-C2DTHCMJ.js",
-      "_empty-Dg1II8H8.js",
+      "_Progress-o7yb1pjo.js",
+      "_Input-CjOmM8Jl.js",
+      "_empty-howApGBQ.js",
       "_coast-n4joV-qs.js",
-      "_EmptyDescription-oQreRwGL.js"
+      "_EmptyDescription-C2Uht5s9.js"
     ],
     "css": [
-      "assets/Jackpot-CIE7vMgC.css"
+      "assets/Jackpot-BaSIwcWa.css"
     ],
     "assets": [
       "assets/ai-ref-intro-a-C-QmQQKA.webp",
@@ -1032,43 +778,42 @@
     ]
   },
   "resources/js/screens/Studio.vue": {
-    "file": "assets/Studio-Dk7LbS-x.js",
+    "file": "assets/Studio-B6xxpF3j.js",
     "name": "Studio",
     "src": "resources/js/screens/Studio.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/inertia.ts",
-      "_check-B58-dQrc.js",
+      "_check-CqAWV_bm.js",
       "resources/js/App.vue",
-      "_arrow-left-CNXqe7Vh.js",
-      "_lock-C66k2Gke.js",
-      "_shuffle-BbwoiURx.js",
-      "_search-BuJ5q1Ty.js",
-      "_Input-C2DTHCMJ.js",
-      "_Progress-BI_HhaVB.js",
-      "_VisuallyHidden-DSFk1TQn.js",
-      "_play-D5YPsOmx.js",
-      "_rotate-ccw-DiRabrfP.js",
-      "_disc-3-BalD9tSO.js"
+      "_arrow-left-BCAPZEYQ.js",
+      "_shuffle-CniWvrnQ.js",
+      "_search-BwoGJwE6.js",
+      "_Input-CjOmM8Jl.js",
+      "_Progress-o7yb1pjo.js",
+      "_VisuallyHidden-BDNnX1ha.js",
+      "_play-uvvYUfGf.js",
+      "_pause-Dw8vhQgS.js",
+      "_rotate-ccw-DKjPLIK6.js"
     ],
     "css": [
-      "assets/Studio-CWdmDEyl.css"
+      "assets/Studio-BENrCecP.css"
     ]
   },
   "resources/js/screens/Tickets.vue": {
-    "file": "assets/Tickets-CpyV4ZYU.js",
+    "file": "assets/Tickets-Cgof5XlN.js",
     "name": "Tickets",
     "src": "resources/js/screens/Tickets.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/inertia.ts",
       "resources/js/App.vue",
-      "_arrow-up-right-BJmffE36.js",
-      "_ticket-Dm0F3Ggd.js",
-      "_empty-Dg1II8H8.js",
-      "_Progress-BI_HhaVB.js",
-      "_Event-BZcmruL8.js",
-      "_EmptyDescription-oQreRwGL.js"
+      "_arrow-up-right-CfOPP6z5.js",
+      "_ticket-9yt-2quV.js",
+      "_empty-howApGBQ.js",
+      "_Progress-o7yb1pjo.js",
+      "_Event-B-7-hX9e.js",
+      "_EmptyDescription-C2Uht5s9.js"
     ],
     "css": [
       "assets/Tickets-Dr3sZ42Q.css"

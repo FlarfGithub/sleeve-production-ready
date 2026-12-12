@@ -1,1 +1,0 @@
-var e=`/build/assets/mira-D1pRjRDb.webp`;export{e as t};

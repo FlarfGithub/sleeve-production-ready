@@ -1,0 +1,1 @@
+import{D as e,P as t,Q as n}from"./inertia-C8SiB5YF.js";import{t as r}from"./Auth-uvx2NpDn.js";var i=t({__name:`Account`,props:{email:{},mfaEnabled:{type:Boolean}},setup(t){return(i,a)=>(n(),e(r,{mode:`account`,email:t.email,"mfa-enabled":t.mfaEnabled},null,8,[`email`,`mfa-enabled`]))}});export{i as default};

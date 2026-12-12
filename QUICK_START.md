@@ -45,6 +45,8 @@ Vezi [integrările și verificarea funcțiilor](docs/integrations.md) pentru ema
 
 Pe `/tickets`, trage de glob sau deplasează personajul cu săgețile ori WASD. Folosește rotița, două degete sau butoanele de zoom. Selectează globul, regiunea sau orașul din dreapta sus. Notele aurii indică orașe cu concerte. Alege un oraș pentru program și străzi 3D, apoi titlul concertului pentru rezervare. Pozițiile sunt centre de oraș, nu adresele sălilor. Detaliile regionale și urbane necesită conexiune la OpenFreeMap și AWS Terrain Tiles.
 
+O apăsare scurtă pe hartă face roboțelul să sară spre punctul ales. Butonul 2D deschide harta low-poly locală, inclusiv fără WebGL. Alegerea se păstrează în browser. În 2D, alegerea unui oraș centrează harta; pentru clădiri, selectează apoi vederea Oraș. Butonul cu bilet filtrează concertele cu locuri disponibile.
+
 ## Sleeve Studio pe desktop și telefon
 
 Cu Node 24 și pnpm 12, rulează `pnpm install --frozen-lockfile`, apoi `pnpm desktop`. Aplicația Electron deschide [Sleeve în producție](https://sleeve-production-fwm9xb.laravel.cloud/). **Sleeve → Offline Demo** deschide demo-ul cu date fictive fără conexiune. Aplicația folosește o sesiune separată de browser.

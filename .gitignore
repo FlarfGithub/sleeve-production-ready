@@ -1,6 +1,8 @@
 /dist-desktop/
 /release-desktop/
 /node_modules/
+/public/build/
+/public/hot
 /mobile/android/.gradle/
 /mobile/android/**/build/
 /mobile/android/local.properties
