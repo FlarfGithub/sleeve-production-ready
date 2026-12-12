@@ -83,6 +83,8 @@ React examples served as visual references. The implementation uses Vue 3 and Ty
 
 ## Product and engineering
 
+The [production plan and gap register](docs/production-plan.md) tracks the work from the current workspace to a production pilot.
+
 | Document | Purpose |
 | --- | --- |
 | [Hackstage strategy](docs/hackstage.md) | Official rubric, public jury, demo script, sprint gates and compliance |

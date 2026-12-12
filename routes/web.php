@@ -20,24 +20,15 @@ use App\Http\Controllers\AttributionController;
 use App\Http\Middleware\OwnsWorkspaceResource;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 $marketing = fn (string $section) => Inertia::render('Marketing', [
     'section' => $section,
     'workspaceUrl' => auth()->check() ? (auth()->user()->emailVerificationSatisfied() ? '/workspace' : '/verify-email') : null,
-    'demoAvailable' => app()->environment(['local', 'testing']),
 ])->toResponse(request())->header('Cache-Control', 'private, no-store');
 
 Route::get('/', fn () => $marketing('home'));
-Route::get('/prezentare', fn () => response()->file(public_path('build/demo-player.html'), [
-    'Content-Type' => 'text/html; charset=UTF-8',
-]));
-Route::get('/demo-interactiv', fn () => Inertia::render('Sleeve', [
-    'initial' => File::json(base_path('contracts/demo.json')),
-    'offline' => true,
-]));
 Route::get('/studio', fn () => $marketing('studio'));
 Route::get('/jackpot', fn () => $marketing('jackpot'));
 Route::get('/tickets', fn () => $marketing('tickets'));

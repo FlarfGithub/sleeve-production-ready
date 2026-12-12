@@ -33,7 +33,7 @@ php artisan optimize
 
 AI: `SLEEVE_AI_MODE=fal`, `FAL_KEY`, `SLEEVE_AI_ACCESS_TOKEN` privat și aleator, `SLEEVE_AI_FALLBACK=error`. `GEMINI_API_KEY` și `GROQ_API_KEY` activează furnizorii respectivi. Configurarea cheilor nu verifică disponibilitatea modelelor sau quota; operațiile plătite necesită acord explicit în interfață. `php artisan config:clear` reîncarcă variabilele local; Cloud regenerează cache-ul în deploy command.
 
-Pe pagina de start, vizitatorii neautentificați pot deschide prezentarea publică la `/prezentare`. Comanda `pnpm build` generează playerul în `public/build/demo-player.html` și fișierele media în `public/build/presentation/`. Primul și ultimul slide duc la `/demo-interactiv`, care folosește `contracts/demo.json` și păstrează schimbările doar în memoria browserului, până la reîncărcare.
+Buildul de producție publică manifestul Inertia și fișierele aplicației. La primul deploy după retragerea prezentării, verifică răspunsul 404 pentru `/prezentare`, `/demo-interactiv` și `/build/demo-player.html`. Dacă distribuția anterioară a folosit cache la marginea rețelei, invalidează playerul și fișierele sub `/build/presentation/`.
 
 Rutele cu API demo (`/demo`, `/album-demo`, `/jackpot-demo`) apar doar cu `APP_ENV=local`/`testing` și nu trebuie expuse public. Distribuția, plățile și trimiterea către curatori rămân simulate sau nesendate.
 

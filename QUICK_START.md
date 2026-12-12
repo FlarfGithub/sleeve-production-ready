@@ -29,7 +29,6 @@ Pentru fișiere mari folosește în locul comenzii de mai sus `composer dev:medi
 | Scop | Adresă pe serverul Laravel |
 | --- | --- |
 | Site și cont web | `/`, `/register`, `/login`, `/workspace` |
-| Prezentare publică și interfață demo fără cont | `/prezentare` → `/demo-interactiv` |
 | Prezentare distribuție simulată | `/distribution`, apoi `/workspace/distribution` pentru utilizatorul conectat |
 | Evenimente gratuite | `/workspace/tickets` |
 | Test local cu API și date fictive | `/demo` |

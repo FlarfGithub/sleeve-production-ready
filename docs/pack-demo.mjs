@@ -1,7 +1,6 @@
 // Run "node docs/pack-demo.mjs" to rebuild the offline player after editing the stage.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, extname } from 'node:path';
-import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { extname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -63,24 +62,13 @@ if (process.argv.includes('--verify')) {
 const read = path => readFileSync(new URL(path, import.meta.url));
 const types = {'.mp4':'video/mp4', '.mp3':'audio/mpeg', '.webp':'image/webp', '.png':'image/png', '.woff2':'font/woff2'};
 const license = read('../node_modules/@fontsource-variable/manrope/LICENSE').toString();
-const web = process.argv.includes('--web');
-const build = new URL('../public/build/', import.meta.url);
-if (web) mkdirSync(new URL('presentation/', build), { recursive: true });
-
 function asset(path) {
-  // The local rehearsal screenshots contain campaign links. Keep them out of the web build.
-  if (web && ['../demo-assets/before.png', '../demo-assets/after.png'].includes(path)) return '';
   const content = read(path);
   const ext = extname(path);
-  if (!web) return 'data:' + types[ext] + ';base64,' + content.toString('base64');
-
-  const hash = createHash('sha256').update(content).digest('hex').slice(0, 12);
-  const file = 'presentation/' + basename(path, ext) + '-' + hash + ext;
-  writeFileSync(new URL(file, build), content);
-  return '/build/' + file;
+  return 'data:' + types[ext] + ';base64,' + content.toString('base64');
 }
 
 const html = read('demo-player.html').toString()
   .replace(/\.\.\/[\w/@.-]+\.(?:mp4|mp3|webp|png|woff2)/g, asset)
   .replace('<style>', () => '<!--\n' + license + '\n-->\n<style>');
-writeFileSync(web ? new URL('demo-player.html', build) : new URL('../demo-assets/Sleeve-Stan.html', import.meta.url), html);
+writeFileSync(new URL('../demo-assets/Sleeve-Stan.html', import.meta.url), html);

@@ -2,6 +2,7 @@
 import LanguagePicker from '@/components/LanguagePicker.vue';
 import { tr } from '@/lib/i18n';
 import { computed, nextTick, onMounted, onBeforeUnmount, ref } from 'vue';
+import { AudioLines, Clapperboard, Globe, LayoutGrid } from '@lucide/vue';
 import { request, navigate } from '../lib/session';
 import WorkspaceAi from '@/components/WorkspaceAi.vue';
 import HubPanel from './HubPanel.vue';
@@ -319,8 +320,25 @@ onBeforeUnmount(() => {
       <div class="rail-label">
         {{ tr('YOUR WORKSPACE', 'SPAȚIUL TĂU DE LUCRU', 'TU ESPACIO DE TRABAJO', 'VOTRE ESPACE DE TRAVAIL') }}
       </div>
-      <a class="rail-link active" href="/workspace">◉ &nbsp; Studio / Jackpot / Hub</a
-      ><a class="rail-link" href="/workspace/albums">Album Engine</a>
+      <a class="rail-link active" href="/workspace" aria-current="page">
+        <LayoutGrid :size="18" aria-hidden="true" />
+        {{ tr('Overview', 'Prezentare generală', 'Vista general', 'Vue d’ensemble') }}
+      </a>
+      <template v-if="release">
+        <a class="rail-link" href="#release-media">
+          <AudioLines :size="18" aria-hidden="true" />
+          Release Studio
+        </a>
+        <a class="rail-link" href="#release-jackpot">
+          <Clapperboard :size="18" aria-hidden="true" />
+          Jackpot
+        </a>
+        <a class="rail-link" href="#release-hub">
+          <Globe :size="18" aria-hidden="true" />
+          Artist Hub
+        </a>
+      </template>
+      <a class="rail-link" href="/workspace/albums">Album Engine</a>
       <a class="rail-link" href="/workspace/distribution">↗ &nbsp; {{ tr('Distribution', 'Distribuție', 'Distribución', 'Distribution') }}</a>
       <a class="rail-link" href="/workspace/site">Site builder</a>
       <a class="rail-link" href="/workspace/merch">Merch studio</a>
@@ -797,6 +815,9 @@ aside {
   color: var(--light-blue);
 }
 .rail-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 13px;
   border-radius: 8px;
   color: #c1d0e7;
@@ -804,6 +825,7 @@ aside {
 }
 .rail-link.active {
   background: #223b64;
+  box-shadow: inset 3px 0 var(--light-blue);
   color: white;
 }
 .rail-foot {

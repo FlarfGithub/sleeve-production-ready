@@ -13,17 +13,13 @@ class DemoTest extends TestCase
 
     protected $seed = true;
 
-    public function test_interactive_demo_always_uses_the_offline_fixture(): void
+    public function test_public_presentation_and_interactive_demo_have_been_retired(): void
     {
-        $this->postJson('/api/demo/publish')->assertOk()->assertJsonPath('published', true);
-
-        $this->get('/demo-interactiv', [
-            'X-Inertia' => 'true',
-            'X-Inertia-Version' => (string) app(Middleware::class)->version(request()),
-        ])->assertOk()
-            ->assertJsonPath('component', 'Sleeve')
-            ->assertJsonPath('props.offline', true)
-            ->assertJsonPath('props.initial', json_decode(file_get_contents(base_path('contracts/demo.json')), true));
+        $this->get('/prezentare')->assertNotFound();
+        $this->get('/demo-interactiv')->assertNotFound();
+        $this->get('/build/demo-player.html')->assertNotFound();
+        $this->assertFileDoesNotExist(public_path('build/demo-player.html'));
+        $this->assertDirectoryDoesNotExist(public_path('build/presentation'));
     }
 
     public function test_contract_and_publication(): void
