@@ -48,7 +48,7 @@ Cu Node 24 și pnpm 12, rulează `pnpm install --frozen-lockfile`, apoi `pnpm de
 
 Pentru dezvoltare cu Laravel local, pornește serverul ca în secțiunea 2 și selectează **Sleeve → Local Workspace (8000)**. Pentru serverul media (`composer dev:media`), selectează **Local Workspace (8010)**.
 
-`pnpm desktop:package` creează pachetul în `release-desktop/`: AppImage pe Linux, DMG pe macOS sau instalator NSIS pe Windows. Workflow-ul GitHub Actions **Desktop packages** generează pachetele Windows și Linux x64 ca artefacte.
+`pnpm desktop:package --x64` creează pachetele în `release-desktop/`: **Setup.exe** pe Windows și **AppImage**, **.deb** (Debian/Ubuntu) și **.rpm** (Fedora și distribuții compatibile) pe Linux. Pentru compilarea RPM ai nevoie de `rpmbuild` (pachetul `rpm` pe Ubuntu). Pe macOS, `pnpm desktop:package` creează un DMG. Workflow-ul GitHub Actions **Desktop packages** generează pachetele Windows și Linux x64 ca artefacte.
 
 După deploy-ul acestor modificări, deschide aceeași adresă de producție pe telefon:
 
