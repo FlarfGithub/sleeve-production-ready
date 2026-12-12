@@ -41,3 +41,11 @@ Pentru fișiere mari folosește în locul comenzii de mai sus `composer dev:medi
 Paginile `/demo`, `/album-demo` și `/jackpot-demo` sunt pentru mediul local sau de test. Separat, `pnpm dev` pornește numai interfața demonstrativă cu date în memorie, nu workspace-ul Laravel.
 
 Vezi [integrările și verificarea funcțiilor](docs/integrations.md) pentru email, hCaptcha, AI, fișiere și teste. [Ghidul de dezvoltare](docs/development.md) explică modurile frontend și contractul demonstrativ.
+
+## Sleeve Studio pe desktop
+
+Cu Node 24 și pnpm 12, rulează `pnpm install --frozen-lockfile`, apoi `pnpm desktop`. Aplicația Electron deschide demo-ul cu date fictive și funcționează fără Laravel.
+
+Pentru conturi, albume private și export A/B, pornește Laravel ca în secțiunea 2 și selectează **Sleeve → Local Workspace (8000)** în aplicație. Pentru serverul media (`composer dev:media`), selectează **Local Workspace (8010)**. Aplicația folosește o sesiune separată de browser.
+
+`pnpm desktop:package` creează pachetul în `release-desktop/`: AppImage pe Linux, DMG pe macOS sau instalator NSIS pe Windows. Pachetul include demo-ul; PHP, baza de date și FFmpeg se configurează separat pentru workspace.

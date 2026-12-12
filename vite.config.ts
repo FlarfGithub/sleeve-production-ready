@@ -17,6 +17,7 @@ export default defineConfig(({ mode }) => ({
       ),
     ),
   },
+  ...(mode === "desktop" ? { base: "./", build: { outDir: "dist-desktop" } } : {}),
   ...(mode === "inertia"
     ? {
         base: "/build/",
