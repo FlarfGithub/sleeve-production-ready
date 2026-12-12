@@ -5,6 +5,8 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref } from 'vue';
 import { AudioLines, Clapperboard, Globe, LayoutGrid } from '@lucide/vue';
 import { request, navigate } from '../lib/session';
 import WorkspaceAi from '@/components/WorkspaceAi.vue';
+import ReleaseReadiness from '@/components/ReleaseReadiness.vue';
+import ReleaseTracklist from '@/components/ReleaseTracklist.vue';
 import HubPanel from './HubPanel.vue';
 import ReleaseOverview from './ReleaseOverview.vue';
 import JackpotEditor from './JackpotEditor.vue';
@@ -17,6 +19,8 @@ type Release = {
   title: string;
   release_type: string;
   created_at: string;
+  release_date?: string | null;
+  draft_version: number;
   distribution: Distribution;
 };
 type Asset = { id: number; role: string; mime_type: string; duration_ms: number | null };
@@ -76,6 +80,44 @@ const title = ref(''),
   loading = ref(true),
   fileInput = ref<HTMLInputElement | null>(null);
 const uploadNotice = ref<'saved' | 'reused' | null>(null);
+const readinessRevision = ref(0);
+const draftTitle = ref('');
+const draftType = ref('single');
+const draftDate = ref('');
+const draftNotice = ref('');
+const tracklistEditor = ref<{ isDirty: () => boolean } | null>(null);
+const draftDirty = computed(() => !!release.value && (
+  draftTitle.value !== release.value.title || draftType.value !== release.value.release_type
+  || draftDate.value !== (release.value.release_date?.slice(0, 10) ?? '')
+));
+function guardUnsaved(event: BeforeUnloadEvent) {
+  if (!draftDirty.value) return;
+  event.preventDefault();
+  event.returnValue = '';
+}
+function canLeaveDraft() {
+  return (!draftDirty.value && !tracklistEditor.value?.isDirty()) || window.confirm(tr(
+    'Discard unsaved release or track changes?', 'Renunți la modificările nesalvate ale lansării sau pieselor?',
+    '¿Descartar los cambios sin guardar?', 'Abandonner les modifications non enregistrées ?',
+  ));
+}
+async function saveDraft() {
+  if (!release.value || !draftDirty.value) return;
+  const selected = release.value;
+  await perform(async () => {
+    const response = await request<{ release: Pick<Release, 'id' | 'title' | 'release_type' | 'release_date' | 'draft_version'> }>(
+      `/api/v1/releases/${selected.id}`, 'PATCH', {
+        title: draftTitle.value.trim(), release_type: draftType.value,
+        release_date: draftDate.value || null, draft_version: selected.draft_version,
+      },
+    );
+    Object.assign(selected, response.release);
+    draftTitle.value = selected.title;
+    draftType.value = selected.release_type;
+    draftDate.value = selected.release_date?.slice(0, 10) ?? '';
+    draftNotice.value = tr('Draft saved.', 'Ciornă salvată.', 'Borrador guardado.', 'Brouillon enregistré.');
+  });
+}
 const oversize = computed(() => (file.value?.size ?? 0) > props.uploadMaxBytes);
 const uploadLimit = computed(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(props.uploadMaxBytes / (1024 * 1024)));
 function requestError(message: string) {
@@ -216,11 +258,16 @@ function writeSelection(id: number, push: boolean) {
   else history.replaceState(history.state, '', url);
 }
 async function select(item: Release, push = false) {
+  if (release.value?.id !== item.id && !canLeaveDraft()) return;
   if (push) selectionNotice.value = false;
   writeSelection(item.id, push);
   clearTimeout(timer);
   const version = ++epoch;
   release.value = item;
+  draftTitle.value = item.title;
+  draftType.value = item.release_type;
+  draftDate.value = item.release_date?.slice(0, 10) ?? '';
+  draftNotice.value = '';
   assets.value = [];
   projects.value = [];
   master.value = null;
@@ -249,12 +296,16 @@ async function restoreSelection() {
     error.value = e instanceof Error ? e.message : 'Unable to load workspace.';
   }
 }
-async function imported(id: number, masterId: number, coverId: number) {
+async function imported(id: number, masterId: number, coverId: number, draftVersion: number) {
   if (release.value?.id !== id) return;
   const version = epoch;
   await perform(async () => {
     await refreshAssets(id, version);
+    readinessRevision.value++;
     if (version !== epoch) return;
+    if (release.value) release.value.draft_version = draftVersion;
+    const listed = releases.value.find(item => item.id === id);
+    if (listed) listed.draft_version = draftVersion;
     master.value = masterId;
     cover.value = coverId;
   });
@@ -264,6 +315,7 @@ async function masterApproved(assetId: number) {
   const id = release.value.id, version = epoch;
   await perform(async () => {
     await refreshAssets(id, version);
+    readinessRevision.value++;
     if (version === epoch && masters.value.some(a => a.id === assetId)) master.value = assetId;
   });
 }
@@ -322,6 +374,7 @@ async function upload() {
     consent.value = false;
     if (fileInput.value) fileInput.value.value = '';
     await refreshAssets(id, version);
+    readinessRevision.value++;
   });
 }
 async function generate({ cue, design }: { cue: number; design: Design }) {
@@ -350,6 +403,7 @@ async function generateAutomatically() {
   });
 }
 onMounted(async () => {
+  window.addEventListener('beforeunload', guardUnsaved);
   try {
     const pending = JSON.parse(sessionStorage.getItem(creationStorageKey) ?? 'null') as PendingCreation | null;
     if (pending && typeof pending.request_id === 'string' && typeof pending.title === 'string'
@@ -375,6 +429,7 @@ onMounted(async () => {
   }
 });
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', guardUnsaved);
   window.removeEventListener('popstate', restoreSelection);
   stopped = true;
   epoch++;
@@ -583,6 +638,20 @@ onBeforeUnmount(() => {
           </div>
         </section>
         <div class="content" v-if="release">
+          <ReleaseReadiness :release-id="release.id" :refresh-key="readinessRevision" />
+          <section class="card draft-editor" aria-labelledby="draft-editor-title">
+            <div class="eyebrow">{{ tr('RELEASE DRAFT', 'CIORNA LANSĂRII', 'BORRADOR', 'BROUILLON') }}</div>
+            <h2 id="draft-editor-title">{{ tr('Edit release details', 'Editează detaliile lansării', 'Editar lanzamiento', 'Modifier la sortie') }}</h2>
+            <p>{{ tr('Save details before distribution. Previous approved revisions are kept.', 'Salvează detaliile înainte de distribuție. Reviziile aprobate anterior se păstrează.', 'Guarda los detalles antes de distribuir.', 'Enregistre les détails avant distribution.') }}</p>
+            <form class="form" @submit.prevent="saveDraft">
+              <label>{{ tr('Title', 'Titlu', 'Título', 'Titre') }}<input v-model="draftTitle" required maxlength="180" :disabled="busy" @input="draftNotice = ''" /></label>
+              <label>{{ tr('Release type', 'Tip lansare', 'Tipo', 'Type') }}<select v-model="draftType" :disabled="busy" @change="draftNotice = ''"><option value="single">Single</option><option value="ep">EP</option><option value="album">Album</option></select></label>
+              <label>{{ tr('Planned release date', 'Data planificată', 'Fecha prevista', 'Date prévue') }}<input v-model="draftDate" type="date" :disabled="busy" @input="draftNotice = ''" /></label>
+              <button type="submit" :disabled="busy || !draftDirty || !draftTitle.trim()">{{ tr('Save draft', 'Salvează ciorna', 'Guardar borrador', 'Enregistrer le brouillon') }} ↗</button>
+            </form>
+            <p v-if="draftDirty" role="status">{{ tr('Unsaved changes', 'Modificări nesalvate', 'Cambios sin guardar', 'Modifications non enregistrées') }}</p>
+            <p v-else-if="draftNotice" role="status">{{ draftNotice }}</p>
+          </section>
           <ReleaseOverview
             :title="release.title"
             :release-type="release.release_type"
@@ -689,6 +758,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </section>
+          <ReleaseTracklist :key="release.id" ref="tracklistEditor" :release-id="release.id" :source-ids="originalMasters.map(a => a.id)" :release-title="release.title" :artist-name="props.name" :draft-version="release.draft_version" :disabled="busy || draftDirty" @saved="version => { if (release) release.draft_version = version; readinessRevision++ }" />
           <MasteringPanel :key="'mastering-' + release.id" :release-id="release.id" :sources="originalMasters" :disabled="busy" @approved="masterApproved" />
           <WorkspaceAi :key="'ai-' + release.id" :release-id="release.id" />
           <section id="release-jackpot" class="card jackpot">

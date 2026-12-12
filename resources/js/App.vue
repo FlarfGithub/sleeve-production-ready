@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { tr } from "@/lib/i18n";
 import LanguagePicker from "@/components/LanguagePicker.vue";
+import ThemeToggle from "@/components/ThemeToggle.vue";
 import { demoError, euro } from "@/lib/demoCopy";
 import { amounts } from "@/lib/tickets";
 import {
@@ -253,6 +254,7 @@ async function send(action: Action) {
             </div>
             <div class="inline-label">
               <LanguagePicker />
+              <ThemeToggle />
               <AccountMenu v-if="!offline" />
               <DropdownMenu
                 @update:open="
