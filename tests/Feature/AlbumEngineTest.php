@@ -124,7 +124,15 @@ class AlbumEngineTest extends TestCase
         $this->postJson("/api/v1/releases/$foreign/album-track", $data)->assertNotFound();
         $this->assertDatabaseCount('media_assets', 0);
         $assets = $this->actingAs($owner)->postJson($import, $data)->assertOk()->assertJsonMissingPath('object_key')->json();
+        $this->getJson("$target/tracklist")->assertOk()
+            ->assertJsonCount(1, 'tracks')->assertJsonPath('tracks.0.title', 'Tide')
+            ->assertJsonPath('tracks.0.primary_artist', 'Iris')
+            ->assertJsonPath('tracks.0.position', 2)
+            ->assertJsonPath('tracks.0.source_asset_id', $assets['master_id']);
+        $this->getJson('/api/v1/releases')->assertJsonPath('releases.0.draft_version', 2);
         $this->postJson($import, $data)->assertExactJson($assets);
+        $this->getJson('/api/v1/releases')->assertJsonPath('releases.0.draft_version', 2);
+        $this->assertDatabaseCount('release_tracklist', 1);
         $this->assertDatabaseCount('media_assets', 2);
         $this->getJson($url)->assertJsonPath('status','ready')->assertJsonPath('distribution.status','draft');
         $this->assertDatabaseHas('releases', ['id'=>$release, 'published'=>false, 'demo_distributed_at'=>null]);

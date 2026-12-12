@@ -4,6 +4,8 @@
 @import "@fontsource/allison/latin-400.css";
 @import "vue-sonner/style.css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --stage-ink: #071127;
   --stage-blue: #8dcaff;
@@ -47,6 +49,35 @@
   --radius: 0.8rem;
   --rail: clamp(222px, 18vw, 264px);
   --gap: clamp(16px, 1.5vw, 24px);
+}
+:root[data-theme="dark"] {
+  --stage-ink:#e7f1ff;
+  --stage-blue:#223b58;
+  --navy:#122b47;
+  --deep-blue:#95c5ff;
+  --light-blue:#91c7fa;
+  --ice-blue:#243a55;
+  --background:#0b1422;
+  --foreground:#edf4ff;
+  --card:#17263a;
+  --card-foreground:#edf4ff;
+  --popover:#1a2b41;
+  --popover-foreground:#edf4ff;
+  --primary:#86bfff;
+  --primary-foreground:#091929;
+  --secondary:#223a54;
+  --secondary-foreground:#c8e1ff;
+  --muted:#22344b;
+  --muted-foreground:#b3c5da;
+  --accent:#2c4663;
+  --accent-foreground:#dcecff;
+  --border:#36495d;
+  --input:#4c657e;
+  --ring:#98cbff;
+  --sidebar:#101f33;
+  --sidebar-accent:#28466c;
+  --sidebar-border:#3c5470;
+  --destructive:#ff8194;
 }
 @theme inline {
   --font-sans: "Manrope Variable", sans-serif;
@@ -157,8 +188,25 @@
   [data-slot="dialog-content"] {
     max-height: 90dvh;
     overflow: auto;
-    background: white;
+    background: var(--card);
   }
+}
+@layer components {
+  :root[data-theme="dark"] :is(input, select, textarea) {
+    accent-color:#8acbfc;
+  }
+  :root[data-theme="dark"] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    background:var(--card);
+    color:var(--foreground);
+    border-color:var(--input);
+  }
+  :root[data-theme="dark"] :is(input,textarea)::placeholder { color:#91a9c5; }
+  :root[data-theme="dark"] .panel { background:var(--card); }
+  :root[data-theme="dark"] .upload { background:var(--muted); color:var(--foreground); }
+  :root[data-theme="dark"] .problem { background:#472c3d; color:#ffd2d9; }
+  :root[data-theme="dark"] [data-slot="dialog-content"] { background:var(--popover); }
+  :root[data-theme="dark"] :is(.text-navy,.text-deep-blue) { color:var(--foreground); }
+  :root[data-theme="dark"] :is(.bg-white,.bg-slate-50) { background-color:var(--card); }
 }
 @layer components {
   .main-shell {
@@ -214,7 +262,7 @@
     padding: clamp(18px, 1.9vw, 30px);
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
-    background: white;
+    background: var(--card);
   }
   .panel h2,
   .panel h3,

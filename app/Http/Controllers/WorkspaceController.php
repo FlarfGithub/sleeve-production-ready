@@ -27,12 +27,38 @@ final class WorkspaceController extends Controller
     {
         return ['releases' => DB::table('releases as r')->join('artists as a', 'a.id', '=', 'r.artist_id')
             ->where('a.user_id', $request->user()->id)->orderByDesc('r.id')
-            ->get(['r.id', 'r.title', 'r.release_type', 'r.created_at', 'r.demo_distributed_at', 'r.release_date'])
+            ->get(['r.id', 'r.title', 'r.release_type', 'r.created_at', 'r.demo_distributed_at', 'r.release_date', 'r.draft_version'])
             ->map(fn ($release) => [
                 'id' => $release->id, 'title' => $release->title, 'release_type' => $release->release_type,
                 'created_at' => $release->created_at, 'release_date' => $release->release_date,
+                'draft_version' => $release->draft_version,
                 'distribution' => DistributionWorkflow::receipt($release->demo_distributed_at, $release->id),
             ])];
+    }
+
+    public function update(Request $request, int $releaseId)
+    {
+        $data = $request->validate([
+            'title' => 'required|string|max:180',
+            'release_type' => 'required|in:single,ep,album',
+            'release_date' => 'nullable|date_format:Y-m-d',
+            'draft_version' => 'required|integer|min:1',
+        ]);
+        $release = DB::transaction(function () use ($releaseId, $data) {
+            $item = DB::table('releases')->where('id', $releaseId)->lockForUpdate()->first();
+            abort_unless($item, 404);
+            abort_if((int) $item->draft_version !== $data['draft_version'], 409,
+                'Ciorna a fost modificată în altă filă. Reîncarcă lansarea înainte să salvezi.');
+            // Distribution revisions are immutable; edits here affect the current draft only.
+            DB::table('releases')->where('id', $releaseId)->update([
+                'title' => $data['title'], 'release_type' => $data['release_type'],
+                'release_date' => $data['release_date'] ?? null,
+                'draft_version' => $item->draft_version + 1, 'updated_at' => now(),
+            ]);
+            return ['id' => $releaseId, 'title' => $data['title'], 'release_type' => $data['release_type'],
+                'release_date' => $data['release_date'] ?? null, 'draft_version' => $item->draft_version + 1];
+        });
+        return response()->json(['release' => $release]);
     }
 
     public function create(Request $request)

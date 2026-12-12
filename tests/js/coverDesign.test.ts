@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { templates, fitTitle, cropSource } from '../../resources/js/lib/coverDesign.ts';
+import { templates, templateCatalog, fitTitle, cropSource } from '../../resources/js/lib/coverDesign.ts';
 
-test('three distinct presets and an empty canvas have separate layout settings', () => {
-  assert.equal(Object.keys(templates).length, 4);
+test('legacy presets and the 100 genre presets remain available', () => {
+  assert.equal(Object.keys(templates).length, 104);
+  assert.equal(templateCatalog.length, 100);
+  assert.equal(new Set(templateCatalog.map(t => t.id)).size, 100);
   assert.equal(templates.blank.showType, false);
-  assert.equal(new Set(Object.values(templates).map(t => JSON.stringify(t.image))).size, 4);
+  assert.equal(new Set(['portrait', 'flyer', 'type', 'blank'].map(k => JSON.stringify(templates[k].image))).size, 4);
 });
 
 test('title fitting wraps and splits long words without dropping text', () => {

@@ -24,7 +24,9 @@ final class AlbumTrackImportController
 
         return DB::transaction(function () use ($userId, $data, $releaseId, $ingest) {
             $artist = DB::table('artists')->where('user_id', $userId)->lockForUpdate()->first();
-            abort_unless($artist && DB::table('releases')->where('artist_id', $artist->id)->where('id', $releaseId)->exists(), 404);
+            $release = $artist ? DB::table('releases')->where('artist_id', $artist->id)
+                ->where('id', $releaseId)->lockForUpdate()->first() : null;
+            abort_unless($release, 404);
             $album = Album::where('user_id', $userId)->lockForUpdate()->findOrFail($data['album_id']);
             $track = $album->tracks()->findOrFail($data['track_id']);
             if ($album->preview()['status'] !== 'ready' || $track->duration_ms < 15000) {
@@ -67,7 +69,29 @@ final class AlbumTrackImportController
                 throw $error;
             }
 
-            return $ids;
+            // Importing the same approved track twice is idempotent. Preserve any
+            // ordering and edits already saved in the release tracklist.
+            $existing = DB::table('release_tracklist')->where('release_id', $releaseId)
+                ->where('source_asset_id', $ids['master_id'])->exists();
+            if (!$existing) {
+                $positions = DB::table('release_tracklist')->where('release_id', $releaseId)
+                    ->pluck('position')->map(fn ($position) => (int) $position)->all();
+                $position = (int) $track->position;
+                if ($position < 1 || in_array($position, $positions, true)) {
+                    $position = $positions ? max($positions) + 1 : 1;
+                }
+                DB::table('release_tracklist')->insert([
+                    'release_id' => $releaseId, 'source_asset_id' => $ids['master_id'],
+                    'position' => $position, 'title' => $track->title,
+                    'primary_artist' => $album->artist,
+                    'explicit' => false, 'created_at' => now(), 'updated_at' => now(),
+                ]);
+                DB::table('releases')->where('id', $releaseId)->update([
+                    'draft_version' => $release->draft_version + 1, 'updated_at' => now(),
+                ]);
+            }
+
+            return $ids + ['draft_version' => (int) $release->draft_version + ($existing ? 0 : 1)];
         });
     }
 }

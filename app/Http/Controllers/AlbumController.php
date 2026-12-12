@@ -113,10 +113,10 @@ class AlbumController
         $design = null;
         if (isset($input['design'])) {
             $design = \Illuminate\Support\Facades\Validator::make(['layout' => json_decode($input['design'], true)], [
-                'layout' => 'required|array:version,grid,typography,background,ink,showType,grain,focalX,focalY,titleOffset',
+                'layout' => 'required|array:version,grid,typography,background,ink,showType,grain,focalX,focalY,titleOffset,fontId,titleBox,imageBox,artistBox,titleScale,textAlign',
                 'layout.version' => 'required|integer|in:1',
-                'layout.grid' => 'required|in:portrait,flyer,type,blank',
-                'layout.typography' => 'required|in:portrait,flyer,type,blank',
+                'layout.grid' => ['required', 'regex:/^(portrait|flyer|type|blank|[0-9]-[0-9])$/'],
+                'layout.typography' => ['required', 'regex:/^(portrait|flyer|type|blank|[0-9]-[0-9])$/'],
                 'layout.background' => 'required|regex:/^#[0-9a-fA-F]{6}$/D',
                 'layout.ink' => 'required|regex:/^#[0-9a-fA-F]{6}$/D',
                 'layout.showType' => 'required|boolean',
@@ -124,6 +124,15 @@ class AlbumController
                 'layout.focalX' => 'required|numeric|between:0,1',
                 'layout.focalY' => 'required|numeric|between:0,1',
                 'layout.titleOffset' => 'required|numeric|between:-0.07,0.07',
+                'layout.fontId' => 'sometimes|nullable|in:editorial,modern,impact,mono,condensed,classic,elegant,rounded,technical,expressive',
+                'layout.titleScale' => 'sometimes|numeric|between:0.5,2',
+                'layout.textAlign' => 'sometimes|in:left,center,right',
+                'layout.titleBox' => 'sometimes|array|size:4',
+                'layout.imageBox' => 'sometimes|array|size:4',
+                'layout.artistBox' => 'sometimes|array|size:4',
+                'layout.titleBox.*' => 'required|numeric|between:0,1',
+                'layout.imageBox.*' => 'required|numeric|between:0,1',
+                'layout.artistBox.*' => 'required|numeric|between:0,1',
             ])->validate();
             $size = getimagesize($input['cover']->getRealPath());
             if ($input['cover']->getMimeType() !== 'image/png' || $size[0] !== 1600 || $size[1] !== 1600) {

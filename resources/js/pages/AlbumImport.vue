@@ -9,7 +9,7 @@ const props = defineProps<{
   disabled: boolean;
   releaseId: number;
 }>();
-const emit = defineEmits<{ imported: [releaseId: number, masterId: number, coverId: number] }>();
+const emit = defineEmits<{ imported: [releaseId: number, masterId: number, coverId: number, draftVersion: number] }>();
 const records = ref<Summary[]>([]);
 const record = ref<Album>();
 const choice = ref<number>();
@@ -57,14 +57,14 @@ function copy() {
   const id = choice.value;
   if (locked.value || !album || !id || !consent.value) return;
   perform(async () => {
-    const result = await request<{ master_id: number; cover_id: number }>(
+    const result = await request<{ master_id: number; cover_id: number; draft_version: number }>(
       `/api/v1/releases/${props.releaseId}/album-track`,
       'POST',
       { album_id: album.id, track_id: id, rights_consent: consent.value },
     );
     consent.value = false;
     copied.value = true;
-    emit('imported', props.releaseId, result.master_id, result.cover_id);
+    emit('imported', props.releaseId, result.master_id, result.cover_id, result.draft_version);
   });
 }
 </script>

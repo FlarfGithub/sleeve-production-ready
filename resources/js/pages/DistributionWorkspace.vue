@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import LanguagePicker from '@/components/LanguagePicker.vue';
+import ReleaseReadiness from '@/components/ReleaseReadiness.vue';
 import { tr } from '@/lib/i18n';
 import { request } from '@/lib/session';
 import type { Distribution } from '@/lib/distribution';
@@ -28,6 +29,7 @@ const assets = ref<Asset[]>([]);
 const mastering = ref<MasteringState>({ approvals: [] });
 const coverAssetId = ref<number | null>(null);
 const coverApproved = ref(false);
+const serverReady = ref(false);
 const title = ref('');
 const releaseDate = ref('');
 const platforms = ref<string[]>(['spotify', 'apple_music', 'youtube_music', 'deezer']);
@@ -45,7 +47,7 @@ const catalog = computed(() => detail.value?.distribution.platforms ?? []);
 const originalAudio = computed(() => assets.value.filter(a => a.role === 'master'));
 const covers = computed(() => assets.value.filter(a => a.role === 'cover'));
 const approvedCount = computed(() => originalAudio.value.filter(a => mastering.value.approvals.some(p => p.source_asset_id === a.id)).length);
-const ready = computed(() => originalAudio.value.length > 0 && approvedCount.value === originalAudio.value.length && coverAssetId.value !== null && coverApproved.value);
+const ready = computed(() => serverReady.value && coverAssetId.value !== null && coverApproved.value);
 const correctionCount = computed(() => selectedDestinations.value.filter(p => p.status === 'needs_correction').length);
 const liveCount = computed(() => selectedDestinations.value.filter(p => ['live', 'distributed'].includes(p.status)).length);
 const stateName = (value: string) => {
@@ -82,7 +84,14 @@ async function load(id: number) {
     if (version === generation) error.value = e instanceof Error ? e.message : 'Distribution unavailable.';
   }
 }
-async function selectRelease(id: number) {
+async function selectRelease(id: number, push = true) {
+  const url = new URL(location.href);
+  if (url.searchParams.get('release') !== String(id)) {
+    url.searchParams.set('release', String(id));
+    if (push) history.pushState(history.state, '', url);
+    else history.replaceState(history.state, '', url);
+  }
+  serverReady.value = false;
   selectedReleaseId.value = id;
   error.value = '';
   showingCorrection.value = null;
@@ -137,13 +146,20 @@ onMounted(async () => {
     await refreshList();
     const requested = Number(new URLSearchParams(location.search).get('release'));
     const match = releases.value.find(r => r.id === requested) ?? releases.value[0];
-    if (match) await selectRelease(match.id);
+    if (match) await selectRelease(match.id, false);
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Unable to load releases.';
   } finally {
     loading.value = false;
   }
 });
+function restoreRelease() {
+  const requested = Number(new URLSearchParams(location.search).get('release'));
+  const match = releases.value.find(r => r.id === requested) ?? releases.value[0];
+  if (match && selectedReleaseId.value !== match.id) void selectRelease(match.id, false);
+}
+if (typeof window !== 'undefined') window.addEventListener('popstate', restoreRelease);
+onBeforeUnmount(() => window.removeEventListener('popstate', restoreRelease));
 </script>
 
 <template>
@@ -192,6 +208,7 @@ onMounted(async () => {
 
         <div class="work" v-if="detail && activeRelease">
           <section class="card package">
+            <ReleaseReadiness :release-id="selectedReleaseId!" :cover-asset-id="coverAssetId" @status="serverReady = $event" />
             <div class="eyebrow">02 / {{ tr('RELEASE PACKAGE', 'PACHETUL LANSĂRII', 'PAQUETE', 'DOSSIER DE SORTIE') }}</div>
             <div class="card-heading"><h2>{{ activeRelease.title }}</h2><span class="state" :class="status">{{ stateName(status) }}</span></div>
             <p class="muted">{{ tr('The first submission freezes a numbered package with approved audio fingerprints and artwork. Corrections create a new revision.', 'Prima trimitere fixează un pachet numerotat cu amprentele fișierelor audio aprobate și coperta. Corecțiile creează revizii noi.', 'El primer envío fija un paquete numerado. Las correcciones crean revisiones.', 'Le premier envoi fige un dossier. Les corrections créent des révisions.') }}</p>

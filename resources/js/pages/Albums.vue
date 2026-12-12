@@ -101,7 +101,7 @@ function open(record?: Album) {
     else library.value[index] = record;
   }
   if (switched) {
-    coverMode.value = "upload";
+    coverMode.value = record?.has_cover ? "upload" : "studio";
     retry.value = undefined;
     resetDrag();
     history.replaceState(
@@ -305,7 +305,13 @@ async function play(track?: Track) {
       <span v-if="error" role="alert">{{ error }}</span
       ><template v-else>{{ message() || (busy ? tr('Loading…', 'Se încarcă…', 'Cargando…', 'Chargement…') : "") }}</template>
     </div>
-    <div class="desk">
+    <div v-if="album" class="album-journey" aria-label="Album production steps">
+      <span class="journey-step done">01 · Album details</span>
+      <button type="button" class="journey-step" :class="{done:album.has_cover}" @click="coverMode = 'studio'">02 · Art direction {{ album.has_cover ? '✓' : '→' }}</button>
+      <span class="journey-step" :class="{done:album.tracks.length >= 2}">03 · Audio {{ album.tracks.length }}/2+</span>
+      <span class="journey-step" :class="{done:album.status === 'ready'}">04 · Private approval {{ album.status === 'ready' ? '✓' : '' }}</span>
+    </div>
+    <div class="desk" :class="{ 'design-desk': coverMode === 'studio' && !!album }">
       <section class="sleeve">
         <div v-if="album" class="actions cover-modes">
           <button type="button" :disabled="locked" :aria-pressed="coverMode === 'upload'" @click="coverMode = 'upload'">{{ tr('Upload finished cover', 'Încarcă o copertă finală', 'Sube una portada terminada', 'Importer la pochette finale') }}</button>
@@ -513,6 +519,9 @@ async function play(track?: Track) {
 </template>
 <style scoped>
 .cover-modes { margin-bottom: 12px; }
+.album-journey { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 18px; }
+.journey-step { display:inline-flex; align-items:center; padding:8px 12px; background:#eeeae2; border:1px solid #dbd5c9; border-radius:999px; font-size:.8rem; color:#5f5a51; }
+.journey-step.done { background:#e2eee5; border-color:#a1c9ad; color:#254a35; }
 .cover-modes button[aria-pressed=true] { background: #242822; color: white; }
 .cover-thumb { object-fit: contain; }
 .handle {cursor:grab;color:#476280;padding:8px 2px;user-select:none}
@@ -596,6 +605,10 @@ small {
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 7%;
   align-items: start;
+}
+.design-desk {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 4%;
 }
 .sleeve {
   position: sticky;
@@ -836,4 +849,15 @@ li input,
     padding: 11px;
   }
 }
+:global([data-theme="dark"]) .albums { color:var(--foreground); }
+:global([data-theme="dark"]) .albums :is(input:not([type="checkbox"]), select, textarea) { background:var(--card); color:var(--foreground); border-color:var(--input); }
+:global([data-theme="dark"]) .albums small { color:var(--muted-foreground); }
+:global([data-theme="dark"]) .albums .notice { color:#91ebba; }
+:global([data-theme="dark"]) .albums .notice span,:global([data-theme="dark"]) .albums .danger { color:#ffb1ba; }
+:global([data-theme="dark"]) .albums .journey-step { background:#1b2c42; color:#c0d0e4; border-color:#3a506b; }
+:global([data-theme="dark"]) .albums .journey-step.done { background:#173f39; color:#aff0d0; border-color:#347e66; }
+:global([data-theme="dark"]) .albums .picker { background:var(--ice-blue); color:var(--foreground); }
+:global([data-theme="dark"]) .albums button:not(.danger):not(.quiet) { background:#274769; color:#ecf6ff; }
+:global([data-theme="dark"]) .albums button:hover:not(:disabled) { background:#37638c; }
+:global([data-theme="dark"]) .albums .placeholder { color:var(--foreground); }
 </style>

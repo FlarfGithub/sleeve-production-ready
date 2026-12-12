@@ -56,6 +56,8 @@ final class DistributionWorkflow
             ->where('artist_id', $release->artist_id)->where('role', 'cover')->where('rights_consent', true)
             ->when(isset($metadata['cover_asset_id']), fn ($query) => $query->where('id', $metadata['cover_asset_id']))
             ->orderByDesc('id')->first();
+        $tracklist = DB::table('release_tracklist')->where('release_id', $releaseId)
+            ->orderBy('position')->get()->keyBy('source_asset_id');
         $issues = [];
         if ($sources->isEmpty()) $issues[] = 'Adaugă fișierul audio al lansării.';
         if ($allSources->contains(fn ($source) => !$source->rights_consent)) {
@@ -68,16 +70,31 @@ final class DistributionWorkflow
             $issues[] = 'Aprobă un master disponibil, cu drepturi active, pentru fiecare piesă.';
         }
         if (!$cover || !StoredAssetIntegrity::matches($cover, $disk)) $issues[] = 'Selectează o copertă disponibilă pentru această lansare.';
+        if ($tracklist->isNotEmpty() && $sources->pluck('id')->sort()->values()->all()
+            !== $tracklist->keys()->sort()->values()->all()) {
+            $issues[] = 'Actualizează tracklistul: piesele și fișierele audio originale trebuie să corespundă.';
+        }
         if ($issues) throw ValidationException::withMessages(['release' => $issues]);
+
+        $ordered = $tracklist->isEmpty() ? $approved : $approved->sortBy(fn ($item) => $tracklist->get($item->source_asset_id)->position)->values();
 
         return [
             'title' => $metadata['title'] ?? $release->title,
             'release_type' => $release->release_type,
             'release_date' => $metadata['release_date'] ?? $release->release_date,
             'cover' => ['asset_id' => $cover->id, 'sha256' => $cover->sha256, 'artist_approved' => true],
-            'tracks' => $approved->map(fn ($item) => [
+            'tracks' => $ordered->map(fn ($item) => [
                 'source_asset_id' => $item->source_asset_id, 'candidate_id' => $item->candidate_id,
                 'master_asset_id' => $item->asset_id, 'sha256' => $item->sha256,
+                'position' => $tracklist->get($item->source_asset_id)?->position,
+                'title' => $tracklist->get($item->source_asset_id)?->title,
+                'primary_artist' => $tracklist->get($item->source_asset_id)?->primary_artist,
+                'featuring' => $tracklist->get($item->source_asset_id)?->featuring,
+                'credits' => $tracklist->get($item->source_asset_id)?->credits,
+                'explicit' => (bool) ($tracklist->get($item->source_asset_id)?->explicit ?? false),
+                'language' => $tracklist->get($item->source_asset_id)?->language,
+                'territories' => $tracklist->get($item->source_asset_id)?->territories,
+                'isrc' => $tracklist->get($item->source_asset_id)?->isrc,
             ])->all(),
             'simulated' => true,
         ];
@@ -120,7 +137,8 @@ final class DistributionWorkflow
                 self::event($releaseId, $revisionId, $platform, null, $status, $note);
             }
             DB::table('releases')->where('id', $releaseId)->update([
-                'title' => $package['title'], 'release_date' => $package['release_date'], 'updated_at' => now(),
+                'title' => $package['title'], 'release_date' => $package['release_date'],
+                'draft_version' => DB::raw('draft_version + 1'), 'updated_at' => now(),
             ]);
         });
     }
@@ -165,7 +183,8 @@ final class DistributionWorkflow
                     'package' => json_encode($package, JSON_THROW_ON_ERROR), 'created_at' => now(),
                 ]);
                 DB::table('releases')->where('id', $releaseId)->update([
-                    'title' => $package['title'], 'release_date' => $package['release_date'], 'updated_at' => now(),
+                    'title' => $package['title'], 'release_date' => $package['release_date'],
+                    'draft_version' => DB::raw('draft_version + 1'), 'updated_at' => now(),
                 ]);
                 $to = 'queued';
                 $note = 'Corecție retransmisă în demo (revizia '.($latest->revision + 1).').';

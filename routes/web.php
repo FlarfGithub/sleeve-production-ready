@@ -114,7 +114,7 @@ Route::middleware(['auth', 'verified'])->group(function () use ($authPage) {
             Route::get('/cover-draft/{requestId}/image', 'albumCoverImage')->whereUuid('requestId')->name('image')
                 ->middleware('throttle:15,1,album-ai-image:');
         });
-    Route::get('/account', fn (Request $request) => $authPage('account', [
+    Route::get('/account', fn (Request $request) => Inertia::render('Account', [
         'email' => $request->user()->email, 'mfaEnabled' => (bool) $request->user()->two_factor_enabled,
     ]));
     Route::prefix('api/auth')->controller(SessionController::class)->middleware('throttle:6,5,account:')->group(function () {
@@ -145,6 +145,10 @@ Route::middleware(['auth', 'verified'])->group(function () use ($authPage) {
         Route::get('/releases', [WorkspaceController::class, 'index']);
         Route::post('/releases', [WorkspaceController::class, 'create'])->middleware('throttle:10,10,release-create:');
         Route::middleware(OwnsWorkspaceResource::class)->group(function () {
+            Route::patch('/releases/{releaseId}', [WorkspaceController::class, 'update'])->whereNumber('releaseId');
+            Route::get('/releases/{releaseId}/readiness', \App\Http\Controllers\ReleaseReadinessController::class)->whereNumber('releaseId');
+            Route::get('/releases/{releaseId}/tracklist', [\App\Http\Controllers\ReleaseTracklistController::class, 'show'])->whereNumber('releaseId');
+            Route::put('/releases/{releaseId}/tracklist', [\App\Http\Controllers\ReleaseTracklistController::class, 'save'])->whereNumber('releaseId');
             require __DIR__.'/workspace-ai.php';
             Route::post('/releases/{releaseId}/album-track', \App\Http\Controllers\AlbumTrackImportController::class)
                 ->whereNumber('releaseId')->middleware('throttle:10,1,album-import:');

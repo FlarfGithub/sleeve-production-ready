@@ -4,6 +4,8 @@ import LoadingScreen from "./components/LoadingScreen.vue";
 import { api } from "./data";
 import demo from "../../contracts/demo.json";
 import "./style.css";
+import { initTheme } from './lib/themeMode';
+initTheme();
 
 async function start() {
   const offline = import.meta.env.MODE !== "api";
