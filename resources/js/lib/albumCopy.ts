@@ -1,0 +1,20 @@
+import { tr } from './i18n.ts';
+import type { Track } from './album';
+
+export function albumIssue(key: string, fallback: string, tracks: Pick<Track, 'id' | 'position'>[]) {
+  switch (key) {
+    case 'release_date':
+      return tr('Choose a release date.', 'Alege data lansării.', 'Elige la fecha de lanzamiento.', 'Choisissez une date de sortie.');
+    case 'cover':
+      return tr('Add a square cover.', 'Adaugă o copertă pătrată.', 'Añade una portada cuadrada.', 'Ajoutez une pochette carrée.');
+    case 'tracks':
+      return tr('Add at least two tracks.', 'Adaugă cel puțin două piese.', 'Añade al menos dos pistas.', 'Ajoutez au moins deux pistes.');
+    default: {
+      const position = tracks.find(t => `tracks.${t.id}` === key)?.position;
+      return position === undefined ? fallback : tr(
+        `Audio missing for track ${position}.`, `Lipsește fișierul audio al piesei ${position}.`,
+        `Falta el audio de la pista ${position}.`, `Le fichier audio de la piste ${position} est manquant.`,
+      );
+    }
+  }
+}

@@ -1,0 +1,89 @@
+import type { CoverDocument } from "./coverDesign";
+import type { Distribution } from "./distribution";
+export type Details = { title: string; artist: string; release_date: string | null };
+export type Summary = Details & { id: number; status: "draft" | "ready" };
+export type Track = { id: number; position: number; title: string; duration_ms: number };
+export type Album = Summary & {
+  tracks: Track[];
+  has_cover: boolean;
+  cover_design?: CoverDocument | null;
+  issues: Record<string, string>;
+  duration_ms: number;
+  distribution: Distribution;
+};
+export function detailsChanged(form: Details, saved: Details) {
+  return (
+    form.title !== saved.title ||
+    form.artist !== saved.artist ||
+    (form.release_date || null) !== (saved.release_date || null)
+  );
+}
+
+export function nextTrack(tracks: Track[], currentId: number) {
+  const index = tracks.findIndex((track) => track.id === currentId);
+  return index === -1 ? undefined : tracks[index + 1];
+}
+
+// Each request commits independently. Stop on failure so track order stays predictable.
+export async function uploadFiles(
+  files: File[],
+  save: (file: File, index: number) => Promise<void>,
+) {
+  for (const [index, file] of files.entries()) {
+    try {
+      await save(file, index);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Upload failed.";
+      const progress =
+        files.length > 1
+          ? ` ${index} of ${files.length} saved; ${files.length - index - 1} skipped.`
+          : "";
+      throw new Error(`${file.name}: ${reason}${progress}`, { cause: error });
+    }
+  }
+}
+
+export function uploadBatch(files: File[]) {
+  const pending = files.map(file => ({ file, id: crypto.randomUUID() }));
+  return {
+    pending,
+    async run(save: (item: (typeof pending)[number]) => Promise<void>) {
+      while (pending.length) {
+        await save(pending[0]);
+        pending.shift();
+      }
+    },
+  };
+}
+
+export function dropOrder(ids: number[], source: number, target: number) {
+  const from = ids.indexOf(source);
+  const to = ids.indexOf(target);
+  return from < 0 || to < 0 || from === to ? null : moveTrack(ids, from, to);
+}
+
+export function moveTrack(ids: number[], from: number, to: number) {
+  const result = ids.slice();
+  if (from >= 0 && to >= 0 && from < ids.length && to < ids.length) {
+    result.splice(to, 0, ...result.splice(from, 1));
+  }
+  return result;
+}
+export function clock(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  const pad = (v: number) => String(v).padStart(2, "0");
+  const minutes = Math.floor(seconds / 60);
+  return (
+    (minutes < 60 ? minutes : `${Math.floor(minutes / 60)}:${pad(minutes % 60)}`) +
+    ":" +
+    pad(seconds % 60)
+  );
+}
+export function fileTitle(name: string) {
+  return (
+    name
+      .replace(/\.[^.]+$/, "")
+      .trim()
+      .slice(0, 160) || "Untitled"
+  );
+}

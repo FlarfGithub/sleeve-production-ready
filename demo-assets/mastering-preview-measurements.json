@@ -1,0 +1,17 @@
+{
+  "reference": {
+    "output_lufs": -15.04,
+    "output_true_peak_db": -4.43,
+    "loudness_range_lu": 1.3
+  },
+  "warm": {
+    "output_lufs": -14.94,
+    "output_true_peak_db": -4.45,
+    "loudness_range_lu": 1.2
+  },
+  "clear": {
+    "output_lufs": -14.93,
+    "output_true_peak_db": -4.44,
+    "loudness_range_lu": 1.0
+  }
+}

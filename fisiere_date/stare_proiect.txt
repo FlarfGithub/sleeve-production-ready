@@ -1,0 +1,50 @@
+Check-up Sleeve — 12 decembrie 2026
+Verdict: infrastructura funcționează, dar implementarea nu este încă 1:1 cu viziunea din Sleeve-Engineering-Final-v6.pdf și Sleeve-Studio-App-Plan.md.
+
+Am comparat documentele de referință cu documentația Markdown, codul și testele proiectului. Am păstrat arhitectura voastră Laravel + Inertia + Vue.
+Rezultatele verificărilor
+Verificare	Rezultat
+Backend PHP	✅ 64 teste trecute, 1.130 aserțiuni
+Frontend	✅ 33 teste trecute
+Build frontend	✅ Reușit
+Build Inertia	✅ Reușit
+/, /demo, /album-demo, /jackpot-demo	✅ HTTP 200
+/workspace fără autentificare	✅ HTTP 302, redirecționare așteptată
+Integrare completă în browser cu PostgreSQL	⏳ Neverificată
+
+
+Comparație cu viziunea inițială
+Funcționalitate	Stare	Ce lipsește
+Autentificare și conturi	✅	SMTP și hCaptcha live necesită verificare separată
+Album Engine și aprobarea copertei	🟡 Parțial	Măști, protecția regiunilor și istoricul reviziilor
+Mastering audio	❌	Două masterizări audio reale; momentan comparația schimbă volumul local
+Distribuție simulată	🟡 Parțial	Revizii imuabile, status separat pe platformă, corecții și istoric
+Jackpot A/B	✅	Exportul MP4 și corpul comun funcționează
+Jackpot automat după publicare	🟡 Parțial	Pornire automată la publicare și trei povești video distincte
+Voice note și demo-to-final	❌	Rețetele există în registru, dar fluxurile complete nu sunt implementate
+Hub și atribuirea campaniilor	🟡 Parțial	Lipsesc unele evenimente analitice și metrici cerute
+Site artist și merch	🟡 Parțial	Generatorul de produse, machetele și exportul pentru imprimare
+Tickets VIP și crowdfunding	🟡 Parțial	În workspace există rezervări gratuite; finanțarea VIP este în demo
+Promovare și playlist pitching	🟡 Parțial	Fluxuri complete pentru curator outreach și campanii
+
+
+Diferențe concrete identificate
+1. Masteringul nu respectă încă specificația. AudioEditor.vue (line 132) declară explicit că masteringul este simulat.
+
+2. Distribuția nu are istoricul cerut în v6. SimulatedDistribution.php marchează toate destinațiile simultan. Nu există fluxul complet de corecție pentru o singură platformă.
+
+3. Jackpot generează videoclipuri reale, dar rețetele sunt incomplete. JackpotController.php oferă modul automat cu trei variante vizuale. Încă lipsesc povestea bazată pe voice note și tranziția audio de la demo la master.
+
+4. Tickets nu oferă încă fluxul VIP integrat. TicketController.php gestionează evenimente gratuite. Modelul de finanțare din demo nu este disponibil în workspace-ul conectat.
+
+5. Documentația are o neconcordanță financiară. docs/product.md (line 38) descrie un model bazat pe pragul brut, în timp ce implementarea demo verifică suma după comision.
+Ordinea recomandată a lucrărilor
+P0 — Esențial pentru viziunea inițială: finalizarea celor trei rețete Jackpot, generarea automată la publicare, masteringul real și traseul VIP → finanțare concert.
+
+P1 — Integritatea produsului: revizii pentru albume și distribuție, protecția elementelor grafice și editarea completă a videoclipurilor.
+
+P2 — Extindere: merch, curator outreach, marketing avansat și metrici suplimentare.
+Concluzie
+Sleeve are o bază funcțională și testată, dar viziunea inițială este realizată doar parțial. Cea mai mare diferență este în Jackpot: motorul de randare există, însă experiența automată, construită în jurul poveștii artistului, nu este încă finalizată.
+
+Nu am modificat codul sau schimbările locale existente. Verificarea confirmă comportamentul acoperit de teste și rutele HTTP; nu certifică încă întregul flux în browser, pe PostgreSQL, cu workerul și servicii externe reale.
