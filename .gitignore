@@ -1,3 +1,9 @@
 /dist-desktop/
 /release-desktop/
 /node_modules/
+/mobile/android/.gradle/
+/mobile/android/**/build/
+/mobile/android/local.properties
+/mobile/ios/*.xcodeproj/
+/mobile/ios/build/
+/mobile/ios/Sleeve-iOS-Simulator.zip

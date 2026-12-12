@@ -1,8 +1,10 @@
 appId: studio.sleeve.desktop
 productName: Sleeve Studio
 extraMetadata:
-  version: 0.1.0
+  version: 0.2.0
   main: desktop/main.cjs
+  description: Sleeve Studio for artists
+  homepage: https://sleeve-production-fwm9xb.laravel.cloud/
 directories:
   output: release-desktop
 files:
@@ -10,9 +12,18 @@ files:
   - dist-desktop/**/*
   - '!node_modules/**/*'
 linux:
-  target: AppImage
+  target:
+    - AppImage
+    - deb
+    - rpm
   category: AudioVideo
+  icon: public/icons/sleeve-512.png
+  maintainer: Sleeve Studio <38852669+Flofy-Dev@users.noreply.github.com>
 mac:
   target: dmg
 win:
   target: nsis
+  icon: public/icons/sleeve-512.png
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

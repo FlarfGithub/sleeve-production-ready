@@ -2,7 +2,8 @@
 import { locale, tr } from '@/lib/i18n';
 import ThemeToggle from '@/components/ThemeToggle.vue';
 import LanguagePicker from '@/components/LanguagePicker.vue';
-import { computed, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
+import type { Concert } from '@/lib/ticketWorld';
 import { ArrowUpRight } from "@lucide/vue";
 import AccountMenu from "../components/auth/AccountMenu.vue";
 const tokenEmailLink = /^#(verify-email|reset-password)\?/.test(
@@ -12,7 +13,8 @@ import mira from "../assets/mira.webp";
 import coast from "../assets/coast.webp";
 import concert from "../assets/concert.webp";
 import actions from "../assets/actions.webp";
-const props = defineProps<{ section: string; workspaceUrl: string | null }>();
+const TicketWorld = defineAsyncComponent(() => import('@/components/TicketWorld.vue'));
+const props = defineProps<{ section: string; workspaceUrl: string | null; concerts?: Concert[] }>();
 const workspaceLabel = computed(() => props.workspaceUrl === '/verify-email'
   ? tr('Verify email', 'Verifică emailul', 'Verificar correo', 'Vérifier l’e-mail')
   : tr('Open workspace', 'Deschide spațiul de lucru', 'Abrir espacio de trabajo', 'Ouvrir l’espace de travail'));
@@ -123,11 +125,12 @@ function move(e: PointerEvent) {
         /></a></template>
       </div>
     </header>
-    <main>
+    <TicketWorld v-if="page.id === 'tickets'" :concerts="concerts ?? []" />
+    <main v-else>
       <section class="hero" :key="page.id">
         <img
           class="backdrop"
-          :src="page.id === 'tickets' ? concert : coast"
+          :src="coast"
           alt=""
         />
         <svg

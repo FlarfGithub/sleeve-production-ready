@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\DemoController;
 use App\Services\Ai\DemoAiVideo;
+use App\Services\TicketAtlas;
 use App\Http\Controllers\DemoAttributionController;
 use App\Http\Controllers\JackpotDemoController;
 use App\Http\Middleware\OnlyDemoMedia;
@@ -23,7 +24,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-$marketing = fn (string $section) => Inertia::render('Marketing', [
+$marketing = fn (string $section, array $extra = []) => Inertia::render('Marketing', [
+    ...$extra,
     'section' => $section,
     'workspaceUrl' => auth()->check() ? (auth()->user()->emailVerificationSatisfied() ? '/workspace' : '/verify-email') : null,
 ])->toResponse(request())->header('Cache-Control', 'private, no-store');
@@ -31,7 +33,7 @@ $marketing = fn (string $section) => Inertia::render('Marketing', [
 Route::get('/', fn () => $marketing('home'));
 Route::get('/studio', fn () => $marketing('studio'));
 Route::get('/jackpot', fn () => $marketing('jackpot'));
-Route::get('/tickets', fn () => $marketing('tickets'));
+Route::get('/tickets', fn (TicketAtlas $atlas) => $marketing('tickets', ['concerts' => $atlas->concerts()]));
 Route::get('/distribution', fn () => $marketing('distribution'));
 Route::get('/hub/{token}', [HubController::class, 'page'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1,hub-page:');
 Route::get('/hub/{token}/preview', [HubController::class, 'preview'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:120,1,hub-preview:');

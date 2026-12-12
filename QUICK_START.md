@@ -29,6 +29,7 @@ Pentru fișiere mari folosește în locul comenzii de mai sus `composer dev:medi
 | Scop | Adresă pe serverul Laravel |
 | --- | --- |
 | Site și cont web | `/`, `/register`, `/login`, `/workspace` |
+| Sleeve Tickets: glob 3D, săli și concerte publicate | `/tickets` |
 | Prezentare distribuție simulată | `/distribution`, apoi `/workspace/distribution` pentru utilizatorul conectat |
 | Evenimente gratuite | `/workspace/tickets` |
 | Test local cu API și date fictive | `/demo` |
@@ -42,10 +43,21 @@ Paginile `/demo`, `/album-demo` și `/jackpot-demo` sunt pentru mediul local sau
 
 Vezi [integrările și verificarea funcțiilor](docs/integrations.md) pentru email, hCaptcha, AI, fișiere și teste. [Ghidul de dezvoltare](docs/development.md) explică modurile frontend și contractul demonstrativ.
 
-## Sleeve Studio pe desktop
+Pe `/tickets`, trage de glob sau deplasează personajul cu săgețile ori WASD. Folosește rotița, două degete sau butoanele de zoom. Selectează globul, regiunea sau orașul din dreapta sus. Notele aurii indică orașe cu concerte. Alege un oraș pentru program și străzi 3D, apoi titlul concertului pentru rezervare. Pozițiile sunt centre de oraș, nu adresele sălilor. Detaliile regionale și urbane necesită conexiune la OpenFreeMap și AWS Terrain Tiles.
 
-Cu Node 24 și pnpm 12, rulează `pnpm install --frozen-lockfile`, apoi `pnpm desktop`. Aplicația Electron deschide demo-ul cu date fictive și funcționează fără Laravel.
+## Sleeve Studio pe desktop și telefon
 
-Pentru conturi, albume private și export A/B, pornește Laravel ca în secțiunea 2 și selectează **Sleeve → Local Workspace (8000)** în aplicație. Pentru serverul media (`composer dev:media`), selectează **Local Workspace (8010)**. Aplicația folosește o sesiune separată de browser.
+Cu Node 24 și pnpm 12, rulează `pnpm install --frozen-lockfile`, apoi `pnpm desktop`. Aplicația Electron deschide [Sleeve în producție](https://sleeve-production-fwm9xb.laravel.cloud/). **Sleeve → Offline Demo** deschide demo-ul cu date fictive fără conexiune. Aplicația folosește o sesiune separată de browser.
 
-`pnpm desktop:package` creează pachetul în `release-desktop/`: AppImage pe Linux, DMG pe macOS sau instalator NSIS pe Windows. Pachetul include demo-ul; PHP, baza de date și FFmpeg se configurează separat pentru workspace.
+Pentru dezvoltare cu Laravel local, pornește serverul ca în secțiunea 2 și selectează **Sleeve → Local Workspace (8000)**. Pentru serverul media (`composer dev:media`), selectează **Local Workspace (8010)**.
+
+`pnpm desktop:package --x64` creează pachetele în `release-desktop/`: **Setup.exe** pe Windows și **AppImage**, **.deb** (Debian/Ubuntu) și **.rpm** (Fedora și distribuții compatibile) pe Linux. Pentru compilarea RPM ai nevoie de `rpmbuild` (pachetul `rpm` pe Ubuntu). Pe macOS, `pnpm desktop:package` creează un DMG. Workflow-ul GitHub Actions **Desktop packages** generează pachetele Windows și Linux x64 ca artefacte.
+
+După deploy-ul acestor modificări, deschide aceeași adresă de producție pe telefon:
+
+- **Android (Chrome):** meniul ⋮ → **Add to Home screen → Install**.
+- **iOS (Safari):** **Share → Add to Home Screen**; activează **Open as Web App** dacă apare opțiunea.
+
+Versiunea mobilă se instalează din browser și folosește conexiunea la Sleeve pentru cont și workspace.
+
+Pentru APK Android și build-ul nativ iOS, vezi [instrucțiunile de compilare](mobile/README.md).
