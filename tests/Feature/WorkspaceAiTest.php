@@ -115,7 +115,15 @@ class WorkspaceAiTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
         $path = $this->release().'/transcribe';
-        Http::fake(['https://api.groq.com/openai/v1/audio/transcriptions' => Http::response(['text' => 'Lyrics', 'words' => ['private']])]);
+        Http::fake(['https://api.groq.com/openai/v1/audio/transcriptions' => Http::response([
+            'text' => 'Salut, lume!',
+            'words' => [
+                'private',
+                ['word' => ' Salut, ', 'start' => 0.125, 'end' => 0.5, 'internal' => 'hidden'],
+                ['word' => 'lume!', 'start' => 0.55, 'end' => 1.01],
+                ['word' => 'invalid', 'start' => 1.2, 'end' => 2],
+            ],
+        ])]);
         $clip = function (int $seconds = 1) {
             $size = 16000 * $seconds;
             $wav = 'RIFF'.pack('V', 36 + $size).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('V', $size).str_repeat("\0", $size);
@@ -129,7 +137,11 @@ class WorkspaceAiTest extends TestCase
         $this->postJson($path, ['consent' => true, 'audio' => $clip(61)])->assertUnprocessable();
         Http::assertNothingSent();
         $this->postJson($path, ['consent' => true, 'audio' => $clip(), 'prompt' => 'unapproved'])->assertExactJson([
-            'provider' => 'groq', 'status' => 'COMPLETED', 'text' => 'Lyrics',
+            'provider' => 'groq', 'status' => 'COMPLETED', 'text' => 'Salut, lume!',
+            'words' => [
+                ['text' => 'Salut,', 'startMs' => 125, 'endMs' => 500],
+                ['text' => 'lume!', 'startMs' => 550, 'endMs' => 1000],
+            ],
         ]);
         Http::assertSent(fn ($request) => $request->isMultipart() && $request->hasFile('file', null, 'clip.wav')
             && $request->hasHeader('Authorization', 'Bearer test-only') && ! str_contains($request->body(), 'private.wav')

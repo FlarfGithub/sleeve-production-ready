@@ -218,6 +218,8 @@ function move(e: PointerEvent) {
   overflow: hidden;
 }
 .top {
+  position: relative;
+  z-index: 1;
   max-width: 1450px;
   margin: auto;
   padding: 18px clamp(18px, 6vw, 88px);
@@ -278,8 +280,7 @@ nav a:is([aria-current], :hover, :focus-visible)::after {
   transform: none;
 }
 nav a:is(:hover, :focus-visible),
-.access a:hover,
-.secondary:hover {
+.access a:hover {
   color: white;
 }
 nav a[aria-current="page"] {
@@ -409,6 +410,7 @@ nav a[aria-current="page"] {
   position: absolute;
   inset: -20%;
   z-index: -1;
+  pointer-events: none;
   background: radial-gradient(ellipse, #245799 0%, transparent 68%);
 }
 .object {
@@ -570,7 +572,7 @@ nav a[aria-current="page"] {
 }
 .cards {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 20px;
 }
 .tile {
@@ -595,7 +597,7 @@ nav a[aria-current="page"] {
 .tile div {
   position: absolute;
   inset: auto 0 0;
-  padding: 24px;
+  padding: clamp(14px, 1.8vw, 24px);
   background: linear-gradient(transparent, #101f3ee8);
 }
 .tile span {
@@ -604,10 +606,14 @@ nav a[aria-current="page"] {
 }
 .tile h3 {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  font-size: 28px;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  font-size: clamp(19px, 2vw, 28px);
   font-weight: 800;
 }
+.tile h3 svg { flex: none; }
 footer {
   display: flex;
   align-items: center;
@@ -650,7 +656,7 @@ footer .brand {
   .copy p {
     animation-delay: 110ms;
   }
-  .cta {
+  .copy > .button {
     animation-delay: 165ms;
   }
   .object {
@@ -701,6 +707,9 @@ footer .brand {
   .hero h1 {
     font-size: 4.25rem;
   }
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 850px) {
   .top {
@@ -740,9 +749,6 @@ footer .brand {
   .sea {
     mask-image: none;
   }
-  .cards {
-    grid-template-columns: 1fr;
-  }
   .tile {
     aspect-ratio: 1.8;
   }
@@ -766,6 +772,11 @@ footer .brand {
     width: 100%;
   }
 }
+@media (max-width: 640px) {
+  .cards {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 480px) {
   .top {
     padding-inline: 12px;
@@ -774,6 +785,11 @@ footer .brand {
   .access {
     gap: 6px;
     flex-wrap: wrap;
+  }
+  .top nav {
+    flex-wrap: wrap;
+    column-gap: 10px;
+    row-gap: 0;
   }
   .small {
     padding: 8px;

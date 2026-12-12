@@ -53,9 +53,7 @@ final class WorkspaceAiController extends Controller
             $rules['consent'] = 'accepted';
         }
         $data = Validator::make($request->post() + $request->allFiles(), $rules)->validate();
-        if ($action === 'transcribe') {
-            MediaDuration::check('audio', $data['audio']->getPathname(), 60);
-        }
+        $durationMs = $action === 'transcribe' ? MediaDuration::check('audio', $data['audio']->getPathname(), 60) : null;
         if (! $live) {
             return ['provider' => 'mock', 'status' => 'COMPLETED'];
         }
@@ -63,7 +61,7 @@ final class WorkspaceAiController extends Controller
         return $this->providerResponse(fn () => match ($action) {
             'cover-draft' => $this->queueCover($this->coverKey($request, $releaseId), $data['prompt']),
             'brief' => $this->ai->brief($data['prompt']),
-            'transcribe' => $this->ai->transcribe($data['audio']->getPathname()),
+            'transcribe' => $this->ai->transcribe($data['audio']->getPathname(), $durationMs),
         });
     }
 

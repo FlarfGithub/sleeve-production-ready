@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { ArrowUpRight, AudioLines, Image, PenLine, RefreshCw, Sparkles } from '@lucide/vue';
 import { tr } from '@/lib/i18n';
 import { request } from '@/lib/session';
 import { providers, useWorkspaceAi, type AiOptions, type AiResult } from '@/lib/workspaceAi';
+import { captionsToSrt, groupCaptionWords, srtTimestamp, type CaptionCue } from '@/lib/captions';
 
 const props = defineProps<{ releaseId: number }>();
 const endpoint = `/api/v1/releases/${props.releaseId}/ai`;
 const ai = shallowRef<ReturnType<typeof useWorkspaceAi>>();
 const loading = ref(false);
 const loadFailed = ref(false);
+const captions = ref<CaptionCue[]>([]);
+watch(() => ai.value?.result?.words, words => { captions.value = groupCaptionWords(words ?? []); });
+const srt = computed(() => captionsToSrt(captions.value));
 const icons = { brief: PenLine, 'cover-draft': Image, transcribe: AudioLines };
 const labels = computed(() => ({
   brief: tr('Brief & copy', 'Brief și texte', 'Concepto y textos', 'Brief et textes'),
@@ -31,6 +35,17 @@ async function open() {
 }
 function choose(event: Event) {
   if (ai.value) ai.value.audio = (event.target as HTMLInputElement).files?.[0] ?? null;
+}
+function downloadCaptions() {
+  if (!srt.value) return;
+  const url = URL.createObjectURL(new Blob([srt.value], { type: 'application/x-subrip;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'sleeve-captions.srt';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 </script>
 
@@ -90,11 +105,24 @@ function choose(event: Event) {
         <p v-if="ai.failed" role="alert">{{ ai.live
           ? tr('No result. Check the input and provider history before trying again.', 'Fără rezultat. Verifică datele și istoricul furnizorului înainte de a reîncerca.', 'Sin resultado. Revisa los datos y el historial del proveedor antes de reintentar.', 'Aucun résultat. Vérifiez les données et l’historique du fournisseur avant de réessayer.')
           : tr('Check your input and session.', 'Verifică datele și sesiunea.', 'Revisa los datos y la sesión.', 'Vérifiez les données et la session.') }}</p>
-        <div v-else-if="ai.result" role="status">
+        <div v-else-if="ai.result">
           <p v-if="ai.result.provider === 'mock'">{{ tr('Mock complete. No content generated.', 'Simulare încheiată. Nu s-a generat conținut.', 'Simulación completa. No se generó contenido.', 'Simulation terminée. Aucun contenu généré.') }}</p>
           <a v-else-if="ai.result.url" :href="ai.result.url" target="_blank" rel="noopener noreferrer">
             {{ tr('Open cover on fal', 'Deschide coperta pe fal', 'Abrir portada en fal', 'Ouvrir la pochette sur fal') }} <ArrowUpRight :size="16" />
           </a>
+          <div v-else-if="captions.length" class="caption-draft">
+            <p role="status">{{ tr('Timed caption draft', 'Ciornă de subtitrări cu timpi', 'Borrador de subtítulos con tiempos', 'Brouillon de sous-titres minutés') }}</p>
+            <button type="button" :disabled="!srt" @click="downloadCaptions">
+              {{ tr('Download SRT', 'Descarcă SRT', 'Descargar SRT', 'Télécharger SRT') }}
+            </button>
+            <div class="caption-list">
+              <label v-for="(cue, index) in captions" :key="cue.startMs">
+                {{ tr('Caption', 'Subtitrare', 'Subtítulo', 'Sous-titre') }} {{ index + 1 }}
+                · <span class="timecode">{{ srtTimestamp(cue.startMs) }} – {{ srtTimestamp(cue.endMs) }}</span>
+                <textarea v-model="cue.text" rows="2" />
+              </label>
+            </div>
+          </div>
           <label v-else-if="ai.result.text">{{ tr('Draft · not saved', 'Ciornă · nesalvată', 'Borrador · sin guardar', 'Brouillon · non enregistré') }}
             <textarea v-model="ai.result.text" rows="6" />
           </label>
@@ -116,6 +144,11 @@ small { font-size: 11px; }
 .tools, label { display: grid; gap: 10px; min-width: 0; }
 .tools, summary + button, summary + p { margin-top: 16px; }
 .choices { display: flex; gap: 6px; flex-wrap: wrap; }
+.caption-draft, .caption-list { display: grid; gap: 10px; }
+.caption-draft > button { justify-self: start; }
+.caption-list label { display: block; }
+.caption-list textarea { display: block; margin-top: 5px; }
+.timecode { color: var(--deep-blue); font-variant-numeric: tabular-nums; }
 label, button, a { font-size: 13px; font-weight: 750; }
 input, textarea, button { max-width: 100%; min-width: 0; }
 input[type='file'], textarea { width: 100%; border: 1px solid var(--input); padding: 10px; border-radius: 8px; font-weight: 500; resize: vertical; }

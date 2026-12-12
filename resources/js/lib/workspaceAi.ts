@@ -1,4 +1,5 @@
 import { computed, reactive, toRefs, watch } from 'vue';
+import type { TimedWord } from './captions';
 
 export const providers = { brief: 'Gemini', 'cover-draft': 'fal', transcribe: 'Groq' } as const;
 type Action = keyof typeof providers;
@@ -8,6 +9,7 @@ export type AiResult = {
   status: 'IN_QUEUE' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
   requestId?: string;
   text?: string;
+  words?: TimedWord[];
   url?: string;
 };
 

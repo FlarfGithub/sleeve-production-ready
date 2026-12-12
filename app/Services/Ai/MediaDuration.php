@@ -7,7 +7,7 @@ use Symfony\Component\Process\Process;
 
 final class MediaDuration
 {
-    public static function check(string $field, string $path, int $maxSeconds): void
+    public static function check(string $field, string $path, int $maxSeconds): int
     {
         $probe = new Process([config('media.ffprobe'), '-v', 'error', '-protocol_whitelist', 'file,pipe',
             '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1',
@@ -22,5 +22,7 @@ final class MediaDuration
         if (! $probe->isSuccessful() || ! is_numeric($duration) || (float) $duration <= 0 || (float) $duration > $maxSeconds) {
             throw ValidationException::withMessages([$field => 'Media must be a valid clip of at most '.$maxSeconds.' seconds.']);
         }
+
+        return (int) round((float) $duration * 1000);
     }
 }

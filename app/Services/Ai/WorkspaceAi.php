@@ -36,9 +36,27 @@ final class WorkspaceAi
         return $this->text('gemini', $result);
     }
 
-    public function transcribe(string $path): array
+    public function transcribe(string $path, int $durationMs): array
     {
-        return $this->text('groq', app(GroqProvider::class)->transcribe($path));
+        $result = app(GroqProvider::class)->transcribe($path);
+        $transcript = $this->text('groq', $result);
+        $words = [];
+        foreach (array_slice(is_array($result['words']) ? $result['words'] : [], 0, 1200) as $entry) {
+            $word = $entry['word'] ?? null;
+            $start = $entry['start'] ?? null;
+            $end = $entry['end'] ?? null;
+            if (!is_string($word) || trim($word) === '' || !is_numeric($start) || !is_numeric($end)
+                || !is_finite((float) $start) || !is_finite((float) $end) || $start < 0
+                || $start * 1000 >= $durationMs || $end <= $start) {
+                continue;
+            }
+            $startMs = (int) round((float) $start * 1000);
+            $endMs = (int) round(min($durationMs, (float) $end * 1000));
+            if ($endMs <= $startMs) continue;
+            $words[] = ['text' => mb_substr(trim($word), 0, 160), 'startMs' => $startMs, 'endMs' => $endMs];
+        }
+
+        return $words ? $transcript + ['words' => $words] : $transcript;
     }
 
     private function text(string $provider, array $result): array
