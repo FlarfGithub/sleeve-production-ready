@@ -35,6 +35,9 @@ final class AlbumTrackImportController
             $files = [];
             foreach (['master' => $track->audio_path, 'cover' => $album->cover_path] as $role => $path) {
                 // Album paths are private server-side records, never client-supplied file names.
+                if (!$disk->fileExists($path)) {
+                    throw ValidationException::withMessages(['track_id' => 'The album audio or artwork is unavailable. Reupload it before importing.']);
+                }
                 $files[$role] = new UploadedFile($disk->path($path), basename($path), test: true);
                 if ($files[$role]->getSize() > 100 * 1024 * 1024) {
                     throw ValidationException::withMessages(['track_id' => 'Release files must be at most 100 MiB each.']);
@@ -47,14 +50,11 @@ final class AlbumTrackImportController
             $ids = $created = [];
             try {
                 foreach ($files as $role => $file) {
-                    $asset = $ingest->ingest($file, $artist->id, $releaseId, $role, true);
+                    $asset = $ingest->ingest($file, $artist->id, $releaseId, $role, true, artistAssetLimit: 100);
                     if (!$asset['existed']) {
                         $created[] = $asset['object_key'];
                     }
                     $ids[$role.'_id'] = $asset['asset_id'];
-                }
-                if (DB::table('media_assets')->where('artist_id', $artist->id)->count() > 100) {
-                    throw ValidationException::withMessages(['album_id' => 'Artist asset limit reached.']);
                 }
             } catch (\Throwable $error) {
                 // Clean up new copies before releasing the artist lock. Never remove a reused asset.

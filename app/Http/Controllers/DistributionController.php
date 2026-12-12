@@ -32,7 +32,7 @@ final class DistributionController extends Controller
         $catalog = array_column(\App\Services\SimulatedDistribution::catalog(), 'platform');
         $data = $request->validate([
             'title' => 'sometimes|required|string|max:180',
-            'release_date' => 'nullable|date|after_or_equal:today',
+            'release_date' => 'nullable|date',
             'cover_asset_id' => 'required|integer|min:1',
             'artwork_approved' => 'required|accepted',
             'platforms' => 'required|array|min:1|max:40',

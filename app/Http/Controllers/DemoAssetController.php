@@ -29,13 +29,10 @@ class DemoAssetController extends Controller
         $ingestService = new AssetIngestService();
 
         try {
-            $result = $ingestService->ingest(
-                $request->file('file'),
-                $release->artist_id,
-                $releaseId,
-                $data['role'],
-                true
-            );
+            $result = DB::transaction(function () use ($request, $release, $releaseId, $data, $ingestService) {
+                DB::table('artists')->where('id', $release->artist_id)->lockForUpdate()->first();
+                return $ingestService->ingest($request->file('file'), $release->artist_id, $releaseId, $data['role'], true);
+            });
 
             // Generate proxy for video assets
             if ($data['role'] === 'music_video' || in_array($data['role'], ['phone_clip', 'bts'])) {
@@ -56,6 +53,8 @@ class DemoAssetController extends Controller
                 'proxy_url' => $result['proxy_url'] ?? null,
             ], $result['existed'] ? 200 : 201);
 
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Asset upload failed',

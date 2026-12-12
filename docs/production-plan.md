@@ -13,6 +13,8 @@ Audit inițial pe `main`, commit `6af22e45` · 12 decembrie 2026
 
 ## 2. Matrice de audit
 
+[Auditul creării release-ului și ingestului](release-flow-audit.md) documentează probele locale, diferențele și ordinea de remediere pentru landing → cont → workspace → asset-uri → aprobare.
+
 | Domeniu | Confirmat în repo | Diferența de închis |
 | --- | --- | --- |
 | UI / intrări | Laravel servește marketing, workspace și pagini fan. CTA-ul public din Marketing duce la `/prezentare`; `/demo-interactiv` se înregistrează și în afara mediului local; buildul public ambalează playerul. | Scoate ruta, CTA-ul și playerul public din build. Verifică și accesul direct la artefactele statice. Mută shell-ul Sleeve, cardurile media, playerul vertical și navigația în ecranele cu date reale. [Rute](../routes/web.php) · [Marketing](../resources/js/pages/Marketing.vue) · [Capturi](demo-ui/README.md) |

@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Services\Media\StoredAssetIntegrity;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /** Persistent local simulation. There is deliberately no external delivery adapter. */
@@ -37,22 +40,34 @@ final class DistributionWorkflow
 
     public static function package(int $releaseId, object $release, array $metadata): array
     {
+        $allSources = DB::table('media_assets')->where('release_id', $releaseId)
+            ->where('artist_id', $release->artist_id)->where('role', 'master')
+            ->get(['id', 'object_key', 'sha256', 'rights_consent']);
+        $sources = $allSources->where('rights_consent', true);
+        $disk = Storage::disk('local');
         $approved = DB::table('mastering_approvals as a')
             ->join('media_assets as m', 'm.id', '=', 'a.asset_id')
-            ->where('a.release_id', $releaseId)->orderBy('a.source_asset_id')
-            ->get(['a.source_asset_id', 'a.candidate_id', 'a.asset_id', 'm.sha256']);
-        $sources = DB::table('media_assets')->where('release_id', $releaseId)
-            ->where('role', 'master')->where('rights_consent', true)->pluck('id');
+            ->where('a.release_id', $releaseId)->whereIn('a.source_asset_id', $sources->pluck('id'))
+            ->where('m.release_id', $releaseId)->where('m.artist_id', $release->artist_id)
+            ->where('m.role', 'mastered')->where('m.rights_consent', true)->orderBy('a.source_asset_id')
+            ->get(['a.source_asset_id', 'a.candidate_id', 'a.asset_id', 'm.sha256', 'm.object_key'])
+            ->filter(fn ($master) => StoredAssetIntegrity::matches($master, $disk))->values();
         $cover = DB::table('media_assets')->where('release_id', $releaseId)
-            ->where('role', 'cover')->where('rights_consent', true)
+            ->where('artist_id', $release->artist_id)->where('role', 'cover')->where('rights_consent', true)
             ->when(isset($metadata['cover_asset_id']), fn ($query) => $query->where('id', $metadata['cover_asset_id']))
             ->orderByDesc('id')->first();
         $issues = [];
         if ($sources->isEmpty()) $issues[] = 'Adaugă fișierul audio al lansării.';
-        if ($sources->diff($approved->pluck('source_asset_id'))->isNotEmpty()) {
-            $issues[] = 'Aprobă o variantă de mastering pentru fiecare fișier audio.';
+        if ($allSources->contains(fn ($source) => !$source->rights_consent)) {
+            $issues[] = 'Un fișier audio original are drepturile retrase. Rezolvă aprobarea înainte de distribuție.';
         }
-        if (!$cover) $issues[] = 'Selectează o copertă validă a lansării.';
+        if ($sources->contains(fn ($source) => !StoredAssetIntegrity::matches($source, $disk))) {
+            $issues[] = 'Un fișier audio original lipsește sau nu corespunde amprentei salvate. Reîncarcă fișierul original.';
+        }
+        if ($sources->pluck('id')->diff($approved->pluck('source_asset_id'))->isNotEmpty()) {
+            $issues[] = 'Aprobă un master disponibil, cu drepturi active, pentru fiecare piesă.';
+        }
+        if (!$cover || !StoredAssetIntegrity::matches($cover, $disk)) $issues[] = 'Selectează o copertă disponibilă pentru această lansare.';
         if ($issues) throw ValidationException::withMessages(['release' => $issues]);
 
         return [
@@ -73,8 +88,22 @@ final class DistributionWorkflow
         DB::transaction(function () use ($releaseId, $data) {
             $release = DB::table('releases')->where('id', $releaseId)->lockForUpdate()->first();
             abort_unless($release, 404);
-            abort_if(DB::table('distribution_revisions')->where('release_id', $releaseId)->exists(),
-                409, 'Lansarea a fost trimisă deja. Folosește fluxul de corecții.');
+            $initial = DB::table('distribution_revisions')->where('release_id', $releaseId)
+                ->orderBy('revision')->value('package');
+            if ($initial !== null) {
+                $snapshot = json_decode($initial, true, flags: JSON_THROW_ON_ERROR);
+                $platforms = $data['platforms'];
+                sort($platforms);
+                $submitted = DB::table('distribution_destinations')->where('release_id', $releaseId)
+                    ->orderBy('platform')->pluck('platform')->all();
+                abort_unless($submitted === $platforms
+                    && ($data['title'] ?? $snapshot['title']) === $snapshot['title']
+                    && ($data['release_date'] ?? $snapshot['release_date']) === $snapshot['release_date']
+                    && (int) $data['cover_asset_id'] === $snapshot['cover']['asset_id'],
+                    409, 'Lansarea a fost trimisă deja. Folosește fluxul de corecții.');
+                return;
+            }
+            Validator::make($data, ['release_date' => 'nullable|after_or_equal:today'])->validate();
             $package = self::package($releaseId, $release, $data);
             $revisionId = DB::table('distribution_revisions')->insertGetId([
                 'release_id' => $releaseId, 'revision' => 1,

@@ -2,6 +2,7 @@
 
 namespace App\Services\Jackpot;
 
+use App\Services\Media\StoredAssetIntegrity;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -32,7 +33,7 @@ final class ApprovedReleaseInput
             $reference = $assets[$role];
             $asset = $media->get($reference['id']);
             if (!$asset || $asset->role !== $expectedRole || $asset->sha256 !== $reference['sha256']
-                || !$disk->exists($asset->object_key)) {
+                || !StoredAssetIntegrity::matches($asset, $disk)) {
                 throw ValidationException::withMessages([
                     'asset_selections' => 'The approved release master or artwork is no longer available.',
                 ]);

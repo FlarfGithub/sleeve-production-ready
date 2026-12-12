@@ -44,7 +44,19 @@ const renderStatuses = computed<Record<string, string>>(() => ({
   completed: tr('completed', 'finalizat', 'completado', 'terminé'),
   failed: tr('failed', 'eșuat', 'fallido', 'échec'),
 }));
-const props = defineProps<{ name: string }>();
+const props = defineProps<{ name: string; userId: number; uploadMaxBytes: number }>();
+const creationStorageKey = `sleeve:release-create:${props.userId}`;
+type PendingCreation = { request_id: string; title: string; release_type: string };
+let creation: PendingCreation | null = null;
+function rememberCreation(value: PendingCreation | null) {
+  creation = value;
+  try {
+    if (value) sessionStorage.setItem(creationStorageKey, JSON.stringify(value));
+    else sessionStorage.removeItem(creationStorageKey);
+  } catch {
+    // The pending request can still be reused while this page is open.
+  }
+}
 const releases = ref<Release[]>([]),
   release = ref<Release | null>(null),
   assets = ref<Asset[]>([]),
@@ -59,9 +71,13 @@ const title = ref(''),
   openingClip = ref<number | null>(null),
   jackpotMode = ref<'automatic' | 'manual'>('automatic'),
   error = ref(''),
+  selectionNotice = ref(false),
   busy = ref(false),
   loading = ref(true),
   fileInput = ref<HTMLInputElement | null>(null);
+const uploadNotice = ref<'saved' | 'reused' | null>(null);
+const oversize = computed(() => (file.value?.size ?? 0) > props.uploadMaxBytes);
+const uploadLimit = computed(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(props.uploadMaxBytes / (1024 * 1024)));
 function requestError(message: string) {
   switch (message) {
     case 'Unable to refresh.':
@@ -192,7 +208,16 @@ function schedule() {
     if (v === epoch) schedule();
   }, 15000);
 }
-async function select(item: Release) {
+function writeSelection(id: number, push: boolean) {
+  const url = new URL(location.href);
+  if (url.searchParams.get('release') === String(id)) return;
+  url.searchParams.set('release', String(id));
+  if (push) history.pushState(history.state, '', url);
+  else history.replaceState(history.state, '', url);
+}
+async function select(item: Release, push = false) {
+  if (push) selectionNotice.value = false;
+  writeSelection(item.id, push);
   clearTimeout(timer);
   const version = ++epoch;
   release.value = item;
@@ -203,9 +228,26 @@ async function select(item: Release) {
   openingClip.value = null;
   file.value = null;
   consent.value = false;
+  uploadNotice.value = null;
   if (fileInput.value) fileInput.value.value = '';
   await Promise.all([refreshAssets(item.id, version), refreshProjects(item.id, version)]);
   if (version === epoch) schedule();
+}
+function requestedRelease(): Release | undefined {
+  const search = new URLSearchParams(location.search);
+  const requested = Number(search.get('release'));
+  const match = releases.value.find(r => r.id === requested);
+  selectionNotice.value = search.has('release') && !match;
+  return match ?? releases.value[0];
+}
+async function restoreSelection() {
+  const item = requestedRelease();
+  if (!item || release.value?.id === item.id) return;
+  try {
+    await select(item);
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : 'Unable to load workspace.';
+  }
 }
 async function imported(id: number, masterId: number, coverId: number) {
   if (release.value?.id !== id) return;
@@ -231,11 +273,15 @@ async function focusRelease() {
 }
 async function create() {
   await perform(async () => {
-    const result = await request<{ id: number; distribution: Distribution }>('/api/v1/releases', 'POST', {
-      title: title.value,
-      release_type: releaseType.value,
-    });
+    const name = title.value.trim();
+    if (!name) return;
+    const intent = creation?.title === name && creation.release_type === releaseType.value
+      ? creation : { request_id: crypto.randomUUID(), title: name, release_type: releaseType.value };
+    rememberCreation(intent);
+    const result = await request<{ id: number; distribution: Distribution }>('/api/v1/releases', 'POST', intent);
+    rememberCreation(null);
     title.value = '';
+    writeSelection(result.id, true);
     await loadReleases();
     const item = releases.value.find((r) => r.id === result.id);
     if (item) {
@@ -249,18 +295,29 @@ async function distribute() {
   location.assign(`/workspace/distribution?release=${release.value.id}`);
 }
 function chooseFile(e: Event) {
+  consent.value = false;
+  uploadNotice.value = null;
   file.value = (e.target as HTMLInputElement).files?.[0] ?? null;
 }
+function changeRole() {
+  consent.value = false;
+  uploadNotice.value = null;
+  file.value = null;
+  if (fileInput.value) fileInput.value.value = '';
+}
 async function upload() {
-  if (!release.value || !file.value || !consent.value) return;
+  if (!release.value || !file.value || !consent.value || oversize.value) return;
   const id = release.value.id,
     version = epoch;
   await perform(async () => {
+    uploadNotice.value = null;
     const body = new FormData();
     body.append('file', file.value!);
     body.append('role', role.value);
     body.append('rights_consent', '1');
-    await request(`/api/v1/releases/${id}/assets`, 'POST', body);
+    const result = await request<{ existed: boolean }>(`/api/v1/releases/${id}/assets`, 'POST', body);
+    if (version !== epoch) return;
+    uploadNotice.value = result.existed ? 'reused' : 'saved';
     file.value = null;
     consent.value = false;
     if (fileInput.value) fileInput.value.value = '';
@@ -294,19 +351,31 @@ async function generateAutomatically() {
 }
 onMounted(async () => {
   try {
+    const pending = JSON.parse(sessionStorage.getItem(creationStorageKey) ?? 'null') as PendingCreation | null;
+    if (pending && typeof pending.request_id === 'string' && typeof pending.title === 'string'
+      && ['single', 'ep', 'album'].includes(pending.release_type)) {
+      creation = pending;
+      title.value = pending.title;
+      releaseType.value = pending.release_type;
+    }
+  } catch {
+    // Loading the workspace is independent of restoring a pending form.
+  }
+  window.addEventListener('popstate', restoreSelection);
+  try {
     await loadReleases();
-    const target = Number(new URLSearchParams(location.search).get('release'));
-    const item = releases.value.find((r) => r.id === target) ?? releases.value[0];
+    const item = requestedRelease();
     if (item) await select(item);
-    if (location.hash === '#release-jackpot')
-      nextTick(() => document.getElementById('release-jackpot')?.scrollIntoView());
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Unable to load workspace.';
   } finally {
     loading.value = false;
+    const anchor = location.hash.slice(1);
+    if (anchor.startsWith('release-')) nextTick(() => document.getElementById(anchor)?.scrollIntoView());
   }
 });
 onBeforeUnmount(() => {
+  window.removeEventListener('popstate', restoreSelection);
   stopped = true;
   epoch++;
   clearTimeout(timer);
@@ -407,6 +476,12 @@ onBeforeUnmount(() => {
         >
       </header>
       <div v-if="error" class="alert" role="alert">{{ requestError(error) }}</div>
+      <div v-if="selectionNotice" class="alert" role="status">{{ tr(
+        'The requested release is unavailable. Showing your latest release.',
+        'Lansarea cerută nu este disponibilă. Este afișată ultima ta lansare.',
+        'El lanzamiento solicitado no está disponible. Se muestra el más reciente.',
+        'La sortie demandée est indisponible. La plus récente est affichée.',
+      ) }}</div>
       <div v-if="loading" role="status">
         {{
           tr(
@@ -441,11 +516,11 @@ onBeforeUnmount(() => {
                 :placeholder="
                   tr('Your next record', 'Următorul tău disc', 'Tu próximo disco', 'Votre prochain disque')
                 "
-                required
+                required :disabled="busy"
                 maxlength="180" /></label
             ><label
               >{{ tr('Release type', 'Tipul lansării', 'Tipo de lanzamiento', 'Type de sortie')
-              }}<select v-model="releaseType">
+              }}<select v-model="releaseType" :disabled="busy">
                 <option value="single">{{ releaseTypes.single }}</option>
                 <option value="ep">{{ releaseTypes.ep }}</option>
                 <option value="album">{{ releaseTypes.album }}</option>
@@ -486,7 +561,7 @@ onBeforeUnmount(() => {
               class="release"
               :class="{ selected: release?.id === r.id }"
               :disabled="busy"
-              @click="perform(() => select(r))"
+              @click="perform(() => select(r, true))"
             >
               <span class="disc">◎</span
               ><span
@@ -545,10 +620,8 @@ onBeforeUnmount(() => {
                 >{{ tr('Media type', 'Tipul fișierului', 'Tipo de archivo', 'Type de fichier')
                 }}<select
                   v-model="role"
-                  @change="
-                    file = null;
-                    if (fileInput) fileInput.value = '';
-                  "
+                  :disabled="busy"
+                  @change="changeRole"
                 >
                   <option value="master">
                     {{
@@ -578,10 +651,11 @@ onBeforeUnmount(() => {
                   ref="fileInput"
                   type="file"
                   :accept="role === 'master' ? 'audio/mpeg,audio/wav,.wav,.mp3' : role === 'phone_clip' ? 'video/mp4,video/quicktime,.mp4,.mov' : 'image/png,image/jpeg'"
+                  :disabled="busy"
                   @change="chooseFile"
                   required /></label
               ><label class="check"
-                ><input type="checkbox" v-model="consent" required />
+                ><input type="checkbox" v-model="consent" :disabled="busy || !file || oversize" required />
                 {{
                   tr(
                     'I have the rights to use this file.',
@@ -589,11 +663,23 @@ onBeforeUnmount(() => {
                     'Tengo derecho a usar este archivo.',
                     'J’ai le droit d’utiliser ce fichier.',
                   )
-                }}</label
-              ><button :disabled="busy || !file || !consent">
+                }}</label>
+              <small>{{ tr('Upload limit on this server', 'Limită de upload pe acest server', 'Límite de carga en este servidor', 'Limite de téléversement sur ce serveur') }} · {{ uploadLimit }} MiB</small>
+              <small v-if="oversize" role="alert">{{ tr('This file exceeds the upload limit.', 'Fișierul depășește limita de upload.', 'El archivo supera el límite de carga.', 'Le fichier dépasse la limite de téléversement.') }}</small>
+              <button :disabled="busy || !file || !consent || oversize">
                 {{ tr('Upload media', 'Încarcă fișierul', 'Subir archivo', 'Importer le fichier') }} ↗
               </button>
+              <p v-if="uploadNotice" role="status">{{ uploadNotice === 'saved'
+                ? tr('Private asset saved.', 'Fișierul a fost salvat privat.', 'Archivo privado guardado.', 'Fichier privé enregistré.')
+                : tr('Existing private asset is available.', 'Fișierul privat existent este disponibil.', 'El archivo privado existente está disponible.', 'Le fichier privé existant est disponible.') }}</p>
             </form>
+            <AlbumImport
+              :request-error="requestError"
+              :key="'album-' + release.id"
+              :release-id="release.id"
+              :disabled="busy"
+              @imported="imported"
+            />
             <div class="assets">
               <div v-for="a in assets" :key="a.id">
                 <b>{{ assetRoles[a.role] ?? a.role }}</b><span
@@ -650,13 +736,6 @@ onBeforeUnmount(() => {
                 </select></label
               >
             </div>
-            <AlbumImport
-              :request-error="requestError"
-              :key="'album-' + release.id"
-              :release-id="release.id"
-              :disabled="busy"
-              @imported="imported"
-            />
             <label v-if="jackpotMode === 'manual' && openingClips.length">
               {{ tr('Opening B footage', 'Filmarea pentru începutul B', 'Vídeo de apertura B', 'Vidéo d’ouverture B') }}
               <select v-model="openingClip" :disabled="busy">

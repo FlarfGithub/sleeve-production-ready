@@ -10,12 +10,17 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class WorkspaceController extends Controller
 {
     public function page(Request $request)
     {
-        return Inertia::render('Workspace', ['name' => $request->user()->name]);
+        return Inertia::render('Workspace', [
+            'name' => $request->user()->name,
+            'userId' => $request->user()->id,
+            'uploadMaxBytes' => min(AssetController::MAX_UPLOAD_KIB * 1024, UploadedFile::getMaxFilesize()),
+        ]);
     }
 
     public function index(Request $request)
@@ -32,22 +37,37 @@ final class WorkspaceController extends Controller
 
     public function create(Request $request)
     {
-        $data = $request->validate(['title' => 'required|string|max:180', 'release_type' => 'required|in:single,ep,album']);
+        $data = $request->validate([
+            'title' => 'required|string|max:180',
+            'release_type' => 'required|in:single,ep,album',
+            'request_id' => 'sometimes|required|uuid',
+        ]);
         $user = $request->user();
-        $id = DB::transaction(function () use ($user, $data) {
+        $requestId = isset($data['request_id']) ? Str::lower($data['request_id']) : null;
+        $fingerprint = $requestId ? hash('sha256', json_encode([$data['title'], $data['release_type']], JSON_THROW_ON_ERROR)) : null;
+        $release = DB::transaction(function () use ($user, $data, $requestId, $fingerprint) {
             DB::table('users')->where('id', $user->id)->lockForUpdate()->first();
             $artist = DB::table('artists')->where('user_id', $user->id)->first();
             $artistId = $artist?->id ?? DB::table('artists')->insertGetId([
                 'user_id' => $user->id, 'name' => $user->name,
                 'slug' => Str::slug($user->name).'-'.Str::lower(Str::random(12)), 'created_at' => now(), 'updated_at' => now(),
             ]);
+            $existing = $requestId ? DB::table('releases')->where('artist_id', $artistId)
+                ->where('creation_request_id', $requestId)->first(['id', 'creation_fingerprint', 'demo_distributed_at']) : null;
+            if ($existing) {
+                abort_if($existing->creation_fingerprint !== $fingerprint, 409, 'This request belongs to a different release draft.');
+                return ['id' => $existing->id, 'status' => 200, 'distributed_at' => $existing->demo_distributed_at];
+            }
             abort_if(DB::table('releases')->where('artist_id', $artistId)->count() >= 100, 422, 'Limita de lansări a fost atinsă.');
-            return DB::table('releases')->insertGetId([
+            $id = DB::table('releases')->insertGetId([
                 'artist_id' => $artistId, 'title' => $data['title'], 'release_type' => $data['release_type'],
+                'creation_request_id' => $requestId, 'creation_fingerprint' => $fingerprint,
                 'demo_distributed_at' => null, 'published' => false, 'created_at' => now(), 'updated_at' => now(),
             ]);
+            return ['id' => $id, 'status' => 201, 'distributed_at' => null];
         });
-        return response()->json(['id' => $id, 'distribution' => DistributionWorkflow::receipt(null, $id)], 201);
+        return response()->json(['id' => $release['id'],
+            'distribution' => DistributionWorkflow::receipt($release['distributed_at'], $release['id'])], $release['status']);
     }
 
     public function projects(int $releaseId)
