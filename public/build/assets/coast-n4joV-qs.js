@@ -1,1 +1,0 @@
-var e=`/build/assets/coast-Cf1j_8Ph.webp`;export{e as t};

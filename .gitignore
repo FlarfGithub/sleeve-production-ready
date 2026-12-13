@@ -1,6 +1,30 @@
 /dist-desktop/
 /release-desktop/
-/node_modules/
+# Local dependencies and generated frontend bundles.
+**/node_modules/
+**/vendor/
+**/public/build/
+**/public/hot
+/frontend/dist/
+/coverage/
+# Local environment and PHPUnit state.
+**/.env
+**/.env.*
+!**/.env.example
+**/.phpunit.cache
+**/.phpunit.result.cache
+# Laravel runtime data, private uploads, local databases, and generated caches.
+**/storage/app/private/**
+**/storage/framework/cache/data/**
+**/storage/framework/sessions/**
+**/storage/framework/testing/**
+**/storage/framework/views/**
+**/storage/logs/**
+**/bootstrap/cache/*.php
+**/database/*.sqlite*
+# Local build and coverage output.
+**/dist/
+**/coverage/
 /mobile/android/.gradle/
 /mobile/android/**/build/
 /mobile/android/local.properties
