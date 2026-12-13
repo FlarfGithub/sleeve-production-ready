@@ -263,6 +263,75 @@ class JackpotEditorTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public function test_artist_reviews_a_single_version_and_only_failed_jobs_retry(): void
+    {
+        Queue::fake();
+        $url = $this->base.'/jackpot';
+        $draft = $this->sequence() + ['version'=>0, 'variant'=>'B'];
+        $clip = $this->source('music_video','testsrc2=s=320x180:d=5:r=30','mp4');
+        $draft['sequence'] = [
+            'pins'=>['a'], 'shots'=>[['slot'=>'a','assetId'=>$clip,'sourceInMs'=>0,'fit'=>'contain','focus'=>50]],
+            'style'=>'words', 'placement'=>'Reels', 'copy'=>'Ascultă piesa',
+            'turns'=>[['brief'=>'Final', 'provider'=>'local', 'reason'=>'Only the ending', 'scope'=>'ending']],
+        ] + $draft['sequence'];
+        $this->putJson("$url/draft?studio=1", $draft)->assertOk()->assertJsonPath('version',1);
+        $draft['version'] = 1;
+        $draft['sequence']['shots'][0]['focus'] = 80;
+        $this->putJson("$url/draft?studio=1", $draft)->assertUnprocessable();
+        $draft['sequence']['shots'][0]['focus'] = 50;
+        $draft['sequence']['cta'] = 'Un alt final';
+        $this->putJson("$url/draft?studio=1", $draft)->assertOk()->assertJsonPath('version',2);
+        $request = ['recipe_type'=>'moving_sleeve','mode'=>'approved','draftVersion'=>1,'output'=>'A'];
+        $this->postJson($url,$request)->assertConflict();
+        $request['draftVersion'] = 2;
+        $this->postJson($url,['output'=>'C'] + $request)->assertUnprocessable();
+        Queue::assertNothingPushed();
+        $export = $this->postJson($url,$request)->assertAccepted()->assertJsonCount(1,'render_jobs')->json();
+        $this->assertSame('A',$export['render_jobs'][0]['variant_id']);
+        $timeline = json_decode(DB::table('jackpot_timelines')->find($export['timeline_id'])->timeline_data,true);
+        $this->assertSame(2,$timeline['draftVersion']);
+        $this->assertArrayNotHasKey('turns',$timeline['edit']['sequence']);
+        $this->assertSame('Un alt final',$timeline['sharedBody']['cta']['text']);
+        $this->assertSame('Ascultă piesa',$timeline['edit']['sequence']['copy']);
+        $this->assertStringContainsString('Șoapte', \App\Services\Jackpot\StudioCaptions::ass($timeline));
+        $timeline['edit']['sequence']['burn'] = false;
+        $this->assertNull(\App\Services\Jackpot\StudioCaptions::ass($timeline));
+        $this->assertStringContainsString('Șoapte în noapte',\App\Services\Jackpot\StudioCaptions::subtitles($timeline,'vtt'));
+        $this->postJson($url,$request)->assertJsonPath('project_id',$export['project_id']);
+        Queue::assertPushed(RenderVariantJob::class,1);
+        DB::table('render_jobs')->where('timeline_id',$export['timeline_id'])->update(['status'=>'failed']);
+        $this->postJson($url,$request)->assertAccepted()->assertJsonPath('render_jobs.0.status','queued');
+        Queue::assertPushed(RenderVariantJob::class,2);
+    }
+
+    public function test_private_scene_strip_and_proxy_only_use_eligible_ranges(): void
+    {
+        $clip = $this->source('bts','testsrc2=s=160x240:d=5:r=30','mp4');
+        $url = $this->base."/jackpot/frame?asset=$clip";
+        $this->get("$url&ms=1")->assertUnprocessable();
+        $this->get("$url&ms=0")->assertOk()->assertHeader('Content-Type','image/jpeg');
+        $this->get("$url&ms=2001&kind=clip")->assertUnprocessable();
+        $this->get("$url&ms=1000&kind=clip")->assertOk()->assertHeader('Content-Type','video/mp4');
+        $this->get("$url&ms=1000&kind=clip",['Range'=>'bytes=0-99'])->assertStatus(206);
+        DB::table('media_assets')->where('id',$clip)->update(['rights_consent'=>false]);
+        $this->getJson("$url&ms=0")->assertUnprocessable();
+        $this->actingAs(User::factory()->create())->get("$url&ms=0")->assertNotFound();
+    }
+
+    public function test_c_requires_a_three_opening_draft_and_approval_uses_only_saved_settings(): void
+    {
+        $url = $this->base.'/jackpot';
+        $draft = $this->sequence() + ['version'=>0,'variant'=>'C'];
+        $this->putJson("$url/draft", $draft)->assertUnprocessable()->assertJsonValidationErrors('variant');
+        $draft['sequence']['batch'] = true;
+        $this->putJson("$url/draft", $draft)->assertOk();
+        $this->getJson("$url/draft?studio=1")->assertJsonPath('draft.variant','C');
+        $this->postJson($url, [
+            'recipe_type'=>'moving_sleeve','mode'=>'approved','draftVersion'=>1,'output'=>'C',
+            'sequence'=>$this->sequence()['sequence'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('sequence');
+    }
+
     public function test_studio_real_voice_and_video_cuts_captions_and_downloads(): void
     {
         $input = $this->sequence();
@@ -288,6 +357,21 @@ class JackpotEditorTest extends TestCase
         $this->assertNotSame(...$hashes['opening']);
         $this->assertSame(...$hashes['body']);
         $this->assertSame(...$hashes['audio']);
+        $previous = $path;
+        $input['sequence']['cta'] = 'Vezi clipul';
+        $this->putJson($this->base.'/jackpot/draft?studio=1', $input + ['version'=>0,'variant'=>'B'])->assertOk();
+        $revision = $this->postJson($this->base.'/jackpot', [
+            'recipe_type'=>'moving_sleeve','mode'=>'approved','output'=>'B','draftVersion'=>1,
+        ])->assertAccepted()->assertJsonCount(1,'render_jobs');
+        $updated = $this->get('/api/v1/jobs/'.$revision->json('render_jobs.0.job_id').'/export')->assertOk()->baseResponse->getFile()->getPathname();
+        foreach ([$previous,$updated] as $media) {
+            $frames = Process::run(['ffmpeg','-v','error','-i',$media,'-an','-f','framemd5','-'])->throw()->output();
+            $decoded[] = preg_grep('/^0,/', explode("\n", $frames));
+        }
+        $this->assertCount(450, $decoded[1]);
+        $this->assertSame(array_slice($decoded[0],0,360),array_slice($decoded[1],0,360));
+        $this->assertNotSame(array_slice($decoded[0],360),array_slice($decoded[1],360));
+        $this->assertSame($hashes['audio'][0], Process::run(['ffmpeg','-v','error','-i',$updated,'-vn','-f','hash','-'])->throw()->output());
         DB::table('media_assets')->where('id',$voice)->update(['rights_consent'=>false]);
         $this->get($url)->assertNotFound();
         $this->postJson($this->base.'/jackpot',$input)->assertUnprocessable();

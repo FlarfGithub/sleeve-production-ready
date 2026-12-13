@@ -152,6 +152,14 @@ function saveDetails() {
   return request<Album>(album.value ? url.value : base, album.value ? "PATCH" : "POST", data);
 }
 
+async function savePendingDetails() {
+  if (!dirty.value) return;
+  const saved = await saveDetails();
+  const confirmed = consent.value;
+  open(saved);
+  consent.value = confirmed;
+}
+
 function save() {
   if (detailsLocked.value || (album.value && !dirty.value)) return;
   return act(async () => {
@@ -178,16 +186,10 @@ function submitUpload() {
   if (editing.value !== undefined || retry.value || !consent.value ||
       Object.keys(checklist.value).length || !detailsForm.value?.reportValidity()) return;
   return act(async () => {
-    if (dirty.value) {
-      const saved = await saveDetails();
-      if (Object.keys(saved.issues).length) {
-        open(saved);
-        attempted.value = true;
-        return;
-      }
-      album.value = saved;
-      const index = library.value.findIndex(item => item.id === saved.id);
-      if (index !== -1) library.value[index] = saved;
+    await savePendingDetails();
+    if (!album.value || Object.keys(album.value.issues).length) {
+      attempted.value = true;
+      return;
     }
     open(await request<Album>(url.value + '/ready', 'POST', { rights_consent: consent.value }));
     message.value = () => tr('Upload complete · Private', 'Încărcare finalizată · Privat', 'Carga completada · Privado', 'Envoi terminé · Privé');
@@ -198,7 +200,7 @@ function upload(event: Event, kind: "cover" | "audio") {
   const input = event.target as HTMLInputElement;
   const files = Array.from(input.files ?? []);
   input.value = "";
-  if (!files.length || locked.value || !album.value) return;
+  if (!files.length || detailsLocked.value || !album.value) return;
   if (kind === "audio") {
     if (retry.value) return;
     if (files.some(file => file.size > 200 * 1024 ** 2)) {
@@ -216,8 +218,9 @@ function upload(event: Event, kind: "cover" | "audio") {
 }
 
 function saveCover(cover: Blob, draft?: CoverDraft) {
-  if (locked.value || !album.value) return;
+  if (detailsLocked.value || !album.value || !detailsForm.value?.reportValidity()) return;
   return act(async () => {
+    await savePendingDetails();
     const data = new FormData();
     data.set('cover', cover, cover instanceof File ? cover.name : 'sleeve-cover.png');
     if (draft) {
@@ -234,12 +237,13 @@ function saveCover(cover: Blob, draft?: CoverDraft) {
 }
 
 function resume(files?: File[]) {
-  if (locked.value || !album.value) return;
+  if (detailsLocked.value || !album.value || !detailsForm.value?.reportValidity()) return;
   const endpoint = url.value + '/tracks';
   return act(async () => {
     if (files) retry.value = uploadBatch(files);
     const queue = retry.value;
     if (!queue) return;
+    await savePendingDetails();
     await queue.run(async ({file, id}) => {
       const remaining = queue.pending.length;
       message.value = () => `${tr('Remaining', 'Rămase', 'Pendientes', 'Restantes')}: ${remaining} · ${file.name}`;
@@ -347,13 +351,13 @@ async function play(track?: Track) {
       <span class="journey-step" :class="{done:album.tracks.length >= minTracks}">03 · Audio {{ album.tracks.length }}/{{ minTracks === 1 ? '1' : '2+' }}</span>
       <span class="journey-step" :class="{done:album.status === 'ready'}">04 · Upload {{ album.status === 'ready' ? '✓' : '' }}</span>
       <div class="cover-modes">
-        <button type="button" :disabled="locked" :aria-pressed="coverMode === 'upload'" @click="coverMode = 'upload'"><ImagePlus />{{ tr('Upload cover','Încarcă o copertă','Subir portada','Importer une pochette') }}</button>
-        <button type="button" :disabled="locked" :aria-pressed="coverMode === 'studio'" @click="coverMode = 'studio'"><Sparkles />{{ tr('Create with Sleeve','Creează cu Sleeve','Crea con Sleeve','Créer avec Sleeve') }}</button>
+        <button type="button" :disabled="detailsLocked" :aria-pressed="coverMode === 'upload'" @click="coverMode = 'upload'"><ImagePlus />{{ tr('Upload cover','Încarcă o copertă','Subir portada','Importer une pochette') }}</button>
+        <button type="button" :disabled="detailsLocked" :aria-pressed="coverMode === 'studio'" @click="coverMode = 'studio'"><Sparkles />{{ tr('Create with Sleeve','Creează cu Sleeve','Crea con Sleeve','Créer avec Sleeve') }}</button>
       </div>
     </div>
     <div class="desk" :class="{ 'design-desk': coverMode === 'studio' && !!album }">
       <section class="sleeve">
-        <AlbumCoverStudio v-if="album" v-show="coverMode === 'studio'" :key="`${album.id}:${revision}`" :endpoint="url" :saved="album.cover_design" :title="album.title" :artist="album.artist" :disabled="locked" @save="saveCover" @changed="coverChanged = $event" />
+        <AlbumCoverStudio v-if="album" v-show="coverMode === 'studio'" :key="`${album.id}:${revision}`" :endpoint="url" :saved="album.cover_design" :title="album.title" :artist="album.artist" :disabled="detailsLocked" @save="saveCover" @changed="coverChanged = $event" />
         <template v-if="coverMode === 'upload'">
         <div class="art" :class="{ playing }">
           <img
@@ -370,7 +374,7 @@ async function play(track?: Track) {
             type="file"
             accept="image/jpeg,image/png"
             :aria-label="tr('Cover file', 'Fișierul copertei', 'Archivo de portada', 'Fichier de la pochette')"
-            :disabled="locked"
+            :disabled="detailsLocked"
             @change="upload($event, 'cover')"
         /></label>
         <small v-if="album">{{ tr('Square JPG or PNG · 300–5000 px · 10 MB max', 'JPG sau PNG pătrat · 300–5000 px · maximum 10 MB', 'JPG o PNG cuadrado · 300–5000 px · máximo 10 MB', 'JPG ou PNG carré · 300–5000 px · 10 Mo maximum') }}</small>
@@ -439,14 +443,14 @@ async function play(track?: Track) {
                 type="file"
                 :multiple="maxTracks > 1"
                 accept=".mp3,.wav,.flac"
-                :disabled="locked || !!retry || album.tracks.length >= maxTracks"
+                :disabled="detailsLocked || !!retry || album.tracks.length >= maxTracks"
                 :aria-label="tr('Audio files', 'Fișiere audio', 'Archivos de audio', 'Fichiers audio')"
                 @change="upload($event, 'audio')"
             /></label>
             <small>{{ tr('MP3, WAV or FLAC · 200 MiB per track', 'MP3, WAV sau FLAC · 200 MiB pe piesă', 'MP3, WAV o FLAC · 200 MiB por pista', 'MP3, WAV ou FLAC · 200 MiB par piste') }}</small>
             <div class="retry" v-if="retry && !busy">
               <span>{{ retry.pending[0]?.file.name }} · {{ retry.pending.length }} {{ tr('pending','în așteptare','pendientes','en attente') }}</span>
-              <button :disabled="locked" @click="resume()"><RotateCcw />{{ tr('Retry','Reia','Reintentar','Réessayer') }}</button>
+              <button :disabled="detailsLocked" @click="resume()"><RotateCcw />{{ tr('Retry','Reia','Reintentar','Réessayer') }}</button>
               <button class="quiet" @click="retry=undefined;error=''">{{ tr('Cancel queue','Anulează coada','Cancelar cola','Annuler la file') }}</button>
             </div>
             <div v-if="active" class="player">
@@ -542,8 +546,8 @@ async function play(track?: Track) {
                 ><input type="checkbox" v-model="consent" :disabled="busy" :aria-invalid="attempted && !consent" /> {{ tr('I have rights to the tracks and artwork.', 'Dețin drepturile asupra pieselor și copertei.', 'Tengo los derechos de las pistas y la portada.', 'Je détiens les droits sur les pistes et la pochette.') }}</label
               >
               <div class="actions">
-                <button type="button" :disabled="busy" aria-describedby="upload-checklist" @click="submitUpload">
-                  <Upload />Upload
+                <button type="button" :disabled="busy" :aria-busy="busy" aria-describedby="upload-checklist" @click="submitUpload">
+                  <Upload />{{ busy ? tr('Saving…', 'Se salvează…', 'Guardando…', 'Enregistrement…') : 'Upload' }}
                 </button>
                 <small>{{ tr('Private upload', 'Încărcare privată', 'Carga privada', 'Envoi privé') }}</small>
               </div>

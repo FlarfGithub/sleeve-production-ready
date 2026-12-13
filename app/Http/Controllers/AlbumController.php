@@ -51,9 +51,12 @@ class AlbumController
     {
         $album = new Album($this->metadata($request));
         $album->user_id = $request->user()->getAuthIdentifier();
-        $album->save();
 
-        return response()->json($album->preview(), 201);
+        return DB::transaction(function () use ($album) {
+            $album->save();
+
+            return response()->json($album->preview(), 201);
+        });
     }
 
     public function show(Request $request, int $album): array

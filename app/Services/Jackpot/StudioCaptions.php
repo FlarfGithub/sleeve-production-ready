@@ -32,7 +32,7 @@ final class StudioCaptions
     public static function ass(array $data): ?string
     {
         $seq = $data['edit']['sequence'] ?? null;
-        if (!$seq || !($rows = self::cues($data))) return null;
+        if (!$seq || !($seq['burn'] ?? true) || !($rows = self::cues($data))) return null;
         $file = <<<'ASS'
 [Script Info]
 ScriptType: v4.00+
@@ -49,14 +49,34 @@ Style: type,DejaVu Sans Mono,58,&H00FFFFFF,&H00FFFFFF,&H0018100A,&H80000000,-1,0
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 ASS;
+        $width = $data['canvas']['width'] ?? 1080;
+        $height = $data['canvas']['height'] ?? 1920;
+        $file = str_replace(['PlayResX: 1080','PlayResY: 1920'],["PlayResX: $width","PlayResY: $height"],$file);
+        $x = (int) ($width/2);
+        $positions = ['top'=>(int)round($height*0.2),'middle'=>(int)($height/2),'bottom'=>(int)round($height*0.70)];
         foreach ($rows as $row) {
+            if ($seq['style'] === 'words' && !isset($row['outro'])) {
+                // Keep fast phrases intact. Sidecars always contain the complete cue.
+                $words = preg_split('/\s+/u', trim($row['text']));
+                $duration = $row['endMs'] - $row['startMs'];
+                if ($duration >= count($words) * 200) {
+                    foreach ($words as $index => $word) {
+                        $start = self::clock($row['startMs'] + intdiv($index * $duration, count($words)), 'ass');
+                        $end = self::clock($row['startMs'] + intdiv(($index+1) * $duration, count($words)), 'ass');
+                        $y = $positions[$seq['position']];
+                        $phrase = implode(' ', array_slice($words, 0, $index + 1));
+                        $file .= "Dialogue: 0,$start,$end,clean,,0,0,0,,{\\pos($x,$y)}$phrase\n";
+                    }
+                    continue;
+                }
+            }
             $start = self::clock($row['startMs'], 'ass');
             $end = self::clock($row['endMs'], 'ass');
-            $y = isset($row['outro']) ? 1400 : ['top'=>380,'middle'=>960,'bottom'=>1400][$seq['position']];
-            $style = $seq['style'];
+            $y = $positions[isset($row['outro']) ? 'bottom' : $seq['position']];
+            $style = $seq['style'] === 'words' ? 'clean' : $seq['style'];
             $fx = $style === 'pulse' ? '\fscx84\fscy84\t(0,160,\fscx100\fscy100)' : '';
             $text = str_replace(['{','}',"\r","\n",'\\'], '', $row['text']);
-            $file .= "Dialogue: 0,$start,$end,$style,,0,0,0,,{\\pos(540,$y)\\fad(80,60)$fx}$text\n";
+            $file .= "Dialogue: 0,$start,$end,$style,,0,0,0,,{\\pos($x,$y)\\fad(80,60)$fx}$text\n";
         }
         return $file;
     }

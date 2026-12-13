@@ -5,14 +5,17 @@ export type Media = {id:number;role:string;duration_ms:number|null};
 export type Slot = 'a'|'b'|'one'|'two'|'three';
 export type Shot = {slot:Slot;assetId:number;sourceInMs:number;fit:'contain'|'cover';focus:number};
 export type Intro = {assetId:number;sourceInMs:number;level:number};
+export type Turn = {brief:string;reason:string;scope:Scope;provider:'gemini'|'local'};
+export const placements = ['Reels','TikTok','Shorts'] as const;
 export type Sequence = {
   shots:Shot[]; intro?:Intro; captions:CaptionCue[]; cta:string|null;
-  style:'clean'|'pulse'|'type';position:'top'|'middle'|'bottom'; batch:boolean;revision?:number;
+  style:'clean'|'pulse'|'type'|'words';position:'top'|'middle'|'bottom'; batch:boolean;revision?:number;
+  pins?:Slot[]; turns?:Turn[]; placement?:typeof placements[number]; copy?:string|null;burn?:boolean;
 };
 export type StudioEdit = Design & {cue:number;master:number;cover:number;sequence:Sequence};
-export type StudioDraft = JackpotDraft & {sequence?:Sequence};
+export type StudioDraft = Omit<JackpotDraft,'variant'> & {variant:'A'|'B'|'C';sequence?:Sequence};
 export type RenderProject = {
-  project_id:number;status:string;edit?:Omit<StudioDraft,'variant'>;
+  project_id:number;status:string;draftVersion?:number|null;edit?:Omit<StudioDraft,'variant'>;
   variants:{job_id:number;variant_id:string;status:string;progress_percent:number;export_url?:string|null;poster?:boolean}[]
 };
 export type Scope = 'all'|'opening'|'ending'|'music'|'style';
@@ -36,7 +39,7 @@ export function proposalEdit(before:StudioEdit,plan:Plan,scope:Scope,clip:number
   const after={...before,sequence:{...before.sequence}};
   const seq=after.sequence;
   if(scope==='all'||scope==='music') after.cue=plan.cue/1000;
-  if(scope==='all'||scope==='opening') seq.shots=withShot(seq,'b',plan.shot===null?0:clip,plan.shot??0);
+  if((scope==='all'||scope==='opening')&&!seq.pins?.includes('b')) seq.shots=withShot(seq,'b',plan.shot===null?0:clip,plan.shot??0);
   if(scope==='all'||scope==='style'){
     after.layout=plan.layout;after.palette=plan.palette;seq.style=plan.style;seq.position=plan.position;
   }
@@ -45,6 +48,19 @@ export function proposalEdit(before:StudioEdit,plan:Plan,scope:Scope,clip:number
 }
 export function captionError(rows:CaptionCue[]){
   return rows.some((row,i)=>!row.text.trim()||row.text.length>42||/[{}\\\r\n]/.test(row.text)||row.startMs<(rows[i-1]?.endMs??0)||row.endMs>12000||row.endMs-row.startMs<200);
+}
+
+// Dragging preserves duration and snaps to the nearest 30 fps frame inside the free interval.
+export function moveCaption(rows:CaptionCue[],index:number,desiredMs:number):CaptionCue[]{
+ const cue=rows[index];
+ if(!cue||!Number.isFinite(desiredMs))return rows;
+ const duration=cue.endMs-cue.startMs;
+ const left=rows[index-1]?.endMs??0;
+ const right=(rows[index+1]?.startMs??12000)-duration;
+ if(duration<200||left>right)return rows;
+ const frame=Math.round(Math.round(desiredMs*30/1000)*1000/30);
+ const startMs=Math.max(left,Math.min(right,frame));
+ return rows.map((row,i)=>i===index?{...row,startMs,endMs:startMs+duration}:row);
 }
 export function sampleLevels(bins:number[],count:number) {
   if(!bins.length) return [];
@@ -56,7 +72,89 @@ export function asEdit(draft:Omit<StudioDraft,'variant'>):StudioEdit {
   if(phone_clip) sequence.shots=withShot(sequence,'b',phone_clip.id);
   return {...draft.design,master:master.id,cover:cover.id,cue:draft.music_cues.chorus_start_ms/1000,sequence};
 }
-export function asDraft(edit:StudioEdit,variant:'A'|'B'): StudioDraft {
+export function asDraft(edit:StudioEdit,variant:StudioDraft['variant']): StudioDraft {
   const {layout,palette,zoom,master,cover,cue,sequence}=edit;
   return {variant,design:{layout,palette,zoom},asset_selections:{master:{id:master},cover:{id:cover}},music_cues:{chorus_start_ms:Math.round(cue*1000)},sequence};
+}
+
+export function displayCaption(seq:Sequence,timeMs:number){
+ if(seq.burn===false)return '';
+ if(timeMs>=12000)return seq.cta;
+ const cue=seq.captions.find(c=>c.startMs<=timeMs&&timeMs<c.endMs);
+ if(!cue||seq.style!=='words')return cue?.text;
+ const words=cue.text.trim().split(/\s+/u);
+ const duration=cue.endMs-cue.startMs;
+ if(duration<words.length*200)return cue.text;
+ return words.slice(0,1+Math.floor((timeMs-cue.startMs)*words.length/duration)).join(' ');
+}
+
+export function respectPins(before:Sequence,next:Sequence):Sequence{
+ const pins=before.pins??[];
+ if(!pins.length)return next;
+ return {...next,pins,shots:slots.flatMap(slot=>{
+   const source=pins.includes(slot)?before:next;
+   return source.shots.filter(shot=>shot.slot===slot);
+ })};
+}
+
+// Prefer complete, non-repeating ranges and keep the four performance shots in sync.
+export function filmShots(id:number,startMs:number,alternateMs?:number): Shot[]{
+ return slots.flatMap((slot,index)=>{
+   const sourceInMs=index===1?alternateMs:startMs+slotTimes[slot]*1000;
+   return sourceInMs===undefined?[]:[{slot,assetId:id,sourceInMs,focus:50,fit:'contain' as const}];
+ });
+}
+
+export function diaryShots(media:Media[]): Shot[]{
+ const clips=media.filter(m=>['bts','phone_clip'].includes(m.role));
+ const shots:Shot[]=[];
+ for(let ms=0;ms<12000;ms+=3000){
+   for(const file of clips){
+     if(ms+3000>(file.duration_ms??0))continue;
+     const slot=(['a','one','two','three'] as const)[shots.length];
+     shots.push({slot,assetId:file.id,sourceInMs:ms,fit:'contain',focus:50});
+     if(shots.length===4)return shots;
+   }
+ }
+ return shots;
+}
+
+export type Concept='cover'|'title'|'voice_note'|'montage'|'video'|'story'|'framed';
+export function concepts(media:Media[],title:string):Concept[]{
+ const voice=media.some(m=>m.role==='voice_note'&&(m.duration_ms??0)>=3000);
+ const film=media.some(m=>m.role==='music_video'&&(m.duration_ms??0)>=12000);
+ const titleFits=!!title.trim()&&title.length<=42&&!/[{}\\\r\n]/.test(title);
+ return ['cover',voice?'voice_note':titleFits?'title':'story',
+   diaryShots(media).length?'montage':film?'video':voice||titleFits?'story':'framed'];
+}
+
+export function automaticEdit(before:StudioEdit,kind:Concept,media:Media[],title:string,peak?:number):StudioEdit{
+ const sequence:Sequence={...before.sequence,shots:[],intro:undefined,batch:false};
+ const next:StudioEdit={...before,sequence,layout:'inset',zoom:100,palette:'ink'};
+ if(kind==='voice_note'){
+   const voice=media.find(m=>m.role==='voice_note'&&(m.duration_ms??0)>=3000);
+   if(voice)sequence.intro={assetId:voice.id,sourceInMs:0,level:90};
+   next.palette='mint';
+ }
+ if(kind==='title'){
+   next.palette='ice';sequence.style='words';sequence.position='top';
+   sequence.captions=[{text:title,startMs:0,endMs:3000},...sequence.captions.filter(c=>c.startMs>=3000)].slice(0,16);
+   sequence.burn=true;
+ }
+ if(kind==='montage')sequence.shots=diaryShots(media);
+ if(kind==='video'){
+   const film=media.find(m=>m.role==='music_video'&&(m.duration_ms??0)>=12000);
+   if(film){
+     const start=before.cue*1000+12000<=(film.duration_ms??0)?Math.round(before.cue*1000):0;
+     sequence.shots=filmShots(film.id,start);
+     next.cue=start/1000;
+   }
+ }
+ if(kind==='story'){
+   next.cue=(peak??Math.round(before.cue*1000))/1000;
+   next.palette='rose';sequence.style='type';next.layout='fit';
+ }
+ if(kind==='framed'){sequence.batch=true;next.palette='mint'}
+ next.sequence=respectPins(before.sequence,sequence);
+ return next;
 }

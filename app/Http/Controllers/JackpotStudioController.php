@@ -6,6 +6,7 @@ use App\Services\Ai\WorkspaceAi;
 use App\Services\Jackpot\ApprovedReleaseInput;
 use App\Services\Jackpot\SceneDetectionService;
 use App\Services\Jackpot\StudioPlanner;
+use App\Services\Jackpot\StudioPreview;
 use App\Services\Jackpot\StudioSequence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,31 @@ final class JackpotStudioController extends Controller
         ])->header('Cache-Control','private, no-store');
     }
 
+    public function preview(Request $request, int $releaseId, StudioPreview $preview)
+    {
+        $input = $request->validate([
+            'asset'=>'required|integer|min:1', 'ms'=>'required|integer|between:0,3600000',
+            'kind'=>'sometimes|in:frame,clip',
+        ]);
+        $frame = ($input['kind'] ?? 'frame') === 'frame';
+        $asset = StudioSequence::asset($releaseId, $this->artist($releaseId), $input['asset'], StudioSequence::VIDEO);
+        $ms = (int) $input['ms'];
+        abort_if($ms + 3000 > $asset->duration_ms, 422);
+        if ($frame) {
+            $scenes = app(SceneDetectionService::class)->detectScenes($asset->id);
+            abort_unless(in_array($ms, array_slice(array_column($scenes, 'time_ms'), 0, 32), true), 422);
+        }
+        try {
+            $path = $preview->path($asset, $ms, $frame);
+        } catch (\Throwable) {
+            abort(503, 'Preview unavailable.');
+        }
+        return response()->file($path, [
+            'Content-Type'=>$frame ? 'image/jpeg' : 'video/mp4',
+            'Cache-Control'=>'private, no-store', 'X-Content-Type-Options'=>'nosniff',
+        ])->setPrivate();
+    }
+
     public function direction(Request $request, int $releaseId)
     {
         $live = $request->isMethod('post');
@@ -43,7 +69,7 @@ final class JackpotStudioController extends Controller
             'brief'=>'nullable|string|max:800', 'scope'=>($live?'required':'sometimes').'|in:all,ending,opening,music,style',
             'current'=>'sometimes|array:layout,palette,style',
             'current.layout'=>'sometimes|in:inset,fit,fill','current.palette'=>'sometimes|in:ink,ice,mint,rose',
-            'current.style'=>'sometimes|in:clean,type,pulse',
+            'current.style'=>'sometimes|in:clean,type,pulse,words',
         ]);
         if ($live) abort_unless($this->enabled('brief'),503);
         $artist = $this->artist($releaseId);

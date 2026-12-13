@@ -2,11 +2,11 @@
 import {computed,ref,watch,onBeforeUnmount,nextTick} from 'vue';
 import {Pause, Play, Volume2,VolumeX, SkipBack, ShieldCheck, Music2,Clapperboard, Captions, Image as ImageIcon} from '@lucide/vue';
 import {frameAt,palettes} from '@/lib/jackpotEditor';
-import {sampleLevels,shotAt,type Media,type StudioEdit,type Slot} from '@/lib/jackpotStudio';
+import {displayCaption,sampleLevels,shotAt,type Media,type StudioEdit,type Slot} from '@/lib/jackpotStudio';
 import {tr} from '@/lib/i18n';
 const props=defineProps<{edit:StudioEdit;assets:Media[];base:string;bins:number[];busy:string;title:string}>();
 const variant=defineModel<'A'|'B'|'C'>('variant',{required:true});
-const emit=defineEmits<{select:[Slot|'end'];caption:[number];audio:[]}>();
+const emit=defineEmits<{select:[Slot|'end'];caption:[number];audio:[];move:[number,number,boolean]}>();
 const seq=computed(()=>props.edit.sequence);
 const elapsed=ref(0),playing=ref(false),muted=ref(false),guides=ref('off');
 const audio=ref<HTMLAudioElement>(),intro=ref<HTMLAudioElement>(),movie=ref<HTMLVideoElement>();
@@ -16,7 +16,19 @@ const slot=computed(()=>shotAt(elapsed.value,variant.value));
 const shot=computed(()=>seq.value.shots.find(s=>s.slot===slot.value));
 const introRole=computed(()=>props.assets.find(a=>a.id===seq.value.intro?.assetId)?.role);
 const motion=computed(()=>frameAt(elapsed.value,variant.value==='B'?'B':'A'));
-const caption=computed(()=>elapsed.value>=12?seq.value.cta:seq.value.captions.find(c=>c.startMs<=elapsed.value*1000&&c.endMs>elapsed.value*1000)?.text);
+const caption=computed(()=>displayCaption(seq.value,elapsed.value*1000));
+const proxy=ref(false);
+watch(()=>shot.value?.assetId,()=>{proxy.value=false;issue.value=''});
+const movieSrc=computed(()=>{
+ const clip=shot.value;
+ if(!clip)return '';
+ return proxy.value?props.base+'/jackpot/frame?kind=clip&asset='+clip.assetId+'&ms='+clip.sourceInMs:src(clip.assetId);
+});
+function videoError(){
+ if(proxy.value)return fail();
+ proxy.value=true;
+}
+watch(()=>seq.value.placement,p=>{if(p)guides.value=p},{immediate:true});
 const offset=computed(()=>shot.value?shot.value.sourceInMs/1000+elapsed.value%3:0);
 const levels=computed(()=>sampleLevels(props.bins.slice(Math.floor(props.edit.cue*4),Math.floor(props.edit.cue*4)+60),114));
 let raf=0;
@@ -38,7 +50,7 @@ function layers(force=false){
   if(audio.value)audio.value.volume=active?(introRole.value==='early_demo'?0:.18):1;
   if(active&&intro.value){intro.value.volume=voice.level/100;sync(intro.value,voice.sourceInMs/1000+elapsed.value,force)}
   else intro.value?.pause();
-  if(shot.value)sync(movie.value,offset.value,force);
+  if(shot.value)sync(movie.value,proxy.value?elapsed.value%3:offset.value,force);
 }
 function seek(t:number){
   elapsed.value=Math.min(15,Math.max(0,t));
@@ -59,12 +71,38 @@ function toggle(){
  seek(elapsed.value>=14.99?0:elapsed.value);
  play(audio.value);tick();
 }
+let drag:{pointer:number;index:number;origin:number;start:number;width:number;moved:boolean}|undefined;
+function beginCaption(event:PointerEvent,index:number){
+ if(props.busy||event.button!==0||drag)return;
+ const el=event.currentTarget as HTMLElement;
+ const width=el.parentElement?.clientWidth;
+ if(!width)return;
+ pause();
+ el.setPointerCapture(event.pointerId);
+ drag={pointer:event.pointerId,index,origin:event.clientX,start:seq.value.captions[index].startMs,width,moved:false};
+}
+function shiftCaption(event:PointerEvent){
+ if(!drag||drag.pointer!==event.pointerId||props.busy)return;
+ const dx=event.clientX-drag.origin;
+ if(!drag.moved&&Math.abs(dx)<4)return;
+ drag.moved=true;
+ const time=drag.start+15000*dx/drag.width;
+ emit('move',drag.index,time,false);
+}
+function finishCaption(event:PointerEvent){
+ if(!drag||drag.pointer!==event.pointerId)return;
+ const {index,moved,start}=drag;
+ drag=undefined;
+ if(moved)emit('move',index,event.type==='pointercancel'?start:seq.value.captions[index].startMs,true);
+}
 function pick(index:number){
  pause();seek(index*3);
  if(index===4)emit('select','end');else if(slot.value)emit('select',slot.value);
 }
-watch([variant,()=>props.edit.master,()=>props.edit.cue],()=>{pause();issue.value='';seek(0)});
+watch(variant,()=>{issue.value='';nextTick(()=>layers(true))});
+watch([()=>props.edit.master,()=>props.edit.cue],()=>{pause();issue.value='';seek(0)});
 watch([shot,()=>seq.value.intro],()=>nextTick(()=>layers(true)));
+watch(()=>props.edit.master,()=>nextTick(()=>seek(0)));
 watch(()=>props.edit.cover,()=>issue.value='');
 watch(()=>seq.value.batch,b=>{if(!b&&variant.value==='C')variant.value='A'});
 onBeforeUnmount(pause);
@@ -78,24 +116,24 @@ defineExpose({seek,pause,toggle,elapsed});
       <div class="selector"><button v-for="name in (seq.batch?['A','B','C']:['A','B'])" :key="name" :aria-pressed="variant===name" :aria-label="'Preview '+name" @click="variant=name as 'A'|'B'|'C'">{{name}}</button></div>
       <label class="safe"><ShieldCheck/><select v-model="guides" aria-label="Safe areas"><option value="off">{{tr('Guides','Ghidaje','Guías','Guides')}}</option><option>Reels</option><option>Shorts</option><option>TikTok</option></select></label>
     </div>
-    <div class="screen" :style="{background:palettes[edit.palette]}" @click="toggle">
+    <div class="screen" :style="{background:shot?'#000':palettes[edit.palette]}" @click="toggle">
       <img v-if="edit.cover && !shot" :key="edit.cover" :src="src(edit.cover)" :alt="title" @error="fail" :style="{objectFit:edit.layout==='fill'?'cover':'contain',transform:'scale('+motion.scale*edit.zoom/100*(edit.layout==='inset'?.8:1)+')'}"/>
-      <video v-if="shot" ref="movie" :key="shot.assetId" :src="src(shot.assetId)" muted playsinline preload="auto" @loadedmetadata="layers(true)" @error="fail" :style="{objectFit:shot.fit,objectPosition:shot.focus+'% center'}"/>
+      <video v-if="shot" ref="movie" :key="movieSrc" :src="movieSrc" muted playsinline preload="auto" @loadedmetadata="layers(true)" @error="videoError" :style="{objectFit:shot.fit,objectPosition:shot.focus+'% center'}"/>
       <div v-if="!edit.cover&&!shot" class="empty"><ImageIcon/>{{tr('Add artwork','Adaugă coperta','Añadir portada','Ajouter la pochette')}}</div>
-      <div v-if="variant!=='A'&&elapsed<3" :class="['border-frame',{framed:variant==='C'}]"></div>
-      <div v-if="caption" :key="caption" :class="['subtitle',seq.style]" :style="{top:elapsed>=12?'73%':{top:'20%',middle:'50%',bottom:'73%'}[seq.position]}">{{caption}}</div>
+      <div v-if="variant!=='A'&&elapsed<3" :class="['border-frame',{framed:variant==='C',footage:!!shot}]"></div>
+      <div v-if="caption" :key="seq.style==='words'?'words':caption" :class="['subtitle',seq.style]" :style="{top:elapsed>=12?'73%':{top:'20%',middle:'50%',bottom:'73%'}[seq.position]}">{{caption}}</div>
       <div v-if="guides!=='off'" :class="['guide',guides]"><span>{{guides}} · ~</span></div>
       <div v-if="busy" class="shimmer"><Clapperboard/>{{busy}}</div>
     </div>
     <div class="source" v-if="edit.cover">{{shot?'Video #'+shot.assetId+' · '+offset.toFixed(2)+'s':'Cover #'+edit.cover}}<br/>{{elapsed<3?'Hook '+variant:elapsed<12?'Shared':'Outro'}}</div>
     <p v-if="issue" role="alert">{{issue}}</p>
-    <audio v-if="edit.master" :key="edit.master" ref="audio" :src="src(edit.master)" :muted="muted" preload="metadata" @error="fail" @waiting="waiting=true" @playing="waiting=false"/>
+    <audio v-if="edit.master" :key="edit.master" ref="audio" :src="src(edit.master)" :muted="muted" preload="metadata" @error="fail" @loadedmetadata="seek(elapsed)" @waiting="waiting=true" @playing="waiting=false"/>
     <audio v-if="seq.intro" :key="'i'+seq.intro.assetId" ref="intro" :src="src(seq.intro.assetId)" :muted="muted" preload="metadata" @error="fail"/>
   </div>
   <div class="transport">
-    <button aria-label="Restart" @click="seek(0)"><SkipBack/></button>
-    <button class="play" :disabled="!edit.master" :aria-label="playing?'Pause':'Play'" @click="toggle"><Pause v-if="playing"/><Play v-else/></button>
-    <button :aria-label="muted?'Unmute':'Mute'" @click="muted=!muted"><VolumeX v-if="muted"/><Volume2 v-else/></button>
+    <button title="Restart" aria-label="Restart" @click="seek(0)"><SkipBack/></button>
+    <button class="play" :title="playing?'Pause':'Play'" :disabled="!edit.master" :aria-label="playing?'Pause':'Play'" @click="toggle"><Pause v-if="playing"/><Play v-else/></button>
+    <button :title="muted?'Unmute':'Mute'" :aria-label="muted?'Unmute':'Mute'" @click="muted=!muted"><VolumeX v-if="muted"/><Volume2 v-else/></button>
     <b>{{elapsed.toFixed(2)}} <span>/ 15.00</span></b>
     <small>9:16 · 30 fps</small>
   </div>
@@ -103,17 +141,17 @@ defineExpose({seek,pause,toggle,elapsed});
     <div class="row"><Clapperboard/><div class="tracks">
       <div class="scale"><span v-for="i in [0,3,6,9,12]" :key="i">{{i}}s</span></div>
       <input type="range" min="0" max="15" step=".01" aria-label="Scrub timeline" :value="elapsed" @input="seek(($event.target as HTMLInputElement).valueAsNumber)"/>
-      <div class="cuts"><button v-for="(label,i) in ['Hook '+variant,'01','02','03','Outro']" :key="i" :class="{active:Math.min(4,Math.floor(elapsed/3))===i}" @click="pick(i)"><span>{{label}}</span>
+      <div class="cuts"><button v-for="(label,i) in ['Hook '+variant,'01','02','03','Outro']" :key="i" :class="{pinned:seq.pins?.includes(shotAt(i*3,variant)!),active:Math.min(4,Math.floor(elapsed/3))===i}" @click="pick(i)"><span>{{label}}</span>
       <small>{{seq.shots.some(s=>s.slot===shotAt(i*3,variant))?'Video':i===4?'CTA':'Art'}}</small></button></div>
       <i class="head" :style="{left:elapsed/15*100+'%'}"></i>
     </div></div>
-    <div class="row"><Captions/><div class="text-track"><button v-for="(cue,i) in seq.captions" :key="i" :style="{left:cue.startMs/150+'%',width:(cue.endMs-cue.startMs)/150+'%'}" @click="pause();seek(cue.startMs/1000);emit('caption',i)">{{cue.text}}</button><button v-if="seq.cta" style="left:80%;width:20%" @click="pick(4)">{{seq.cta}}</button></div></div>
+    <div class="row"><Captions/><div class="text-track"><button v-for="(cue,i) in seq.captions" :key="i" class="movable" :title="cue.text" @pointerdown="beginCaption($event,i)" @pointermove="shiftCaption" @pointerup="finishCaption" @pointercancel="finishCaption" @lostpointercapture="finishCaption" :style="{left:cue.startMs/150+'%',width:(cue.endMs-cue.startMs)/150+'%'}" @click="pause();seek(cue.startMs/1000);emit('caption',i)">{{cue.text}}</button><button v-if="seq.cta" style="left:80%;width:20%" @click="pick(4)">{{seq.cta}}</button></div></div>
     <div class="row"><Music2/><button class="wave" aria-label="Edit audio" @click="emit('audio')"><i v-for="(v,i) in levels" :key="i" :style="{height:Math.max(4,v)+'%'}"/><b>{{seq.intro?introRole+' → ':''}}Master · {{edit.cue.toFixed(2)}}s</b></button></div>
   </div>
  </div>
 </template>
 <style scoped>
-.monitor{min-width:0;display:grid;grid-template-rows:minmax(370px,1fr) auto auto;container-type:inline-size}
+.monitor{min-width:0;display:grid;grid-template-rows:minmax(260px,1fr) auto auto;container-type:inline-size}
 .stage{display:grid;place-items:center;position:relative;background:radial-gradient(var(--input) .8px,transparent 1px) 0 0/14px 14px,var(--muted);container-type:size;isolation:isolate;overflow:hidden}
 .screen{position:relative;overflow:hidden;height:min(calc(100cqh - 34px),151cqw);aspect-ratio:9/16;box-shadow:0 12px 30px #04092035,0 1px 5px #05092038;container-type:inline-size;cursor:pointer}
 .screen img,.screen video,.empty,.border-frame,.shimmer{width:100%;height:100%;position:absolute;inset:0;user-select:none;pointer-events:none}
@@ -121,6 +159,7 @@ defineExpose({seek,pause,toggle,elapsed});
 .shimmer{background:linear-gradient(112deg,#08152ed9 25%,#4a68aede 50%,#08152ed9 75%);background-size:300% 100%;animation:slide 2s infinite linear}
 @keyframes slide{from{background-position:100%}to{background-position:0}}
 .border-frame{border:1.48cqw solid #45dcc2;box-shadow:inset 0 0 0 .4cqw #101f3e}
+.border-frame.footage{box-shadow:none}
 .border-frame.framed{inset:5%;width:90%;height:90%;border:.5cqw solid #fffd;box-shadow:none}
 .subtitle{position:absolute;translate:-50% -50%;width:max-content;max-width:79%;text-align:center;left:50%;font:700 5.4cqw/1.16 'DejaVu Sans',sans-serif;color:white;overflow-wrap:anywhere;-webkit-text-stroke:.75cqw #0a1018;paint-order:stroke fill;animation:fade .1s}
 .subtitle.pulse{color:#d8f85b;font-size:5.95cqw;animation:pop .16s}
@@ -141,8 +180,8 @@ defineExpose({seek,pause,toggle,elapsed});
 .transport b{font-size:12px;font-variant-numeric:tabular-nums;margin-left:8px}.transport span,.transport small{color:var(--muted-foreground);font-weight:550}
 .transport small{margin-left:auto;font-size:11px}
 .transport .play{border-radius:50%;background:var(--primary);color:var(--primary-foreground);width:32px;height:32px}
-.timeline{display:grid;gap:5px;padding:10px 18px 15px 14px;min-width:0;--accent-blue:color-mix(in srgb,#518ffe 17%,var(--card))}
-.row{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:10px;color:var(--muted-foreground)}
+.timeline{align-content:start;display:grid;gap:5px;padding:10px 18px 15px 14px;min-width:0;--accent-blue:color-mix(in srgb,#518ffe 17%,var(--card))}
+.timeline .row{padding:0;margin:0;border:0;display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:10px;color:var(--muted-foreground)}
 .tracks,.text-track,.wave{position:relative;min-width:0}
 .scale,.cuts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
 .scale{font:10px/20px monospace;background:repeating-linear-gradient(90deg,var(--input) 0 1px,transparent 1px 3.333%) left bottom /100% 4px no-repeat}
@@ -151,10 +190,13 @@ defineExpose({seek,pause,toggle,elapsed});
 .tracks:focus-within .scale{outline:1px solid var(--ring)}
 .cuts button{background:var(--accent-blue);padding:4px 5px;font-size:11px;color:var(--foreground);border-radius:5px;flex-direction:column;gap:1px;line-height:1.4;overflow:hidden}
 .cuts button:first-child{background:color-mix(in srgb,#9953fd 19%,var(--card))}
+.cuts .pinned{border-bottom:3px solid var(--primary)}
 .cuts .active{box-shadow:inset 0 0 0 1px var(--ring)}
 .cuts small{font-weight:500;opacity:.8}
 .head{position:absolute;width:2px;background:#f05465;top:15px;bottom:-67px;pointer-events:none;z-index:1}
 .head:before{content:'';position:absolute;left:-4px;top:-3px;border:5px solid transparent;border-top:8px solid #f05465}
+.movable{touch-action:pan-y;cursor:grab;user-select:none}
+.movable:active{cursor:grabbing;box-shadow:inset 0 0 0 1px var(--ring)}
 .text-track{height:23px;background:var(--muted);border-radius:5px}
 .text-track button{position:absolute;background:color-mix(in srgb,#fbb323 27%,var(--card));border-radius:4px;font-size:10px;min-height:0;height:100%;display:block;padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--foreground);border-right:1px solid var(--card)}
 button.wave{gap:1px;height:34px;background:color-mix(in srgb,#14af98 20%,var(--card));color:var(--foreground);padding:0 4px;border-radius:4px}

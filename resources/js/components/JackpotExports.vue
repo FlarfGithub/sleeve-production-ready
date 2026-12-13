@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref,watch,computed} from 'vue';
-import {Download, Link, RefreshCw, Film, CopyPlus} from '@lucide/vue';
+import {ClipboardCheck,Copy,Download, Link, RefreshCw, Film, CopyPlus} from '@lucide/vue';
 import type {RenderProject, StudioDraft} from '@/lib/jackpotStudio';
 import {request} from '@/lib/session';
 import {tr} from '@/lib/i18n';
@@ -9,6 +9,20 @@ const emit=defineEmits<{fork:[Omit<StudioDraft,'variant'>]}>();
 const chosen=ref<number>(),links=ref<Record<number,string>>({}),error=ref(''),waiting=ref(false);
 watch(()=>props.activeId,id=>{chosen.value=id});
 const project=computed(()=>props.projects.find(p=>p.project_id===chosen.value)??props.projects[0]);
+const seq=computed(()=>project.value?.edit?.sequence);
+const copied=ref(false);
+const checks=ref<Record<number,string[]>>({});
+const checklist=computed(()=>[
+ tr('Text and framing','Text și încadrare','Texto y encuadre','Texte et cadrage'),
+ tr('Music rights and timing','Drepturi și sincronizare','Derechos y sincronización','Droits et synchronisation'),
+ tr('Caption and destination','Descriere și destinație','Descripción y destino','Description et destination'),
+]);
+watch(project,p=>{copied.value=false;if(p)checks.value[p.project_id]??=[]},{immediate:true});
+async function copyPost(){
+ if(!seq.value?.copy)return;
+ try{await navigator.clipboard.writeText(seq.value.copy);copied.value=true}
+ catch{error.value=tr('Select the caption to copy it.','Selectează descrierea pentru a o copia.','Selecciona la descripción.','Sélectionnez la description.')}
+}
 const hasText=computed(()=>project.value?.edit?.sequence?.captions?.length||project.value?.edit?.sequence?.cta);
 async function update(job?:number){
  if(waiting.value)return;
@@ -27,7 +41,7 @@ async function update(job?:number){
   <div class="bar">
    <strong><Film/>{{tr('Exports','Exporturi','Exportaciones','Exports')}}</strong>
    <select v-if="project" :value="project.project_id" @change="chosen=Number(($event.target as HTMLSelectElement).value)" aria-label="Export history">
-    <option v-for="p in projects" :key="p.project_id" :value="p.project_id">#{{p.project_id}} · {{p.status}}</option>
+    <option v-for="p in projects" :key="p.project_id" :value="p.project_id">#{{p.project_id}} {{p.draftVersion?' · v'+p.draftVersion:''}} · {{p.status}}</option>
    </select>
    <button v-if="project?.edit" @click="emit('fork',project.edit)"><CopyPlus/>{{tr('Edit a copy','Editează o copie','Editar copia','Modifier une copie')}}</button>
    <button :disabled="waiting" @click="update()" aria-label="Refresh exports"><RefreshCw/></button>
@@ -51,10 +65,20 @@ async function update(job?:number){
    </article>
   </div>
   <small v-else>{{tr('Private MP4 · 1080 × 1920 · 15s','MP4 privat · 1080 × 1920 · 15s','MP4 privado · 1080 × 1920 · 15s','MP4 privé · 1080 × 1920 · 15s')}}</small>
+  <div v-if="project?.status==='completed'&&seq" class="handoff">
+    <strong><ClipboardCheck/>{{seq.placement??'Reels'}}</strong>
+    <label v-for="check in checklist" :key="check"><input type="checkbox" v-model="checks[project.project_id]" :value="check"/>{{check}}</label>
+    <div v-if="seq.copy"><p>{{seq.copy}}</p><button @click="copyPost" aria-label="Copy post caption"><ClipboardCheck v-if="copied"/><Copy v-else/></button></div>
+   </div>
  </div>
 </template>
 <style scoped>
 .exports{border-top:1px solid var(--border);padding:12px 16px;display:grid;gap:12px;min-width:0}
+.handoff,.handoff label,.handoff>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+.handoff label{margin-inline:5px}
+.handoff>div{flex-basis:100%;background:var(--muted);border-radius:8px;padding:5px 10px}
+.handoff p{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.handoff label input[type=checkbox]{width:15px;accent-color:var(--primary)}
 .bar,.formats{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .bar strong{margin-right:auto}.bar select{width:auto;max-width:175px}
 .outputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}

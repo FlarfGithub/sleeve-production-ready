@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 /** Bounded edit operations shared by drafts, preview and the private render queue. */
 final class StudioSequence
 {
+    public const SIZES = ['vertical'=>[1080,1920], 'feed'=>[1080,1350], 'square'=>[1080,1080], 'wide'=>[1920,1080], 'canvas'=>[1080,1920]];
     public const VIDEO = ['phone_clip', 'music_video', 'bts'];
     public const INTRO = ['voice_note', 'early_demo'];
     private const SHOT = 'array:slot,assetId,sourceInMs,fit,focus';
@@ -18,7 +19,20 @@ final class StudioSequence
     {
         $text = ['required', 'string', 'max:42', 'not_regex:/[{}\\\\\x00-\x1f]/u'];
         return [
-            'sequence' => 'sometimes|required|array:shots,intro,captions,cta,style,position,batch,revision',
+            'sequence' => 'sometimes|required|array:shots,intro,captions,cta,style,position,batch,revision,pins,placement,copy,burn,turns,profile,posterMs',
+            'sequence.pins' => 'sometimes|array|list|max:5',
+            'sequence.pins.*' => 'required|string|distinct|in:a,b,one,two,three',
+            'sequence.placement' => 'sometimes|in:Reels,Shorts,TikTok,Feed,YouTube,Canvas',
+            'sequence.profile' => 'sometimes|in:'.implode(',',array_keys(self::SIZES)),
+            'sequence.posterMs' => 'sometimes|integer:strict|between:0,14950',
+            'sequence.copy' => 'sometimes|nullable|string|max:500',
+            'sequence.burn' => 'sometimes|boolean:strict',
+            'sequence.turns' => 'sometimes|array|list|max:8',
+            'sequence.turns.*' => 'array:brief,scope,reason,provider',
+            'sequence.turns.*.brief' => 'required|string|max:800',
+            'sequence.turns.*.reason' => 'required|string|max:300',
+            'sequence.turns.*.scope' => 'required|in:all,ending,opening,music,style',
+            'sequence.turns.*.provider' => 'required|in:local,gemini',
             'sequence.shots' => 'sometimes|array|list|max:5',
             'sequence.shots.*' => self::SHOT,
             'sequence.shots.*.slot' => 'required|distinct:strict|in:a,b,one,two,three',
@@ -36,11 +50,22 @@ final class StudioSequence
             'sequence.captions.*.startMs' => 'required|integer:strict|between:0,11800',
             'sequence.captions.*.endMs' => 'required|integer:strict|between:200,12000',
             'sequence.cta' => ['sometimes', 'nullable', 'string', 'max:30', $text[3]],
-            'sequence.style' => 'required_with:sequence|in:clean,pulse,type',
+            'sequence.style' => 'required_with:sequence|in:clean,pulse,type,words',
             'sequence.position' => 'required_with:sequence|in:top,middle,bottom',
             'sequence.batch' => 'sometimes|boolean:strict',
             'sequence.revision' => 'sometimes|integer:strict|min:1',
         ];
+    }
+
+    public static function checkPins(array $previous, array $next): void
+    {
+        $before = collect($previous['shots'] ?? [])->keyBy('slot');
+        $after = collect($next['shots'] ?? [])->keyBy('slot');
+        foreach (array_intersect($previous['pins'] ?? [], $next['pins'] ?? []) as $slot) {
+            if ($before->get($slot) != $after->get($slot)) {
+                throw ValidationException::withMessages(['sequence.pins' => 'Unpin the shot before replacing it.']);
+            }
+        }
     }
 
     public static function validate(int $release, int $artist, array $data): ?array
@@ -96,8 +121,25 @@ final class StudioSequence
     public static function apply(array $timeline, array $data, array $verified): array
     {
         $seq = $data['sequence'];
+        $profile = $seq['profile'] ?? 'vertical';
+        [$width,$height] = self::SIZES[$profile];
+        $timeline['canvas'] = ['width'=>$width,'height'=>$height,'fps'=>30,'profile'=>$profile];
         $timeline['sources'] = $verified['sources'];
         $timeline['edit'] = array_intersect_key($data, array_flip(['design','asset_selections','music_cues','sequence']));
+        // The private conversation stays on the draft, outside the render manifest.
+        unset($timeline['edit']['sequence']['turns']);
+        if ($profile === 'canvas') {
+            $cover = $data['asset_selections']['cover']['id'];
+            $timeline['durationMs'] = 6000;
+            $timeline['design'] = ['zoom'=>100,'layout'=>'inset','palette'=>$data['design']['palette']];
+            $timeline['variants'] = [['id'=>'A','opening'=>[
+                'startMs'=>0,'durationMs'=>6000,'assetId'=>$cover,'fit'=>'contain','sourceInMs'=>0,'effect'=>'loop',
+            ]]];
+            $timeline['sharedBody'] = ['segments'=>[],'cta'=>['text'=>'']];
+            $timeline['captions'] = [];
+            $timeline['audio']['muted'] = true;
+            return $timeline;
+        }
         $timeline['captions'] = $seq['captions'] ?? [];
         $timeline['sharedBody']['cta']['text'] = $seq['cta'] ?? '';
         if (isset($seq['intro'])) {

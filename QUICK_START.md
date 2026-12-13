@@ -36,6 +36,7 @@ Pentru fișiere mari folosește în locul comenzii de mai sus `composer dev:medi
 | Album privat în cont | `/workspace/albums` |
 | Site-ul artistului | `/workspace/artist` |
 | Album în browser | `/album-demo` |
+| [Jackpot Studio](docs/jackpot-studio.md) cu montaj și export privat | `/workspace#release-jackpot` |
 | Două clipuri MP4 montate local | `/jackpot-demo` |
 | Reclame cu filmări generate prin API fal, dacă au fost importate | `/demo` → Jackpot (vezi `docs/demo-ai-video.md`) |
 

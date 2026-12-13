@@ -17,6 +17,20 @@ class AlbumEngineTest extends TestCase
 
     private const ROOT = '/api/v1/albums';
 
+    public function test_failed_preview_does_not_leave_a_duplicate_draft_on_retry(): void
+    {
+        $this->actingAs($owner = User::factory()->create());
+        $details = ['title' => 'Echo', 'artist' => 'Mira', 'release_type' => 'single'];
+        $disk = Storage::disk('local');
+        Storage::shouldReceive('disk')->with('local')->once()->andThrow(new \RuntimeException('Storage unavailable'));
+        Storage::shouldReceive('disk')->with('local')->andReturn($disk);
+
+        $this->postJson('/api/workspace/albums', $details)->assertServerError();
+        $this->assertDatabaseMissing('albums', ['user_id' => $owner->id]);
+        $this->postJson('/api/workspace/albums', $details)->assertCreated();
+        $this->getJson('/api/workspace/albums')->assertJsonCount(1, 'data');
+    }
+
     public function test_album_upgrade_preserves_old_records_and_allows_creation_of_each_format(): void
     {
         $this->actingAs($owner = User::factory()->create());

@@ -48,23 +48,25 @@ class VideoRenderService
         File::makeDirectory($temp, 0700);
         try {
             // Separate encodes keep prediction and rate control from crossing the A/B boundary.
-            $ass = StudioCaptions::ass($data);
+            $canvas = $data['canvas'] ?? ['width'=>1080,'height'=>1920];
+            $loop = ($canvas['profile'] ?? '') === 'canvas';
+            $ass = $loop ? null : StudioCaptions::ass($data);
             if ($ass !== null) File::put("$temp/captions.ass", $ass);
             $cursor = 0;
             $list = [];
             foreach ($segments as $index => $segment) {
-                if ($segment['startMs'] !== $cursor || ($index === 0 && $segment['durationMs'] !== 3000)) {
+                if ($segment['startMs'] !== $cursor || ($index === 0 && $segment['durationMs'] !== ($loop ? 6000 : 3000))) {
                     throw new RuntimeException('Non-contiguous Jackpot timeline');
                 }
                 $asset = $assets->get($segment['assetId']) ?? throw new RuntimeException('Visual asset unavailable');
-                $this->encodeSegment($asset, $segment, "$temp/$index.mp4", $data['design'] ?? [], $ass !== null);
+                $this->encodeSegment($asset, $segment, "$temp/$index.mp4", $data['design'] ?? [], $ass !== null, $canvas);
                 $list[] = "file $index.mp4";
                 $cursor += $segment['durationMs'];
                 if ($progressCallback) {
                     $progressCallback((int) ($cursor / 200));
                 }
             }
-            if ($cursor !== 15000 || $data['durationMs'] !== $cursor) {
+            if ($cursor !== ($loop ? 6000 : 15000) || $data['durationMs'] !== $cursor) {
                 throw new RuntimeException('Incomplete Jackpot timeline');
             }
             File::put("$temp/list.txt", implode("\n", $list)."\n");
@@ -79,20 +81,21 @@ class VideoRenderService
                 $mix = [
                     '-ss', (string) ($intro['sourceInMs']/1000), '-t', '3', '-protocol_whitelist', 'file',
                     '-i', $disk->path($recording->object_key), '-filter_complex',
-                    "[1:a]asetpts=PTS-STARTPTS,volume='if(lt(t,3),$duck,1)':eval=frame[m];"
+                    "[1:a]aresample=48000,asetnsamples=n=480:p=0,asetpts=PTS-STARTPTS,volume='if(lt(t,3),$duck,1)':eval=frame[m];"
                     ."[2:a]asetpts=PTS-STARTPTS,volume=$gain,afade=t=out:st=2.94:d=0.06[v];"
                     .'[m][v]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.97:level=0:latency=1[out]',
                     '-map', '0:v:0', '-map', '[out]',
                 ];
             }
-            $this->ffmpeg([
+            $this->ffmpeg($loop ? ['-i',"$temp/0.mp4",'-an','-c:v','copy','-movflags','+faststart',$path] : [
                 '-f', 'concat', '-i', "$temp/list.txt",
                 '-ss', (string) ($audio['sourceInMs'] / 1000), '-protocol_whitelist', 'file', '-i', $disk->path($master->object_key),
                 ...$mix, '-t', '15', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
                 '-movflags', '+faststart', $path,
             ]);
-            $duration = $this->validateExport($path);
-            $this->ffmpeg(['-ss', '1.5', '-i', $path, '-frames:v', '1', '-q:v', '2', "$temp/poster.jpg"]);
+            $duration = $this->validateExport($path, $canvas, $loop);
+            $poster = $loop ? 1.5 : ($data['edit']['sequence']['posterMs'] ?? 1500)/1000;
+            $this->ffmpeg(['-ss', (string)$poster, '-i', $path, '-frames:v', '1', '-q:v', '2', "$temp/poster.jpg"]);
             $key = "exports/{$timeline->project_id}/variant_{$variantId}_{$token}";
             if (!$disk->putFileAs(dirname($key), "$temp/poster.jpg", basename($key).'_poster.jpg', 'private') ||
                 !$disk->putFileAs(dirname($key), $path, basename($key).'.mp4', 'private')) {
@@ -108,19 +111,21 @@ class VideoRenderService
         }
     }
 
-    private function encodeSegment(object $asset, array $segment, string $path, array $design, bool $captions): void
+    private function encodeSegment(object $asset, array $segment, string $path, array $design, bool $captions, array $canvas): void
     {
+        $w = (int)$canvas['width'];
+        $h = (int)$canvas['height'];
         $still = str_starts_with($asset->mime_type, 'image/');
         $input = $still ? ['-loop', '1', '-framerate', '30'] : ['-ss', (string) ($segment['sourceInMs'] / 1000)];
         $focus = (int) ($segment['focus'] ?? 50);
         $filters = $segment['fit'] === 'cover'
-            ? "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:(iw-ow)*$focus/100:(ih-oh)/2"
-            : 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2';
+            ? "scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h:(iw-ow)*$focus/100:(ih-oh)/2"
+            : "scale=$w:$h:force_original_aspect_ratio=decrease,pad=$w:$h:(ow-iw)/2:(oh-ih)/2";
         $filters .= ',setsar=1,fps=30,format=yuv420p';
         if ($design && $still) {
             // zoompan produces the entire shot from one decoded cover frame.
             $input = [];
-            $filters = $this->sleeveFilters($segment, $design);
+            $filters = $this->sleeveFilters($segment, $design, $w, $h);
         } elseif (($segment['effect'] ?? null) === 'zoom_slow') {
             // The accent frame distinguishes even a completely uniform cover or video.
             $filters .= ",zoompan=z='1+on*0.0015':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30,drawbox=color=0x45dcc2:t=16";
@@ -137,16 +142,20 @@ class VideoRenderService
         ], dirname($path));
     }
 
-    private function sleeveFilters(array $segment, array $design): string
+    private function sleeveFilters(array $segment, array $design, int $w, int $h): string
     {
         $matte = match ($design['palette']) {
             'ink' => '101f3e', 'mint' => 'a2eed8', 'ice' => 'd8eaff', 'rose' => 'ffc5c3',
         };
         // Work at 2x in 4:4:4 to reduce rounding jitter during the slow pan.
+        $dw = $w*2;
+        $dh = $h*2;
+        $iw = (int) ($dw*0.8);
+        $ih = (int) ($dh*0.8);
         $base = match ($design['layout']) {
-            'inset' => 'scale=1728:3072:force_original_aspect_ratio=decrease',
-            'fit' => 'scale=2160:3840:force_original_aspect_ratio=decrease',
-            'fill' => "crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=2160:3840",
+            'inset' => "scale=$iw:$ih:force_original_aspect_ratio=decrease",
+            'fit' => "scale=$dw:$dh:force_original_aspect_ratio=decrease",
+            'fill' => "crop='min(iw,ih*$w/$h)':'min(ih,iw*$h/$w)',scale=$dw:$dh",
         };
         $frames = (int) ($segment['durationMs'] * 30 / 1000);
         $alternate = ($segment['effect'] ?? null) === 'pull_back';
@@ -163,14 +172,15 @@ class VideoRenderService
             $progress = "(1-cos(PI*(on+$offset)/269))/2";
         }
         $scale = "$zoom*($from+($to-$from)*$progress)/10000";
-        $filters = "$base,format=yuv444p,pad=2160:3840:(ow-iw)/2:(oh-ih)/2:color=0x$matte,setsar=1"
-            .",zoompan=z='$scale':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=$frames:s=1080x1920:fps=30,format=yuv420p";
+        if (($segment['effect'] ?? '') === 'loop') $scale = '1+0.055*(1-cos(2*PI*on/179))';
+        $filters = "$base,format=yuv444p,pad=$dw:$dh:(ow-iw)/2:(oh-ih)/2:color=0x$matte,setsar=1"
+            .",zoompan=z='$scale':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=$frames:s={$w}x{$h}:fps=30,format=yuv420p";
 
         if (($segment['effect'] ?? null) === 'framed') {
-            return $filters.',drawbox=x=54:y=96:w=972:h=1728:color=white@0.85:t=5';
+            return $filters.',drawbox=x=iw*0.05:y=ih*0.05:w=iw*0.9:h=ih*0.9:color=white@0.85:t=5';
         }
 
-        return $filters.($alternate ? ',drawbox=color=0x45dcc2:t=16,drawbox=x=16:y=16:w=1048:h=1888:color=0x101f3e:t=4' : '');
+        return $filters.($alternate ? ',drawbox=color=0x45dcc2:t=16,drawbox=x=16:y=16:w=iw-32:h=ih-32:color=0x101f3e:t=4' : '');
     }
 
     private function ffmpeg(array $args, ?string $directory = null): void
@@ -180,17 +190,18 @@ class VideoRenderService
         $process->run([config('media.ffmpeg'), '-nostdin', '-v', 'error', '-xerror', '-filter_threads', '2', ...$args])->throw();
     }
 
-    private function validateExport(string $path): int
+    private function validateExport(string $path, array $canvas, bool $loop): int
     {
         $probe = Process::timeout(30)->run([config('media.ffprobe'), '-v', 'error', '-show_streams', '-of', 'json', $path])->throw();
         $streams = array_column(json_decode($probe->output(), true, flags: JSON_THROW_ON_ERROR)['streams'], null, 'codec_type');
         $video = $streams['video'] ?? [];
         $audio = $streams['audio'] ?? [];
         $duration = (int) round(($video['duration'] ?? 0) * 1000);
-        if ($duration !== 15000 || abs(($audio['duration'] ?? 0) - 15) > 0.03 ||
-            ($video['codec_name'] ?? null) !== 'h264' || ($audio['codec_name'] ?? null) !== 'aac' ||
-            $video['width'] !== 1080 || $video['height'] !== 1920 || $video['avg_frame_rate'] !== '30/1' ||
-            (int) ($video['nb_frames'] ?? 0) !== 450) {
+        if ($duration !== ($loop ? 6000 : 15000)
+            || ($loop ? isset($streams['audio']) : (abs(($audio['duration'] ?? 0) - 15) > 0.03 || ($audio['codec_name'] ?? null) !== 'aac'))
+            || ($video['codec_name'] ?? null) !== 'h264'
+            || $video['width'] !== $canvas['width'] || $video['height'] !== $canvas['height'] || $video['avg_frame_rate'] !== '30/1'
+            || (int) ($video['nb_frames'] ?? 0) !== ($loop ? 180 : 450)) {
             throw new RuntimeException('Invalid Jackpot export streams or duration');
         }
         return $duration;

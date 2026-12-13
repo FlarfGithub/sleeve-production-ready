@@ -40,7 +40,8 @@ final class ProjectStatusService
             $status = $variants->contains(fn ($v) => in_array($v['status'], ['queued', 'running'], true)) ? 'analyzing' :
                 ($variants->isNotEmpty() && $variants->every(fn ($v) => $v['status'] === 'completed') ? 'completed' : 'failed');
             $data = json_decode($timeline?->timeline_data ?? '{}', true);
-            return ['edit'=>$data['edit'] ?? null, 'project_id' => $project->id, 'release_id' => $project->release_id, 'status' => $status,
+            return ['edit'=>$data['edit'] ?? null, 'draftVersion'=>$data['draftVersion'] ?? null,
+                'project_id' => $project->id, 'release_id' => $project->release_id, 'status' => $status,
                 'recipe_type' => $timeline?->recipe_type, 'variants' => $variants];
         });
     }

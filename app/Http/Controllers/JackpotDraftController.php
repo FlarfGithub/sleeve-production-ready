@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 final class JackpotDraftController extends Controller
 {
-    private function revisions(int $releaseId): array
+    public static function revisions(int $releaseId): array
     {
         $raw = DB::table('jackpot_drafts')->where('release_id', $releaseId)->value('settings');
         if (!$raw) return [];
@@ -39,7 +39,7 @@ final class JackpotDraftController extends Controller
     public function update(Request $request, int $releaseId): JsonResponse
     {
         $draft = $request->validate([
-            'variant' => 'required|string|in:A,B',
+            'variant' => $request->input('sequence.batch') === true ? 'required|string|in:A,B,C' : 'required|string|in:A,B',
             'design' => 'required|array:layout,zoom,palette',
             'music_cues' => 'required|array:chorus_start_ms',
             'music_cues.chorus_start_ms' => 'required|integer:strict|min:0|max:3600000',
@@ -57,6 +57,8 @@ final class JackpotDraftController extends Controller
                 409, 'Draft changed in another tab. Reload before saving.');
             $parent = $version['parent'] ?? $last;
             abort_if($parent && !in_array($parent, array_column($history, 'version'), true), 409, 'Revision no longer available.');
+            $base = collect($history)->firstWhere('version', $parent);
+            StudioSequence::checkPins($base['draft']['sequence'] ?? [], $draft['sequence'] ?? []);
             if (($history[0]['draft'] ?? null) != $draft) {
                 array_unshift($history, ['version'=>$last+1,'parent'=>$parent ?: null,'draft'=>$draft]);
                 $history = array_slice($history, 0, 15);

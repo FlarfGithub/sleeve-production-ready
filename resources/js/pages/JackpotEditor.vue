@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import {computed,ref,watch,onMounted,onBeforeUnmount,nextTick} from 'vue';
-import {Sparkles, Film, Type, AudioLines, SlidersHorizontal, History, Undo2,Redo2,Maximize,Minimize,Save,Clapperboard,ArrowUp,Plus,Trash2,Check,LockKeyhole,LockKeyholeOpen,ArrowUpRight,LoaderCircle, WandSparkles,Scissors,Mic,Layers3, ChevronDown, ChevronUp} from '@lucide/vue';
+import {Send,Pin,PinOff,Play,Sparkles, Film, Type, AudioLines, SlidersHorizontal, History, Undo2,Redo2,Maximize,Minimize,Save,Clapperboard,ArrowUp,Plus,Trash2,Check,ArrowUpRight,LoaderCircle, WandSparkles,Scissors,Mic,Layers3, ChevronDown, ChevronUp} from '@lucide/vue';
 import {request} from '@/lib/session';
 import {tr,locale} from '@/lib/i18n';
-import {createEditor, cueLimit, layouts,palettes} from '@/lib/jackpotEditor';
-import {defaultSequence,proposalEdit,captionError,withShot,slotTimes,slots,asEdit,asDraft,sampleLevels,type StudioEdit,type StudioDraft,type Scope,type Media,type Sequence,type Shot,type Slot,type Plan,type Evidence,type RenderProject} from '@/lib/jackpotStudio';
+import {createEditor, layouts,palettes} from '@/lib/jackpotEditor';
+import {moveCaption,concepts,automaticEdit,respectPins,filmShots,diaryShots,placements,type Turn,type Concept,defaultSequence,proposalEdit,captionError,withShot,slotTimes,slots,asEdit,asDraft,sampleLevels,type StudioEdit,type StudioDraft,type Scope,type Media,type Sequence,type Shot,type Slot,type Plan,type Evidence,type RenderProject} from '@/lib/jackpotStudio';
 import {groupCaptionWords,type CaptionCue} from '@/lib/captions';
 import JackpotMonitor from '@/components/JackpotMonitor.vue';
 import JackpotExports from '@/components/JackpotExports.vue';
@@ -24,26 +24,31 @@ const monitor=ref<InstanceType<typeof JackpotMonitor>>();
 const expanded=ref(false),variant=ref<'A'|'B'|'C'>('A'),slot=ref<Slot>('b');
 const busy=ref(''),error=ref(''),notice=ref(''),searching=ref(false);
 const draftUrl=api+'/draft?studio=1';
-const tab=ref<'create'|'media'|'text'|'audio'|'style'|'versions'>('create');
+const tab=ref<'create'|'media'|'text'|'audio'|'style'|'versions'|'export'>('create');
 const tabs=computed(()=>({
- create:[Sparkles,tr('Create','Creează','Crear','Créer')],media:[Film,'Media'],text:[Type,tr('Text','Text','Texto','Texte')],audio:[AudioLines,'Audio'],style:[SlidersHorizontal,tr('Style','Stil','Estilo','Style')],versions:[History,tr('History','Istoric','Historial','Historique')]
+ create:[Sparkles,tr('Create','Creează','Crear','Créer')],media:[Film,'Media'],text:[Type,tr('Text','Text','Texto','Texte')],audio:[AudioLines,'Audio'],style:[SlidersHorizontal,tr('Style','Stil','Estilo','Style')],export:[Send,t('Export','Export')],versions:[History,tr('History','Istoric','Historial','Historique')]
 } as const));
 const pane=ref<HTMLDivElement>();
 watch(tab,()=>{if(pane.value)pane.value.scrollTop=0});
 const evidence=ref<Evidence>(),analysisError=ref(false),clipId=ref(0);
 const masters=computed(()=>props.assets.filter(a=>['master','mastered'].includes(a.role)&&(a.duration_ms??0)>=15000));
 const covers=computed(()=>props.assets.filter(a=>a.role==='cover'));
-const videos=computed(()=>props.assets.filter(a=>['phone_clip','music_video','bts'].includes(a.role)));
-const recordings=computed(()=>props.assets.filter(a=>['voice_note','early_demo'].includes(a.role)));
+const videos=computed(()=>props.assets.filter(a=>['phone_clip','music_video','bts'].includes(a.role)&&(a.duration_ms??0)>=3000));
+const recordings=computed(()=>props.assets.filter(a=>['voice_note','early_demo'].includes(a.role)&&(a.duration_ms??0)>=3000));
 const media=(id:number)=>props.assets.find(a=>a.id===id);
 const seconds=(id:number)=>(media(id)?.duration_ms??0)/1000;
-const maxCue=computed(()=>cueLimit(seconds(edit.value.master)));
+const maxCue=computed(()=>Math.max(0,(media(edit.value.master)?.duration_ms??0)-15000)/1000);
 const shot=computed(()=>seq.value.shots.find(s=>s.slot===slot.value));
 const intro=computed(()=>seq.value.intro);
 const ready=computed(()=>!!edit.value.master&&!!edit.value.cover&&masters.value.some(a=>a.id===edit.value.master)&&covers.value.some(a=>a.id===edit.value.cover));
 const invalid=computed(()=>captionError(seq.value.captions)||seq.value.captions.length>16||/[{}\\\r\n]/.test(seq.value.cta??'')||edit.value.cue>maxCue.value||
  [...seq.value.shots,...(intro.value?[intro.value]:[])].some(s=>s.sourceInMs+3000>seconds(s.assetId)*1000+.01));
-const draft=computed(()=>asDraft(edit.value,variant.value==='B'?'B':'A'));
+const pinned=computed(()=>seq.value.pins??[]);
+const locked=computed(()=>pinned.value.includes(slot.value));
+function pin(){
+ sequence({pins:locked.value?pinned.value.filter(s=>s!==slot.value):[...pinned.value,slot.value]});
+}
+const draft=computed(()=>asDraft(edit.value,variant.value));
 const baseline=ref(JSON.stringify(edit.value));
 const isDirty=()=>baseline.value!==JSON.stringify(edit.value);
 defineExpose({isDirty});
@@ -73,7 +78,7 @@ watch([()=>props.masterId,()=>props.coverId],initialSources);
 async function loadDraft(){
  const data=await request<Saved>(draftUrl,'GET',undefined,lifetime.signal);
  saved.value=data;parent.value=data.version||undefined;
- if(data.draft){editor.reset(asEdit(data.draft));variant.value=data.draft.variant;baseline.value=JSON.stringify(edit.value)}
+ if(data.draft){editor.reset(asEdit(data.draft));variant.value=data.draft.variant;slot.value=variant.value==='A'?'a':'b';clipId.value=shot.value?.assetId??0;baseline.value=JSON.stringify(edit.value)}
  else initialSources();
 }
 onMounted(async()=>{
@@ -107,28 +112,60 @@ async function run(label:string,work:()=>Promise<void>){
  monitor.value?.pause();busy.value=label;notice.value=error.value='';
  try{await work()}catch(e){error.value=e instanceof Error?e.message:'Request failed.'}finally{busy.value=''}
 }
-function save(){
- if(!saved.value)return;
- return run(t('Saving…','Salvare…'),async()=>{
- const data=await request<Saved>(draftUrl,'PUT',{...draft.value,version:saved.value!.version,parent:parent.value},lifetime.signal);
+async function persist(){
+ if(!saved.value)throw new Error(t('Reload the draft first.','Reîncarcă schița.'));
+ editor.commit();
+ const data=await request<Saved>(draftUrl,'PUT',{...draft.value,version:saved.value.version,parent:parent.value},lifetime.signal);
  saved.value=data;parent.value=data.version;baseline.value=JSON.stringify(edit.value);
- notice.value=t('Draft saved','Schiță salvată')+' · v'+data.version;
+ return data.version;
+}
+function save(){
+ return run(t('Saving…','Salvare…'),async()=>{
+ notice.value=t('Draft saved','Schiță salvată')+' · v'+await persist();
  });
 }
 function fork(data:Omit<StudioDraft,'variant'>,version?:number){
- change(asEdit(data));parent.value=version??saved.value?.version;variant.value='A';monitor.value?.seek(0);tab.value='media';
+ if(busy.value)return;
+ const next=asEdit(data);
+ if(!version)next.sequence=respectPins(seq.value,next.sequence);
+ change(next);parent.value=version??(saved.value?.version||undefined);
+ variant.value='variant' in data?(data as StudioDraft).variant:'A';
+ slot.value=variant.value==='B'?'b':'a';clipId.value=shot.value?.assetId??0;
+ monitor.value?.pause();monitor.value?.seek(0);tab.value='media';
 }
-function render(localBatch=false){
- if(props.rendering||(!localBatch&&(!ready.value||invalid.value)))return;
+const exportMode=ref<'selected'|'all'>('all');
+const output=computed(()=>exportMode.value==='selected'?variant.value:seq.value.batch?'ABC':'AB');
+function review(){
+ tab.value='export';
+ nextTick(()=>pane.value?.scrollIntoView({block:'nearest'}));
+}
+function render(){
+ if(props.rendering||!ready.value||invalid.value||!saved.value)return;
+ const selected=output.value;
  return run(t('Preparing export…','Pregătesc exportul…'),async()=>{
- const body=localBatch?{mode:'automatic'}:draft.value;
- const result=await request<{project_id:number}>(api,'POST',{recipe_type:'moving_sleeve',...body},lifetime.signal);
+ const draftVersion=await persist();
+ const result=await request<{project_id:number}>(api,'POST',{recipe_type:'moving_sleeve',mode:'approved',draftVersion,output:selected},lifetime.signal);
  activeProject.value=result.project_id;await props.refresh();
- notice.value=t('Export','Export')+' #'+result.project_id;
+ notice.value=t('Private export','Export privat')+' #'+result.project_id+' · v'+draftVersion;
+ await nextTick();
+ if(!lifetime.signal.aborted)exportsView.value?.$el.scrollIntoView({block:'nearest'});
  });
 }
+const exportsView=ref<InstanceType<typeof JackpotExports>>();
+function alignFilm(){
+ const segment=shot.value;
+ if(!segment)return;
+ const origin=segment.sourceInMs-slotTimes[segment.slot]*1000;
+ if(origin<0||origin+12000>(media(segment.assetId)?.duration_ms??0)){
+   error.value=t('Choose a sync point with 12 full seconds from the opening.','Alege un punct cu 12 secunde complete de la intro.');return;
+ }
+ const alternate=seq.value.shots.find(s=>s.slot==='b');
+ const shots=filmShots(segment.assetId,origin).map(item=>({...item,fit:segment.fit,focus:segment.focus}));
+ if(alternate)shots.push(alternate);
+ sequence(respectPins(seq.value,{...seq.value,shots}));
+}
 function selectSlot(key:Slot|'end'){
- if(key==='end'){tab.value='text';return}
+ if(key==='end'){tab.value='text';nextTick(()=>ending.value?.focus());return}
  slot.value=key;tab.value='media';
  if(key==='a'||key==='b')variant.value=key==='a'?'A':'B';
  nextTick(()=>monitor.value?.seek(slotTimes[key]));
@@ -146,10 +183,16 @@ function updateIntro(id:number){
  sequence({intro:id?{assetId:id,sourceInMs:0,level:85}:undefined});monitor.value?.seek(0)
 }
 function setCue(value:number,commit=true){change({cue:Math.max(0,Math.min(maxCue.value,Math.round(value*1000)/1000))},commit)}
-const currentCaption=ref(0);
+const currentCaption=ref(0),ending=ref<HTMLInputElement>();
 function focusCaption(index:number){tab.value='text';currentCaption.value=index;monitor.value?.seek(seq.value.captions[index]?.startMs/1000||0)}
 function caption(index:number,patch:Partial<CaptionCue>,commit=true){
  sequence({captions:seq.value.captions.map((c,i)=>i===index?{...c,...patch}:c)},commit);
+}
+function slideCaption(index:number,time:number,commit:boolean){
+ if(busy.value||props.disabled)return;
+ const captions=moveCaption(seq.value.captions,index,time);
+ sequence({captions},commit);
+ if(commit)focusCaption(index);
 }
 function addCaption(text=''){
  const rows=seq.value.captions;
@@ -173,11 +216,51 @@ function useTranscript(){
  sequence({captions});focusCaption(0)
 }
 const mode=ref<'auto'|'chat'>('auto');
-const prompt=ref(''),scope=ref<Scope>('all'),locked=ref(false);
-const proposal=ref<{plan:Plan;scope:Scope;clip:number}>();
+const prompt=ref(''),scope=ref<Scope>('all');
+const ideas=computed(()=>concepts(props.assets,props.title));
+const conceptDetails=computed(()=>({
+ cover:[t('Moving sleeve','Copertă în mișcare'),t('Full artwork','Copertă intactă')+' #'+edit.value.cover],
+ title:[t('Title reveal','Titlu animat'),t('Words over artwork','Cuvinte pe copertă')+' · 0–3s'],
+ framed:[t('Framed sleeve','Copertă în ramă'),t('White frame on mint','Ramă albă pe mentă')],
+ voice_note:[t('Behind the line','Povestea piesei'),t('Voice over music','Voce pe muzică')+' #'+recordings.value.find(a=>a.role==='voice_note')?.id],
+ story:['Music Story',evidence.value?t('High energy','Energie ridicată')+' · '+evidence.value.cues[0].ms/1000+'s':t('Rose backdrop','Fundal roz')],
+ montage:[t('Release diary','Jurnal de lansare'),t('Phone or BTS','Telefon sau BTS')+' · '+diaryShots(props.assets).length+' × 3s'],
+ video:[t('Music video','Videoclip'),t('Continuous take','Cadru continuu')+' · 12s']
+}));
+let ideaBase:StudioEdit|undefined;
+const activeIdea=ref<Concept>();
+let appliedIdea:StudioEdit|undefined;
+watch(edit,current=>{
+ if(current!==appliedIdea){activeIdea.value=undefined;ideaBase=undefined}
+});
+function startIdea(kind:Concept){
+ ideaBase??=edit.value;
+ const next=automaticEdit(ideaBase,kind,props.assets,props.title,evidence.value?.cues[0]?.ms);
+ monitor.value?.pause();
+ change(next);
+ activeIdea.value=kind;appliedIdea=edit.value;
+ exportMode.value='selected';
+ variant.value=kind==='framed'?'C':'A';
+ slot.value='a';clipId.value=next.sequence.shots.find(s=>s.slot==='a')?.assetId??0;
+ nextTick(()=>{monitor.value?.seek(0);monitor.value?.toggle()});
+}
+const usedShots=computed(()=>seq.value.shots.filter(s=>!['a','b'].includes(s.slot)||output.value.includes(s.slot.toUpperCase())));
+const sourceList=computed(()=>[edit.value.master,edit.value.cover,seq.value.intro?.assetId,...usedShots.value.map(s=>s.assetId)]
+.filter((id,i,all)=>id&&all.indexOf(id)===i).map(id=>media(id!)).filter(a=>!!a));
+function localEnd(){
+ const brief=prompt.value.trim();
+ if(!brief||brief.length>30||/[{}\\\r\n]/.test(brief)){
+ error.value=t('Use up to 30 characters for the end card.','Scrie maximum 30 de caractere pe cardul final.');return;
+ }
+ const {layout,palette,cue}=edit.value;
+ proposal.value={scope:'ending',clip:0,local:true,plan:{layout,palette,cue:cue*1000,shot:null,position:seq.value.position,style:seq.value.style,cta:brief,reason:t('Only the last card changes.','Se schimbă doar cardul final.')}};
+}
+
+const proposal=ref<{plan:Plan;scope:Scope;clip:number;local?:boolean}>();
 watch([prompt,scope,clipId,mode,edit],()=>{proposal.value=undefined});
 function plan(){
  const target=mode.value==='auto'?'all':scope.value;
+ if(target==='opening'&&pinned.value.includes('b')){error.value=t('Unpin B in Media first.','Deblochează B în Media.');return}
  const {master,layout,palette}=edit.value,video=clipId.value;
  run(t('Directing…','Aleg montajul…'),async()=>{
  const result=await request<Plan>(api+'/plan','POST',{master,video:video||undefined,brief:mode.value==='auto'?'':prompt.value,scope:target,current:{layout,palette,style:seq.value.style}},lifetime.signal);
@@ -188,11 +271,12 @@ function acceptPlan(){
  if(!proposal.value)return;
  const {plan,scope,clip}=proposal.value;
  const result=proposalEdit(edit.value,plan,scope,clip);
- if(locked.value)result.sequence.shots=seq.value.shots;
- if(mode.value==='auto')result.sequence.batch=true;
+ const turn:Turn={brief:mode.value==='auto'?t('Automatic','Automat'):prompt.value.trim(),scope,provider:proposal.value.local?'local':'gemini',reason:plan.reason};
+ result.sequence.turns=[...(seq.value.turns??[]).slice(-7),turn];
+ prompt.value='';
  change(result);
  variant.value=scope==='opening'||scope==='all'?'B':variant.value;
- nextTick(()=>monitor.value?.seek(scope==='ending'?12:0));
+ monitor.value?.pause();nextTick(()=>monitor.value?.seek(scope==='ending'?12.5:0));
  proposal.value=undefined;
 }
 const templates=computed(()=>[
@@ -206,7 +290,7 @@ const templates=computed(()=>[
  {name:'Commentary',icon:Mic,detail:t('Music video + voice','Videoclip și voce'),kind:'commentary'},
 ]);
 function preset(kind:string){
- const next={...edit.value,sequence:{...defaultSequence(),revision:seq.value.revision,cta:seq.value.cta,captions:seq.value.captions}};
+ const next:StudioEdit={...edit.value,sequence:{...seq.value,intro:undefined,shots:[],batch:false}};
  const s=next.sequence;
  let tool:typeof tab.value='style';
  const voice=recordings.value.find(a=>a.role===(kind==='early_demo'?'early_demo':'voice_note'));
@@ -217,22 +301,21 @@ function preset(kind:string){
  if(kind==='video'||kind==='commentary'){
  const film=videos.value.find(a=>a.role==='music_video'&&seconds(a.id)>=12);
  if(!film){error.value=t('Add a music video of at least 12 seconds.','Încarcă un videoclip de minimum 12 secunde.');return}
- for(const [i,key] of slots.entries())s.shots=withShot(s,key,film.id,[0,7000,3000,6000,9000][i]);
+ const start=seconds(film.id)>=next.cue+12?Math.round(next.cue*1000):0;
+ s.shots=filmShots(film.id,start);
+ next.cue=start/1000;slot.value='a';
  clipId.value=film.id;tool='media';
  }
  if(kind==='montage'){
  const bts=videos.value.filter(a=>a.role!=='music_video');
  if(!bts.length){error.value=t('Add a phone or BTS clip in Studio.','Încarcă un clip de telefon sau BTS.');return}
- for(const [i,key] of slots.slice(2).entries()){
- const a=bts[i%bts.length];s.shots=withShot(s,key,a.id,Math.min(Math.floor(i/bts.length)*3000,(a.duration_ms??3000)-3000));
- }
- slot.value='one';clipId.value=bts[0].id;tool='media'
+ s.shots=diaryShots(bts);slot.value='a';clipId.value=bts[0].id;tool='media'
  }
  if(kind==='cover'){next.layout='inset';next.zoom=100;next.palette='ink'}
  if(kind==='lyrics'){s.style='pulse';s.position='middle';next.palette='ink';tool='text'}
  if(kind==='story'){next.cue=(evidence.value?.cues[0]?.ms??0)/1000;next.layout='fit';next.palette='rose';s.style='type';tool='audio'}
- if(locked.value)s.shots=seq.value.shots;
- change(next);tab.value=tool;variant.value='A';monitor.value?.seek(0);
+ next.sequence=respectPins(seq.value,s);
+ monitor.value?.pause();change(next);tab.value=tool;variant.value='A';monitor.value?.seek(0);
  if(kind==='lyrics'&&!s.captions.length)addCaption();
 }
 function shortcut(e:KeyboardEvent){
@@ -247,14 +330,14 @@ const showMore=ref(false);
 <template>
  <section class="jackpot" :class="{expanded}" @keydown="shortcut" aria-label="Jackpot studio">
   <div class="topbar">
-   <div class="identity"><Clapperboard/><strong>Jackpot</strong><small>{{title}}</small></div>
+   <div class="identity"><Clapperboard/><strong>Jackpot</strong><small>{{title}}</small><small v-if="saved?.version">v{{parent}}</small></div>
    <div class="tools">
-    <button aria-label="Undo" :disabled="!editor.canUndo||!!busy" @click="editor.undo"><Undo2/></button>
-    <button aria-label="Redo" :disabled="!editor.canRedo||!!busy" @click="editor.redo"><Redo2/></button>
-    <button :aria-label="expanded?'Exit full screen':'Full screen'" @click="expanded=!expanded"><Minimize v-if="expanded"/><Maximize v-else/></button>
+    <button :title="t('Undo','Anulează')" aria-label="Undo" :disabled="!editor.canUndo||!!busy" @click="editor.undo"><Undo2/></button>
+    <button :title="t('Redo','Refă')" aria-label="Redo" :disabled="!editor.canRedo||!!busy" @click="editor.redo"><Redo2/></button>
+    <button :title="expanded?t('Exit full screen','Ieși din ecran complet'):t('Full screen','Ecran complet')" :aria-label="expanded?'Exit full screen':'Full screen'" @click="expanded=!expanded"><Minimize v-if="expanded"/><Maximize v-else/></button>
    </div>
    <button class="outline" :disabled="!!busy||disabled||!ready||invalid||!saved" @click="save" aria-label="Save draft"><Save/>{{tr('Save','Salvează','Guardar','Enregistrer')}}<span v-if="isDirty()">•</span></button>
-   <button class="primary" :disabled="!!busy||disabled||rendering||!ready||invalid" @click="render()"><LoaderCircle v-if="rendering" class="spin"/><ArrowUpRight v-else/>{{rendering?t('Rendering','Randare'):t('Export','Exportă')}} {{seq.batch?'A/B/C':'A/B'}}</button>
+   <button class="primary" :disabled="!!busy||disabled||rendering||!ready||invalid||!saved" @click="review"><LoaderCircle v-if="rendering" class="spin"/><ArrowUpRight v-else/>{{rendering?t('Rendering','Randare'):t('Export','Export')}} {{output.split('').join('/')}}</button>
   </div>
   <div v-if="error||notice||!ready||invalid||working" class="notice" :role="error?'alert':'status'">
    <template v-if="error">{{error}}</template>
@@ -271,32 +354,40 @@ const showMore=ref(false);
     <div class="drawer" ref="pane">
      <fieldset :disabled="!!busy||disabled" @change="editor.commit()">
       <template v-if="tab==='create'">
-       <strong><Sparkles/>Create with Sleeve</strong>
+       <strong><Sparkles/>{{t('Create with Sleeve','Creează cu Sleeve')}}</strong>
        <div class="seg"><button v-for="m in ['auto','chat'] as const" :key="m" :aria-pressed="mode===m" @click="mode=m">{{m==='auto'?t('Automatic','Automat'):'Chat'}}</button></div>
        <small v-if="seq.revision">{{t('Approved sources','Surse aprobate')}} · v{{seq.revision}}</small>
        <small v-else>{{t('Private preview · current master and artwork','Preview privat · masterul și coperta selectate')}}</small>
-       <label v-if="videos.length">{{t('Footage for B','Filmarea pentru B')}}<select v-model="clipId"><option :value="0">{{t('Cover only','Doar coperta')}}</option><option v-for="a in videos" :key="a.id" :value="a.id">{{a.role}} #{{a.id}}</option></select></label>
+       <template v-if="mode==='auto'&&ready">
+        <div class="line"><strong>{{t('Three ideas','Trei idei')}}</strong><small>15s · 9:16</small></div>
+        <div class="recipes ideas">
+         <button v-for="kind in ideas" :key="kind" class="outline recipe" :aria-pressed="activeIdea===kind" :aria-label="'Play '+kind" @click="startIdea(kind)">
+          <span :class="['swatch',kind]"><img :src="base+'/assets/'+edit.cover+'/preview'" alt=""/><Play/></span>
+          <span>{{conceptDetails[kind][0]}}<small>{{conceptDetails[kind][1]}}</small></span>
+         </button>
+        </div>
+        <small v-if="pinned.length">{{t('Pinned shots stay in place','Cadrele fixate rămân pe loc')}} · {{pinned.map(slotLabel).join(', ')}}</small>
+       </template>
+       <label v-if="videos.length&&sources?.planner">{{t('Footage for B','Filmarea pentru B')}}<select v-model="clipId"><option :value="0">{{t('Cover only','Doar coperta')}}</option><option v-for="a in videos" :key="a.id" :value="a.id">{{a.role}} #{{a.id}}</option></select></label>
        <template v-if="mode==='chat'">
-        <label>{{t('Change','Modifică')}}<select v-model="scope"><option value="all">{{t('Full direction','Întregul montaj')}}</option><option value="opening">Hook B</option><option value="music">{{t('Music cue','Fragmentul audio')}}</option><option value="style">{{t('Visual style','Stilul vizual')}}</option><option value="ending">{{t('Only the ending','Doar finalul')}}</option></select></label>
-        <textarea v-model="prompt" rows="4" maxlength="800" aria-label="Creative brief" :placeholder="t('A quiet blue intro, cut to the most energetic passage…','Un intro albastru, apoi pasajul cu mai multă energie…')" @keydown.ctrl.enter.prevent="sources?.planner&&prompt.trim()&&ready&&plan()"/>
+        <div v-for="(turn,i) in seq.turns" :key="i" class="proposal"><b>{{turn.brief}}</b><p>{{turn.reason}}</p><small>{{turn.provider}} · {{turn.scope}}</small></div>
+        <label v-if="sources?.planner">{{t('Change','Modifică')}}<select v-model="scope"><option value="all">{{t('Full direction','Întregul montaj')}}</option><option value="opening">Hook B</option><option value="music">{{t('Music cue','Fragmentul audio')}}</option><option value="style">{{t('Visual style','Stilul vizual')}}</option><option value="ending">{{t('Only the ending','Doar finalul')}}</option></select></label>
+        <textarea v-model="prompt" rows="4" maxlength="800" aria-label="Creative brief" :placeholder="!sources?.planner?t('Exact wording for the end card','Textul exact al cardului final'):t('A quiet blue intro, cut to the most energetic passage…','Un intro albastru, apoi pasajul cu mai multă energie…')" @keydown.ctrl.enter.prevent="prompt.trim()&&ready&&(sources?.planner?plan():localEnd())"/>
+        <button class="outline" :disabled="!ready||!prompt.trim()" @click="localEnd"><Type/>{{t('Use as ending','Folosește ca final')}} · 12–15s</button>
        </template>
        <template v-if="sources?.planner">
-        <button class="primary" :disabled="!ready||mode==='chat'&&!prompt.trim()" @click="plan"><WandSparkles/>{{mode==='auto'?t('Plan three cuts','Propune trei variante'):t('Suggest edits','Propune editări')}}<ArrowUp/></button>
+        <button class="primary" :disabled="!ready||mode==='chat'&&!prompt.trim()" @click="plan"><WandSparkles/>{{mode==='auto'?t('Suggest a direction','Propune un montaj'):t('Suggest edits','Propune editări')}}<ArrowUp/></button>
         <small>Gemini · {{t('Brief, timing and energy only. Charges may apply.','Doar brief, intervale și energia audio. Pot exista costuri.')}}</small>
        </template>
-       <small v-else>{{t('AI unavailable. Local editing and rendering still work.','AI indisponibil. Editarea și randarea locală funcționează.')}}</small>
+       <small v-else-if="mode==='chat'">{{t('Local · exact text only. Gemini unavailable.','Local · text exact. Gemini indisponibil.')}}</small>
        <div v-if="proposal" class="proposal">
         <b>{{t('Suggested changes','Propunere')}}</b><p>{{proposal.plan.reason}}</p>
         <span v-if="['all','music'].includes(proposal.scope)">Audio · {{proposal.plan.cue/1000}}s</span>
-        <span v-if="['all','opening'].includes(proposal.scope)">B · {{locked?'Locked':proposal.plan.shot===null?'Artwork':'#'+proposal.clip+' · '+proposal.plan.shot/1000+'s'}}</span>
+        <span v-if="['all','opening'].includes(proposal.scope)">B · {{pinned.includes('b')?'Locked':proposal.plan.shot===null?'Artwork':'#'+proposal.clip+' · '+proposal.plan.shot/1000+'s'}}</span>
         <span v-if="['all','style'].includes(proposal.scope)">{{proposal.plan.layout}} · {{proposal.plan.palette}} · {{proposal.plan.style}} · {{proposal.plan.position}}</span>
         <span v-if="['all','ending'].includes(proposal.scope)">CTA · {{proposal.plan.cta||'—'}}</span>
         <button class="primary" @click="acceptPlan"><Check/>{{t('Apply to timeline','Aplică pe timeline')}}</button>
        </div>
-       <template v-if="mode==='auto'">
-        <button class="outline" :disabled="rendering||(!approval&&!ready)" @click="render(true)"><Clapperboard/>{{t('Quick local export × 3','Export local rapid × 3')}}</button>
-        <small>{{approval?t('Uses approved package','Folosește pachetul aprobat')+' v'+approval.revision:t('Uses the latest eligible release files.','Folosește ultimele fișiere eligibile.')}} {{t('Ignores timeline edits.','Ignoră editările de pe timeline.')}}</small>
-       </template>
        <hr/>
        <div class="line"><strong>{{t('Templates','Șabloane')}}</strong><small>08</small></div>
        <div class="recipes"><button v-for="item in templates.slice(0,showMore?8:4)" :key="item.kind" @click="preset(item.kind)" class="recipe outline">
@@ -311,14 +402,16 @@ const showMore=ref(false);
        <label>Master<select :value="edit.master" @change="setSources(selectNumber($event),edit.cover)"><option v-for="a in masters" :key="a.id" :value="a.id">#{{a.id}} · {{a.role}} · {{seconds(a.id).toFixed(1)}}s</option></select></label>
        <label>{{t('Artwork','Copertă')}}<select :value="edit.cover" @change="setSources(edit.master,selectNumber($event))"><option v-for="a in covers" :key="a.id" :value="a.id">{{t('Cover','Copertă')}} #{{a.id}}</option></select></label>
        <hr/>
-       <div class="line"><strong>{{t('Footage','Filmări')}}</strong><button :aria-pressed="locked" aria-label="Lock shots" @click="locked=!locked"><LockKeyhole v-if="locked"/><LockKeyholeOpen v-else/>{{locked?t('Locked','Blocat'):t('Lock','Blochează')}}</button></div>
+       <div class="line"><strong>{{t('Footage','Filmări')}}</strong><button :aria-pressed="locked" aria-label="Pin selected shot" @click="pin"><PinOff v-if="locked"/><Pin v-else/>{{locked?t('Unpin','Eliberează'):t('Pin','Fixează')}}</button></div>
        <div class="slots">
-        <button v-for="key in slots" :key="key" :aria-pressed="slot===key" @click="selectSlot(key)">{{slotLabel(key)}}<small>{{seq.shots.find(s=>s.slot===key)?.assetId?'#'+seq.shots.find(s=>s.slot===key)?.assetId:'Art'}}</small></button>
+        <button v-for="key in slots" :key="key" :aria-pressed="slot===key" @click="selectSlot(key)"><Pin v-if="pinned.includes(key)"/>{{slotLabel(key)}}<small>{{seq.shots.find(s=>s.slot===key)?.assetId?'#'+seq.shots.find(s=>s.slot===key)?.assetId:'Art'}}</small></button>
        </div>
        <label>{{slotLabel(slot)}}<select :value="shot?.assetId??0" :disabled="locked" @change="assign(selectNumber($event))"><option :value="0">{{t('Animated artwork','Copertă animată')}}</option><option v-for="a in videos" :key="a.id" :value="a.id">#{{a.id}} · {{a.role}} · {{seconds(a.id)}}s</option></select></label>
        <template v-if="shot">
         <label>{{t('Source in','Start în sursă')}} (s)<input type="number" step=".01" min="0" :max="seconds(shot.assetId)-3" :value="shot.sourceInMs/1000" :disabled="locked" @change="patchShot({sourceInMs:ms($event,seconds(shot.assetId)-3)})"/></label>
-        <div v-if="clipId===shot.assetId&&evidence?.shots.length" class="chips"><button v-for="point in evidence.shots" :key="point" class="outline" :disabled="locked" @click="patchShot({sourceInMs:point})">{{point/1000}}s</button></div>
+        <input type="range" :aria-label="t('Trim source','Alege începutul scenei')" min="0" :max="(media(shot.assetId)?.duration_ms??3000)-3000" step="1" :value="shot.sourceInMs" :disabled="locked" @input="patchShot({sourceInMs:selectNumber($event)},false);monitor?.pause();monitor?.seek(slotTimes[slot])"/>
+        <button v-if="slot!=='b'&&media(shot.assetId)?.role==='music_video'" class="outline" @click="alignFilm"><Clapperboard/>{{t('Sync A and body here','Aliniază A și corpul aici')}}</button>
+        <div v-if="clipId===shot.assetId&&evidence?.shots.length" class="chips scenes"><button v-for="point in evidence.shots" :key="point" class="outline" :disabled="locked" @click="patchShot({sourceInMs:point});selectSlot(slot)"><img :src="api+'/frame?asset='+shot.assetId+'&ms='+point" loading="lazy" alt=""/>{{point/1000}}s</button></div>
         <div class="seg"><button v-for="fit in ['contain','cover'] as const" :key="fit" :aria-pressed="shot.fit===fit" :disabled="locked" @click="patchShot({fit})">{{fit}}</button></div>
         <label v-if="shot.fit==='cover'">{{t('Focal point','Focalizare')}} · {{shot.focus}}%<input type="range" min="0" max="100" :disabled="locked" :value="shot.focus" @input="patchShot({focus:selectNumber($event)},false)"/></label>
         <small>{{t('Original clip muted. Line up the video with the master before exporting.','Sunetul filmării este oprit. Aliniază scena cu masterul înainte de export.')}}</small>
@@ -328,7 +421,7 @@ const showMore=ref(false);
       </template>
       <template v-else-if="tab==='text'">
        <strong><Type/>{{t('Captions','Subtitrări')}}</strong>
-       <div class="seg"><button v-for="style in ['clean','pulse','type'] as const" :key="style" :aria-pressed="seq.style===style" @click="sequence({style})">{{style}}</button></div>
+       <div class="seg"><button v-for="style in ['clean','pulse','type','words'] as const" :key="style" :aria-pressed="seq.style===style" @click="sequence({style})">{{style}}</button></div>
        <label>{{t('Position','Poziție')}}<select :value="seq.position" @change="sequence({position:field($event) as Sequence['position']})"><option>top</option><option>middle</option><option>bottom</option></select></label>
        <div v-for="(c,i) in seq.captions" :key="i" :class="['cue',{current:currentCaption===i}]">
         <div class="line"><button @click="focusCaption(i)">{{c.startMs/1000}} – {{c.endMs/1000}}s</button><button aria-label="Delete caption" @click="sequence({captions:seq.captions.filter((_,idx)=>i!==idx)})"><Trash2/></button></div>
@@ -338,8 +431,9 @@ const showMore=ref(false);
        <button class="outline" :disabled="(seq.captions.at(-1)?.endMs??0)>11800||seq.captions.length>=16" @click="addCaption()"><Plus/>{{t('Add caption','Adaugă subtitrare')}}</button>
        <button v-if="!seq.captions.length" @click="addCaption(title.slice(0,42))">{{t('Use release title','Folosește titlul lansării')}}</button>
        <hr/>
-       <label>{{t('End card','Card final')}} · 12 – 15s<input maxlength="30" :value="seq.cta??''" @focus="monitor?.seek(12.5)" @input="sequence({cta:field($event)},false)"/></label>
-       <small>{{t('Text is burned into the MP4. SRT and VTT are included with the export.','Textul apare în MP4. Exportul include fișiere SRT și VTT.')}}</small>
+       <label>{{t('End card','Card final')}} · 12 – 15s<input ref="ending" maxlength="30" :value="seq.cta??''" @focus="monitor?.seek(12.5)" @input="sequence({cta:field($event)},false)"/></label>
+       <button class="outline" :aria-pressed="seq.burn!==false" @click="sequence({burn:seq.burn===false})"><Check v-if="seq.burn!==false"/>{{t('Text in MP4','Text în MP4')}}</button>
+       <small>{{t('Separate subtitles','Subtitrări separate')}} · SRT / VTT</small>
       </template>
       <template v-else-if="tab==='audio'">
        <strong><AudioLines/>{{t('Music cue','Fragment muzical')}}</strong>
@@ -378,6 +472,20 @@ const showMore=ref(false);
        <div class="seg"><button v-for="batch in [false,true]" :key="String(batch)" :aria-pressed="seq.batch===batch" @click="sequence({batch})">{{batch?'A/B/C':'A/B'}}</button></div>
        <small>{{t('A pushes in. B pulls back or uses your shot. C adds a framed cover. From 3s all versions share the same edit and audio.','A apropie, B depărtează sau folosește filmarea. C adaugă o ramă. După 3 s montajul și sunetul sunt comune.')}}</small>
       </template>
+      <template v-else-if="tab==='export'">
+       <strong><Send/>{{t('Private export','Export privat')}}</strong>
+       <small>1080 × 1920 · 30 fps · H.264 / AAC</small>
+       <div class="seg">
+        <button :aria-pressed="exportMode==='selected'" @click="exportMode='selected'">{{t('Only','Doar')}} {{variant}}</button>
+        <button :aria-pressed="exportMode==='all'" @click="exportMode='all'">{{seq.batch?'A/B/C':'A/B'}}</button>
+       </div>
+       <label>{{t('Placement','Platformă')}}<select :value="seq.placement??'Reels'" @change="sequence({placement:field($event) as Sequence['placement']})"><option v-for="p in placements" :key="p">{{p}}</option></select></label>
+       <label>{{t('Post caption','Descrierea postării')}}<textarea maxlength="500" rows="3" :value="seq.copy??''" :placeholder="title" @input="sequence({copy:field($event)},false)"/></label>
+       <button v-if="!seq.copy" @click="sequence({copy:[title,seq.cta].filter(Boolean).join(' · ').slice(0,500)})"><Plus/>{{t('Title and ending','Titlu și final')}}</button>
+       <strong>{{t('Check sources and sync','Verifică sursele și sincronizarea')}}</strong>
+       <small v-for="file in sourceList" :key="file.id">{{file.role.replaceAll('_',' ')}} #{{file.id}} · {{file.id===edit.master?edit.cue+'s':file.role==='cover'?'Art':file.id===intro?.assetId?intro.sourceInMs/1000+'s':usedShots.filter(s=>s.assetId===file.id).map(s=>slotLabel(s.slot)+' @ '+s.sourceInMs/1000+'s').join(', ')}}</small>
+       <button class="primary" :disabled="rendering||!ready||invalid||!saved" @click="render"><Check/>{{t('Approve and render','Aprobă și randează')}} {{output.split('').join('/')}}</button>
+      </template>
       <template v-else>
        <strong><History/>{{t('Saved revisions','Revizii salvate')}}</strong>
        <small>{{t('Open an earlier cut, then save to create a new revision. The last 15 are kept.','Deschide un montaj anterior și salvează o revizie nouă. Se păstrează ultimele 15.')}}</small>
@@ -386,9 +494,9 @@ const showMore=ref(false);
       </template>
      </fieldset>
     </div>
-    <JackpotMonitor ref="monitor" v-model:variant="variant" :edit="edit" :assets="assets" :base="base" :title="title" :bins="evidence?.bins??[]" :busy="busy" @select="selectSlot" @caption="focusCaption" @audio="tab='audio'"/>
+    <JackpotMonitor ref="monitor" v-model:variant="variant" :edit="edit" :assets="assets" :base="base" :title="title" :bins="evidence?.bins??[]" :busy="busy" @select="selectSlot" @move="slideCaption" @caption="focusCaption" @audio="tab='audio'"/>
   </div>
-  <JackpotExports :base="base" :projects="projects" :active-id="activeProject" :refresh="refresh" @fork="fork"/>
+  <JackpotExports ref="exportsView" :base="base" :projects="projects" :active-id="activeProject" :refresh="refresh" @fork="fork"/>
  </section>
 </template>
 <style scoped>
@@ -397,7 +505,7 @@ const showMore=ref(false);
 .jackpot.expanded{position:fixed;inset:0;z-index:101;border-radius:0;overflow:auto;--height:max(605px,calc(100dvh - 66px))}
 .topbar,.tools,.line,.jackpot :deep(strong),.notice,.identity,.jackpot :deep(a){display:flex;align-items:center;gap:8px}
 .topbar{padding:10px 15px;min-height:62px;border-bottom:1px solid var(--border)}
-.identity{flex:1;min-width:0}.identity strong{font-size:16px;letter-spacing:-.03em}.identity small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:1px solid var(--border);padding-left:12px;margin-left:4px}
+.identity{flex:1;min-width:0}.identity strong{font-size:16px}.identity small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:1px solid var(--border);padding-left:12px;margin-left:4px}
 .tools{gap:2px}.line{justify-content:space-between}
 .jackpot :deep(strong){font-weight:760}
 :where(.jackpot) :deep(button),.jackpot :deep(a){font-weight:650;font-size:12px;line-height:1.35}
@@ -410,7 +518,8 @@ const showMore=ref(false);
 .jackpot :deep(small){font-weight:500;line-height:1.5;color:var(--muted-foreground);font-size:11px}
 .jackpot :deep(button.primary){color:var(--primary-foreground);background:var(--primary);padding-inline:13px}
 .jackpot :deep(button.primary:hover:not(:disabled)){background:color-mix(in srgb,var(--primary) 88%,var(--card))}
-.outline{border:1px solid var(--border)}
+.outline{outline:none;border:1px solid var(--border)}
+.jackpot :deep(button:focus-visible){outline:2px solid var(--ring);outline-offset:1px}
 .notice{padding:8px 14px;background:var(--accent);color:var(--accent-foreground);font-size:12px;flex-wrap:wrap}
 .notice a{margin-left:auto}
 .jackpot :deep([role=alert]){background:var(--error-bg);color:var(--destructive)}
@@ -437,6 +546,13 @@ textarea{resize:vertical;min-height:98px;border-radius:14px;line-height:1.6;padd
 .chips button{font-size:11px;padding:4px 8px;min-height:28px}
 .recipes{gap:7px}
 .recipes button{justify-content:flex-start;text-align:left;gap:10px;padding:7px}
+.scenes{max-height:195px;overflow:auto}
+.scenes button{flex-direction:column;gap:3px;padding:3px}
+.scenes img{width:60px;height:38px;object-fit:contain;background:#161719;border-radius:4px}
+.ideas .swatch img{object-fit:contain;opacity:1}
+.ideas .swatch svg{background:#101010bf;border-radius:50%;padding:2px}
+.ideas .title{background:#d8eaff}.ideas .story{background:#ffc5c3}.ideas .voice_note{background:#a2eed8}
+.ideas button:hover{border-color:var(--ring)}
 .recipe small{display:block;font-size:10px}
 .swatch{position:relative;width:38px;height:48px;display:grid;place-items:center;overflow:hidden;flex:none;border-radius:5px;background:#1a3055;color:white}
 .swatch img{position:absolute;object-fit:cover;width:100%;height:100%;opacity:.48}
@@ -455,7 +571,7 @@ textarea{resize:vertical;min-height:98px;border-radius:14px;line-height:1.6;padd
 .bench{grid-template-columns:minmax(0,1fr);height:auto;grid-template-rows:clamp(505px,70dvh,645px) auto auto}
 .bench :deep(.monitor){grid-row:1;grid-template-rows:minmax(285px,1fr) auto auto}
 nav{flex-direction:row;gap:2px;padding:5px;border-block:1px solid var(--border);border-right:0}
-nav button{flex:1;min-width:41px;padding:5px 1px;font-size:9px;min-height:47px}
+nav button{flex:1;min-width:39px;padding:5px 1px;font-size:9px;min-height:47px}
 .drawer{max-height:405px;border:0}
 .topbar{gap:3px;flex-wrap:wrap;padding:6px;min-height:48px}
 .identity small,.identity>svg{display:none}

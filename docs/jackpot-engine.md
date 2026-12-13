@@ -1,5 +1,7 @@
 # Jackpot Engine — engineering research and build plan
 
+For the connected editor, supported formats, approvals and test coverage see [Jackpot Studio](jackpot-studio.md).
+
 > Product and provider research, not a list of released features. Model names, costs and proposed routes are not runtime configuration. See the [current feature and integration guide](../docs/integrations.md) and [setup](../QUICK_START.md).
 
 For current behavior, limits and verification see the [standalone demo contract](../JACKPOT_DEMO_README.md). The research and proposed APIs below are not a list of shipped features.
