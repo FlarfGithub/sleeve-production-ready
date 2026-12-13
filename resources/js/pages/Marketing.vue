@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { locale, tr } from '@/lib/i18n';
 import ThemeToggle from '@/components/ThemeToggle.vue';
+import ReleaseHighlights from '@/components/ReleaseHighlights.vue';
 import LanguagePicker from '@/components/LanguagePicker.vue';
 import { computed, ref } from "vue";
 import type { Catalog } from '@/lib/subscriptions';
@@ -89,6 +90,7 @@ const page = computed(
   () => pages.value.find((p) => p.id === props.section) ?? pages.value[0]!,
 );
 const tilt = ref({ x: 0, y: 0 });
+const hasHighlights = ref(false);
 function move(e: PointerEvent) {
   if (
     e.pointerType === "touch" ||
@@ -158,6 +160,9 @@ function move(e: PointerEvent) {
             {{ workspaceUrl ? workspaceLabel : tr('Create your workspace', 'Creează-ți spațiul de lucru', 'Crea tu espacio de trabajo', 'Crée ton espace de travail') }}
             <ArrowUpRight :size="18" aria-hidden="true" />
           </a>
+          <a v-if="hasHighlights && section === 'home'" class="watch" href="#highlights">
+            {{ tr('Watch new releases','Vezi lansările noi','Ver novedades','Voir les nouveautés') }} ↓
+          </a>
         </div>
         <div
           class="scene"
@@ -190,6 +195,7 @@ function move(e: PointerEvent) {
           </div>
         </div>
       </section>
+      <ReleaseHighlights v-if="section === 'home' || section === 'jackpot'" @available="hasHighlights=$event"/>
       <section class="lower">
         <div class="intro">
           <span class="kicker">{{ tr('YOUR CREATIVE UNIVERSE', 'UNIVERSUL TĂU CREATIV', 'TU UNIVERSO CREATIVO', 'TON UNIVERS CRÉATIF') }}</span>
@@ -215,6 +221,7 @@ function move(e: PointerEvent) {
   </div>
 </template>
 <style scoped>
+.watch { margin:8px 14px;font-size:14px;font-weight:750;text-decoration:underline;text-underline-offset:5px }
 .market {
   min-height: 100vh;
   background: var(--stage-ink);
@@ -813,6 +820,7 @@ footer .brand {
   }
 }
 @media (max-width: 380px) {
+  .access .small { white-space:normal;max-width:155px;text-align:center }
   .hero h1 {
     font-size: 3.25rem;
   }

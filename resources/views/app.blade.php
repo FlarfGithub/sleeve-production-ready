@@ -9,6 +9,7 @@
 <link rel="manifest" href="/sleeve.webmanifest">
 <link rel="apple-touch-icon" href="/icons/sleeve-180.png">
 <title>Sleeve Studio</title>
+<style>@view-transition { navigation: auto; }</style>
 @vite('resources/js/inertia.ts')
 </head>
 <body>@inertia</body>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActivityPulse from './ActivityPulse.vue';
 import {computed,ref,onMounted,onBeforeUnmount,watch} from 'vue';
 import {Check,Film,RefreshCw,Save,WandSparkles,Play} from '@lucide/vue';
 import {locale} from '@/lib/i18n';
@@ -109,6 +110,9 @@ function useClip(id:number){
      <label><input type="checkbox" v-model="consent" :disabled="busy||insufficient"/>{{kind==='ideas'?t('Send brief and timings to Gemini','Trimit brief și timpi la Gemini'):t('Send cover and brief to fal for 3s of motion','Trimit coperta și textul la fal pentru 3 s de mișcare')}} · v{{version}}</label>
      <button class="primary" :disabled="!allowed||busy||insufficient||!consent||(kind==='insert'&&!brief.trim())||ledger.reserved+estimate>ledger.limit" @click="submit()"><WandSparkles/>{{busy?t('Waiting…','În așteptare…'):kind==='ideas'?t('Generate three edits','Generează trei montaje'):t('Generate B-roll','Generează insert')}}</button>
     </template>
+    <ActivityPulse v-if="busy || records.some(row=>['pending','submitting'].includes(row.state))">
+      {{ kind==='ideas'?t('Waiting for edits…','Aștept montajele…'):t('Waiting for footage…','Aștept clipul…') }}
+    </ActivityPulse>
     <details v-for="row in records" :key="row.id" :open="active===row.id||(!active&&records[0]?.id===row.id)">
      <summary>#{{row.id}} · v{{row.version}} · {{row.state}}</summary>
      <small>{{row.model}}</small>

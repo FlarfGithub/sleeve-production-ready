@@ -4,15 +4,17 @@ import { AudioLines, Check, Download, Film, Image, MessageCircle, Plus, Scissors
 import { tr } from '@/lib/i18n';
 import { socialIdeas, type Media, type RenderProject, type ReleaseSources, type SocialIdea, type IdeaTarget } from '@/lib/jackpotStudio';
 import JackpotMonitor from './JackpotMonitor.vue';
+import ActivityPulse from './ActivityPulse.vue';
 
 const props=defineProps<{
   releaseId:number; title:string; assets:Media[]; projects:RenderProject[];
   selection:ReleaseSources; peak:number; status:'loading'|'ready'|'failed'; disabled:boolean;
 }>();
-const emit=defineEmits<{editVideo:[];open:[SocialIdea,IdeaTarget];play:[];upload:['master'|'cover']}>();
+const emit=defineEmits<{editVideo:[];open:[SocialIdea,IdeaTarget];play:[];upload:['master'|'cover'];review:[number]}>();
 const base='/api/v1/releases/'+props.releaseId;
 const monitors=ref<InstanceType<typeof JackpotMonitor>[]>([]);
 const latest=computed(()=>props.projects.find(p=>p.variants.some(v=>v.export_url)));
+const progress=computed(()=>props.projects.flatMap(p=>p.variants).filter(v=>['queued','running'].includes(v.status)));
 const ideas=computed(()=>props.status==='ready'?socialIdeas(props.assets,props.selection,props.title,{
   cta:tr('Listen now','Ascultă acum','Escucha ahora','Écouter'),
   early_demo:tr('First recording','Prima înregistrare','Primera grabación','Premier enregistrement'),
@@ -63,7 +65,7 @@ defineExpose({pause});
         <a href="#release-jackpot" class="primary" @click="pause"><Film/>{{tr('Studio','Studio','Estudio','Studio')}}</a>
       </div>
     </header>
-    <p v-if="status==='loading'" role="status">{{tr('Checking sources…','Verific sursele…','Verificando fuentes…','Vérification des sources…')}}</p>
+    <ActivityPulse v-if="status==='loading'">{{tr('Checking sources…','Verific sursele…','Verificando fuentes…','Vérification des sources…')}}</ActivityPulse>
     <p v-else-if="status==='failed'||(!ideas.length&&selection.revision)" role="alert">
       {{tr('Approved sources unavailable. Check this release.','Sursele aprobate sunt indisponibile. Verifică lansarea.','Revisa las fuentes aprobadas.','Vérifie les sources approuvées.')}}
     </p>
@@ -91,14 +93,28 @@ defineExpose({pause});
       <button @click="emit('upload','master')"><AudioLines/> Master · ≥ 15 s <Check v-if="selection.master"/><Upload v-else/></button>
       <button @click="emit('upload','cover')"><Image/> {{roles.cover}} · PNG / JPEG <Check v-if="selection.cover"/><Upload v-else/></button>
     </div>
+    <div v-if="progress.length" class="progress">
+      <ActivityPulse>{{tr('Rendering…','Se randează…','Renderizando…','Rendu…')}}</ActivityPulse>
+      <label v-for="v in progress" :key="v.job_id">{{v.variant_id}} <progress max="100" :value="v.progress_percent"/> {{v.progress_percent}}%</label>
+    </div>
     <footer v-if="latest">
       <strong>{{tr('Last export','Ultimul export','Última exportación','Dernier export')}} #{{latest.project_id}}</strong>
-      <a v-for="v in latest.variants.filter(v=>v.export_url)" :key="v.job_id" :href="v.export_url!" :download="'jackpot-'+v.job_id+'.mp4'"><Download/> MP4 · {{v.variant_id}}</a>
+      <template v-for="v in latest.variants.filter(v=>v.export_url)" :key="v.job_id">
+        <a :href="v.export_url!" :download="'jackpot-'+v.job_id+'.mp4'"><Download/> MP4 · {{v.variant_id}}</a>
+        <button v-if="v.duration_ms===15000" class="primary" @click="pause();emit('review',v.job_id)">
+          {{tr('Review & publish','Verifică și publică','Revisar y publicar','Vérifier et publier')}} · {{v.variant_id}}
+        </button>
+      </template>
     </footer>
   </section>
 </template>
 
 <style scoped>
+.progress { display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:14px;font-size:13px }
+progress { accent-color:var(--primary);max-width:120px;vertical-align:middle }
+article { animation:sleeve-rise .35s var(--sleeve-ease) backwards }
+article:nth-child(2) { animation-delay:.06s }
+article:nth-child(3) { animation-delay:.12s }
 section{grid-column:1/-1;min-width:0;container-type:inline-size;scroll-margin-top:18px;padding-bottom:20px;border-bottom:1px solid var(--border)}
 header,.idea-title,footer,.tools,.actions,.missing,a,button{display:flex;align-items:center;gap:8px}
 header,.idea-title{justify-content:space-between}

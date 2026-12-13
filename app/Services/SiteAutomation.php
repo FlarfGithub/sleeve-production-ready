@@ -37,7 +37,7 @@ final class SiteAutomation
         return $result;
     }
 
-    public static function propose(object $hub, array $blocks, array $layout, array $policy): array
+    public static function propose(object $hub, array $blocks, array $layout, array $policy, string $frame = 'accent'): array
     {
         $url = '/hub/'.$hub->public_token;
         $locked = array_column($blocks, 'locked', 'kind');
@@ -60,9 +60,9 @@ final class SiteAutomation
                 }
                 $layout['banner'] = $url;
             }
-            if ($action === 'theme' && ! $layout['themeLocked'] && isset($identity['accent'])) {
+            if ($action === 'theme' && ! $layout['themeLocked'] && isset($identity[$frame])) {
                 $layout['themeFrom'] = $url;
-                $layout['accent'] = self::blend($layout['baseAccent'] ?? $layout['accent'], $identity['accent'], $policy['influence']);
+                $layout['accent'] = self::blend($layout['baseAccent'] ?? $layout['accent'], $identity[$frame], $policy['influence']);
                 $layout['font'] = $policy['influence'] >= 50 ? (($identity['energy'] ?? 50) < 24 ? 'serif' : 'display')
                     : ($layout['baseFont'] ?? $layout['font']);
             }

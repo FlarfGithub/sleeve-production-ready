@@ -6,6 +6,8 @@
 
 ## Lansări
 
+Din Hub, „Adaptează site-ul la clip” deschide fila Temă cu lansarea respectivă selectată. Poți alege și alt Hub public al artistului. Pentru clipurile noi, culoarea provine din coperta de la 12,4 secunde sau din intro la 1,5 secunde. Variantele vechi pot avea doar culoarea copertei. Influența se aplică peste culoarea de bază. Actualizările automate folosesc în continuare coperta. Gemini primește la cerere doar titlul, formatul, culoarea aleasă și energia audio. Propunerea se verifică în editor înainte de publicarea site-ului.
+
 Album Engine → import explicit în Studio → export Jackpot → publicarea unui preview în Hub. Aprobarea privată și distribuția simulată nu declanșează schimbări pe site.
 
 | Mod | Efect |

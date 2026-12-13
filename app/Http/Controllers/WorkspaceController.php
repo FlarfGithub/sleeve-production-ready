@@ -26,15 +26,16 @@ final class WorkspaceController extends Controller
 
     public function index(Request $request)
     {
-        return ['releases' => DB::table('releases as r')->join('artists as a', 'a.id', '=', 'r.artist_id')
+        $releases = DB::table('releases as r')->join('artists as a', 'a.id', '=', 'r.artist_id')
             ->where('a.user_id', $request->user()->id)->orderByDesc('r.id')
-            ->get(['r.id', 'r.title', 'r.release_type', 'r.created_at', 'r.demo_distributed_at', 'r.release_date', 'r.draft_version', 'r.source_album_id'])
-            ->map(fn ($release) => [
+            ->get(['r.id', 'r.title', 'r.release_type', 'r.created_at', 'r.demo_distributed_at', 'r.release_date', 'r.draft_version', 'r.source_album_id']);
+        $receipts = DistributionWorkflow::receipts($releases->pluck('demo_distributed_at', 'id')->all());
+        return ['releases' => $releases->map(fn ($release) => [
                 'id' => $release->id, 'title' => $release->title, 'release_type' => $release->release_type,
                 'created_at' => $release->created_at, 'release_date' => $release->release_date,
                 'draft_version' => $release->draft_version,
                 'source_album_id' => $release->source_album_id,
-                'distribution' => DistributionWorkflow::receipt($release->demo_distributed_at, $release->id),
+                'distribution' => $receipts[$release->id],
             ])];
     }
 

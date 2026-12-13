@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActivityPulse from './ActivityPulse.vue';
 import {computed,ref,watch,onBeforeUnmount} from 'vue';
 import {Captions,Check,Play,Save,Trash2} from '@lucide/vue';
 import {locale} from '@/lib/i18n';
@@ -43,6 +44,7 @@ async function transcribe(){
 <template>
  <div class="transcription">
   <strong><Captions/>{{t('AI captions','Subtitrări AI')}}</strong>
+  <ActivityPulse v-if="pending">{{t('Transcribing…','Transcriere…')}}</ActivityPulse>
   <select v-model="selected" :disabled="pending" aria-label="Transcription source">
    <option value="master">Master #{{edit.master}}</option>
    <option v-if="video" value="video">{{t('Original video audio','Sunetul videoclipului')}} #{{video.video}}</option>

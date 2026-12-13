@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActivityPulse from './ActivityPulse.vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { ArrowDown, AudioLines, Clapperboard, Image, Play, Trash2, Upload, X } from '@lucide/vue';
 import { tr } from '@/lib/i18n';
@@ -38,6 +39,12 @@ const preview = ref<number>();
 const message = ref('');
 const error = ref('');
 const oversize = computed(() => selected.value.find(file => file.size > props.maxBytes));
+function discard(index: number) {
+  if (locked.value) return;
+  selected.value.splice(index, 1);
+  consent.value = false;
+  error.value = message.value = '';
+}
 function choose(event?: Event) {
   const input = event?.target as HTMLInputElement | undefined;
   selected.value = Array.from(input?.files ?? []);
@@ -121,15 +128,18 @@ async function remove(asset: Asset) {
       </label>
       <small>{{ accept.replaceAll('.', '').replaceAll(',', ' / ').toUpperCase() }} · {{ Math.floor(maxBytes / 1048576) }} MiB {{ role === 'mockup' ? '' : '· min. 3 s' }}</small>
       <div v-if="selected.length" class="batch">
-        <span>{{ selected.map(file => file.name).join(' · ') }}</span>
-        <button type="button" :disabled="locked" :title="tr('Cancel','Anulează','Cancelar','Annuler')" @click="choose()"><X :size="18" /></button>
+        <div v-for="(file,i) in selected" :key="i" class="queued">
+          <span>{{ file.name }} · {{ (file.size/1048576).toFixed(1) }} MiB</span>
+          <button type="button" :disabled="locked" :title="tr('Remove','Elimină','Eliminar','Retirer')+' '+file.name" @click="discard(i)"><X :size="18" /></button>
+        </div>
         <label><input type="checkbox" v-model="consent" :disabled="locked" />
           {{ tr('I have rights to these files.', 'Dețin drepturile asupra acestor fișiere.', 'Tengo derechos sobre estos archivos.', 'Je détiens les droits sur ces fichiers.') }}</label>
         <button class="save" :disabled="locked || !consent || !!oversize"><Upload :size="16" />{{ tr('Upload','Încarcă','Subir','Importer') }} ({{ selected.length }})</button>
       </div>
     </form>
     <p v-if="oversize || error" role="alert">{{ oversize ? tr('File too large', 'Fișier prea mare', 'Archivo demasiado grande', 'Fichier trop volumineux') + ' · ' + oversize.name : error }}</p>
-    <p v-if="message" role="status">{{ message }}</p>
+    <ActivityPulse v-if="pending">{{ message || tr('Updating…','Se actualizează…','Actualizando…','Mise à jour…') }}</ActivityPulse>
+    <p v-else-if="message" role="status">{{ message }}</p>
     <div v-for="a in files" :key="a.id" class="source">
       <div class="row">
         <component :is="a.mime_type.startsWith('audio') ? AudioLines : a.role === 'mockup' ? Image : Clapperboard" :size="19" />
@@ -165,6 +175,8 @@ select { background:var(--card); color:var(--foreground); border:1px solid var(-
 .picker input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
 .picker:focus-within { outline:2px solid var(--ring) }
 .batch { width:100% }
+.queued { display:flex;align-items:center;width:100%;gap:8px }
+.queued span { min-width:0 }
 .batch span { flex:1; min-width:120px }
 .save { background:var(--primary); color:var(--primary-foreground) }
 button:disabled { opacity:.5; cursor:default }

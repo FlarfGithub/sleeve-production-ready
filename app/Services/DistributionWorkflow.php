@@ -13,11 +13,31 @@ final class DistributionWorkflow
 {
     public static function receipt(?string $at, int $releaseId): array
     {
-        $rows = DB::table('distribution_destinations as d')
+        return self::receipts([$releaseId => $at])[$releaseId];
+    }
+
+    /** @param array<int, string|null> $dates Release IDs and legacy simulation dates. */
+    public static function receipts(array $dates): array
+    {
+        if (!$dates) return [];
+        $ids = array_keys($dates);
+        $destinations = DB::table('distribution_destinations as d')
             ->join('distribution_revisions as r', 'r.id', '=', 'd.revision_id')
-            ->where('d.release_id', $releaseId)
-            ->get(['d.platform', 'd.status', 'd.correction_note', 'r.revision'])
-            ->keyBy('platform');
+            ->whereIn('d.release_id', $ids)
+            ->get(['d.release_id', 'd.platform', 'd.status', 'd.correction_note', 'r.revision'])
+            ->groupBy('release_id');
+        $revisions = DB::table('distribution_revisions')->whereIn('release_id', $ids)
+            ->selectRaw('release_id, max(revision) as latest')->groupBy('release_id')->pluck('latest', 'release_id');
+        $receipts = [];
+        foreach ($dates as $id => $at) {
+            $rows = $destinations->get($id, collect())->keyBy('platform');
+            $receipts[$id] = self::formatReceipt($at, $rows, $revisions->get($id));
+        }
+        return $receipts;
+    }
+
+    private static function formatReceipt(?string $at, \Illuminate\Support\Collection $rows, ?int $revision): array
+    {
         $legacy = $rows->isEmpty() && $at !== null;
         $statuses = $rows->pluck('status');
         $status = $legacy ? 'distributed' : ($statuses->isEmpty() ? 'draft' :
@@ -26,7 +46,7 @@ final class DistributionWorkflow
 
         return [
             'mode' => 'simulated', 'status' => $status, 'distributed_at' => $at,
-            'revision' => DB::table('distribution_revisions')->where('release_id', $releaseId)->max('revision'),
+            'revision' => $revision,
             'platforms' => array_map(static function (array $platform) use ($rows, $legacy) {
                 $row = $rows->get($platform['platform']);
                 return $platform + [

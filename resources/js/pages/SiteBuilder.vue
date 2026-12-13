@@ -6,6 +6,7 @@ import {
   MapPin, Monitor, Music2, Palette, PanelsTopLeft, RotateCcw, Save, Settings2, ShoppingBag, Smartphone, Sparkles,
   Ticket, UserRound, WandSparkles, X, Redo2, Undo2, MousePointerClick, Send, Pencil, Clock, Plus,
 } from '@lucide/vue';
+import ActivityPulse from '@/components/ActivityPulse.vue';
 import ArtistCanvas from '@/components/ArtistCanvas.vue';
 import { request } from '@/lib/session';
 import { locale, tr } from '@/lib/i18n';
@@ -14,7 +15,7 @@ import { arrange, moveBlock, type Builder, type Draft, type Kind, type SiteLayou
 const api = '/api/v1/artist/site';
 const state = ref<Builder>();
 const busy = ref(false), error = ref(''), message = ref('');
-const panel = ref<'sections'|'theme'|'release'|'merch'|'history'>(location.hash==='#releases'?'release':'sections');
+const panel = ref<'sections'|'theme'|'release'|'merch'|'history'>(location.hash==='#theme'?'theme':location.hash==='#releases'?'release':'sections');
 const selected = ref<Kind>('hero'), dragging = ref(-1);
 const phone = ref(false), preview = ref(false);
 const command = ref(''), release = ref(''), scheduling = ref(''), consent = ref(false);
@@ -43,7 +44,10 @@ const layout = computed(()=>state.value?.layout);
 const products = computed(()=>state.value?.products.filter(p=>layout.value?.products.includes(p.id)) ?? []);
 const draft = computed(() => state.value && JSON.stringify({blocks:state.value.blocks,layout:state.value.layout,policy:state.value.policy}));
 const dirty = computed(()=>!!draft.value && draft.value!==baseline.value);
-const newest = computed(()=>state.value?.page.releases[0]);
+const inspiration = computed(()=>state.value?.page.releases.find(r=>r.url===release.value));
+const frame = ref<'accent'|'opening'>('accent');
+const suggesting = ref(false);
+watch(release,()=>{ frame.value='accent'; aiModal.value?.close(); });
 const withShop = computed(()=>policy.value && (policy.value.preset==='shop' || (['full','custom'].includes(policy.value.preset) && policy.value.shop)));
 const custom = computed(()=>({promote:titles.value.hero,catalog:titles.value.music,theme:t('Theme','Temă'),shop:'Merch',banner:'Banner'}));
 const difference = computed(()=>{
@@ -112,7 +116,8 @@ function receive(result: Builder) {
   baseline.value=draft.value!;
   undo.value=[]; redo.value=[];
   replay=false;
-  release.value=newest.value?.url ?? '';
+  const target = release.value || '/hub/'+new URLSearchParams(location.search).get('hub');
+  release.value=result.page.releases.find(r=>r.url===target)?.url ?? result.page.releases[0]?.url ?? '';
 }
 async function restore(version:number) {
   const old=await request<Builder>(api+'?revision='+version);
@@ -142,18 +147,22 @@ async function propose(overrides: Partial<Policy>={}) {
   if (!state.value || !draft.value || !release.value) return;
   const data=JSON.parse(draft.value) as Draft;
   const result=await request<Pick<Builder,'layout'|'products'>>(api+'/propose','POST',{
-    ...data,policy:{...data.policy,...overrides},release:release.value,
+    ...data,policy:{...data.policy,...overrides},release:release.value,frame:frame.value,
   });
   const changed=JSON.stringify(result.layout)!==JSON.stringify(data.layout);
   batch(()=>Object.assign(state.value!,result));
   message.value=changed ? t('Proposal ready for review','Propunerea poate fi verificată') : t('No changes. Check locked sections.','Nicio schimbare. Verifică secțiunile blocate.');
 }
 async function suggest() {
-  if(!layout.value || !policy.value || !newest.value) return;
-  const result=await request<Pick<SiteLayout,'accent'|'font'|'template'>>(api+'/direction','POST',{
-    release:newest.value.url,accent:layout.value.accent,influence:policy.value.influence,consent:true,
-  });
-  batch(()=>Object.assign(layout.value!,result,{themeLocked:true}));
+  if(!layout.value || !policy.value || !inspiration.value || layout.value.themeLocked) return;
+  suggesting.value=true;
+  try {
+    const result=await request<Pick<SiteLayout,'accent'|'font'|'template'>>(api+'/direction','POST',{
+      release:release.value,frame:frame.value,accent:layout.value.baseAccent,influence:policy.value.influence,consent:true,
+    });
+    batch(()=>Object.assign(layout.value!,result,{themeLocked:true}));
+    message.value=t('Gemini theme in draft','Tema Gemini este în schiță');
+  } finally { suggesting.value=false; }
 }
 const follows = computed(()=>policy.value?.preset==='full' || (policy.value?.preset==='custom' && policy.value.theme));
 const bannerOn = computed(()=>policy.value?.preset==='banner' || (['custom','full'].includes(policy.value?.preset ?? '') && policy.value?.banner));
@@ -278,7 +287,8 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
       <button @click="panel='history'"><History />{{ t('History','Istoric') }}</button>
     </div>
     <div v-if="error || message || busy" class="notice" :class="{bad:error}" role="status">
-      {{ error || message || t('Working…','Se procesează…') }}
+      <ActivityPulse v-if="busy">{{ suggesting?t('Gemini is preparing a theme…','Gemini pregătește tema…'):t('Working…','Se procesează…') }}</ActivityPulse>
+      <template v-else>{{ error || message }}</template>
       <button v-if="!busy" :title="t('Close','Închide')" @click="error=message=''"><X /></button>
     </div>
     <div v-if="state && layout && policy" class="work">
@@ -341,13 +351,26 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
           <button v-if="layout.accent!==layout.baseAccent || layout.font!==layout.baseFont" @click="resetTheme"><RotateCcw />{{ t('Restore base theme','Revino la tema de bază') }}</button>
           <label class="check"><input type="checkbox" v-model="layout.themeLocked">{{ t('Lock colors and font','Protejează culorile și fontul') }}</label>
           <div class="group">
-            <h3>{{ t('Latest release','Ultima lansare') }}</h3>
-            <strong>{{ newest?.title || t('No public Hub yet','Niciun Hub public') }}</strong>
+            <h3>{{ t('Theme source','Sursa temei') }}</h3>
+            <template v-if="inspiration">
+              <select v-model="release" :aria-label="t('Release','Lansare')">
+                <option v-for="r in state.page.releases" :key="r.url" :value="r.url">{{ r.title }}</option>
+              </select>
+              <div class="row" v-if="inspiration.identity">
+                <button v-for="key in (['accent','opening'] as const)" :key="key" :disabled="!inspiration.identity[key]"
+                  :aria-pressed="frame===key" @click="frame=key">
+                  <i class="sample" :style="{background:inspiration.identity[key] ?? 'transparent'}"/>
+                  {{ key==='accent'?t('Artwork','Copertă'):t('Opening','Intro') }}
+                </button>
+              </div>
+              <small v-if="inspiration.identity">{{ inspiration.identity[frame] }} · {{ t('Audio energy','Energie audio') }} {{ inspiration.identity.energy }}/100</small>
+            </template>
+            <a v-else href="/workspace#release-hub">{{ t('Publish a preview','Publică un clip') }} ↗</a>
             <label class="check"><input type="checkbox" :checked="follows" @change="toggleRule('theme')">{{ t('Follow new releases','Urmărește lansările noi') }}</label>
             <label>{{ t('Theme influence','Influență asupra temei') }} · {{ policy.influence }}%<input type="range" min="0" max="100" v-model.number="policy.influence"></label>
           <p v-if="follows && !layout.themeLocked && !policy.influence">{{ t('Next release · base color and typeface','Următoarea lansare · culoarea și fontul de bază') }}</p>
-            <button class="action" :disabled="!newest?.identity || layout.themeLocked || !policy.influence" @click="release=newest!.url;run(()=>propose({preset:'custom',theme:true,promote:false,catalog:false,shop:false,banner:false}))"><Palette /> {{ t('Match release','Preia tema lansării') }}</button>
-            <button class="action" :disabled="!state.gemini || !newest || !policy.influence || layout.themeLocked" @click="aiModal?.showModal()"><Sparkles /> {{ state.gemini ? t('Gemini suggestion','Propunere Gemini') : t('Gemini unavailable','Gemini indisponibil') }}</button>
+            <button class="action" :disabled="!inspiration?.identity?.[frame] || layout.themeLocked || !policy.influence" @click="run(()=>propose({preset:'custom',theme:true,promote:false,catalog:false,shop:false,banner:false}))"><Palette /> {{ t('Match release','Preia tema lansării') }}</button>
+            <button class="action" :disabled="!state.gemini || !inspiration || !policy.influence || layout.themeLocked" @click="aiModal?.showModal()"><Sparkles /> {{ state.gemini ? t('Gemini suggestion','Propunere Gemini') : t('Gemini unavailable','Gemini indisponibil') }}</button>
           </div>
         </template>
         <template v-if="panel==='release'">
@@ -371,7 +394,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
             </button>
             <p v-if="layout.themeLocked && follows">{{ t('Theme locked','Tema este protejată') }}</p>
           </template>
-          <div class="group" v-if="newest">
+          <div class="group" v-if="inspiration">
             <label>{{ t('Preview with','Previzualizare cu') }}<select v-model="release"><option v-for="r in state.page.releases" :key="r.url" :value="r.url">{{ r.title }}</option></select></label>
             <button class="action" @click="run(()=>propose(policy?.preset==='manual'?{preset:'full',shop:false}:{}))"><WandSparkles /> {{ t('Apply to draft','Aplică în schiță') }}</button>
           </div>
@@ -407,7 +430,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
             <label>{{ t('Placement','Poziție') }}<select v-model="policy.placement"><option value="center">{{ t('Center','Centru') }}</option><option value="chest">{{ t('Chest','Pe piept') }}</option></select></label>
           </template>
           <label class="check"><input type="checkbox" v-model="policy.pickup">{{ t('Concert pickup','Ridicare la concert') }}</label>
-          <template v-if="newest">
+          <template v-if="inspiration">
             <select v-model="release"><option v-for="r in state.page.releases" :key="r.url" :value="r.url">{{ r.title }}</option></select>
             <button class="action" :disabled="!policy.shirt && !policy.poster" @click="run(()=>propose({preset:'shop'}))"><Plus /> {{ t('Generate mockups','Generează machete') }}</button>
           </template>
@@ -459,6 +482,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
         </button></div>
     </dialog>
     <dialog ref="aiModal">
+      <strong>{{ inspiration?.title }} · {{ inspiration?.identity?.[frame] }}</strong>
       <h2>Gemini · 1 {{ t('credit','credit') }}</h2>
       <p>{{ t('Send the public release title, format, color and energy to Gemini for this suggestion?','Trimiți la Gemini titlul public, formatul, culoarea și energia lansării pentru această propunere?') }}</p>
       <div class="row"><button class="tool" @click="aiModal?.close()">{{ t('Cancel','Renunță') }}</button>
@@ -468,3 +492,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
 </template>
 
 <style scoped src="./siteBuilder.css"></style>
+<style scoped>
+.sample { display:inline-block;width:16px;height:16px;border-radius:50%;border:1px solid currentColor }
+button[aria-pressed=true]:has(.sample) { outline:2px solid var(--ring) }
+</style>

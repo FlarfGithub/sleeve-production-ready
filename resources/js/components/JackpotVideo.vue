@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActivityPulse from './ActivityPulse.vue';
 import {computed, ref, watch, onBeforeUnmount} from 'vue';
 import {AudioLines, Clapperboard, Crop, Maximize, ScanFace, WandSparkles, Save, Film, Mic, Scissors, Sparkles, Play, LoaderCircle, Captions, Pin} from '@lucide/vue';
 import {request} from '@/lib/session';
@@ -192,6 +193,7 @@ async function automatic(visual?:Direction){
 </script>
 <template>
  <div class="film-edit">
+  <ActivityPulse v-if="aiBusy || phase || pending">{{aiBusy ? t('Gemini is reviewing the video…','Gemini analizează clipul…') : phase || t('Matching audio…','Sincronizez sunetul…')}}</ActivityPulse>
   <strong><Film/>{{t('Music video','Videoclip')}} · 15s</strong>
   <fieldset v-if="film" class="video-config" :disabled="!!phase||aiBusy||pending">
    <select :value="video" aria-label="Music video" @change="emit('select',Number(($event.target as HTMLSelectElement).value))">

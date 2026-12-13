@@ -1,4 +1,4 @@
-export interface Identity { accent: string; energy: number }
+export interface Identity { accent: string; opening?: string | null; energy: number }
 export interface Design {
   featured: string | null;
   palette: 'auto' | 'scarlet' | 'coast' | 'mint' | 'ink';

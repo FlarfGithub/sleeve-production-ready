@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { tr } from '@/lib/i18n';
-import { computed, onMounted, ref, watch } from 'vue';
+import ActivityPulse from '@/components/ActivityPulse.vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { request } from '../lib/session';
 const props = defineProps<{
   requestError?: (message: string) => string;
@@ -17,7 +18,7 @@ const platforms: { key: Platform; label: string; example: string }[] = [
 ];
 const streaming = ref<Record<Platform, string>>({ spotify: '', apple_music: '', youtube_music: '' });
 type Status = {
-  hub: { url: string; job_id: number; streaming_links: Partial<Record<Platform, string>> } | null;
+  hub: { url: string; job_id: number; listed: boolean; streaming_links: Partial<Record<Platform, string>> } | null;
   previews: Preview[];
   links: Link[];
 };
@@ -62,6 +63,7 @@ function reservations(count: number) {
   return `${count} ${tr('bookings', ro, 'reservas', count === 0 ? 'réservation' : 'réservations')}`;
 }
 const state = ref<Status | null>(null),
+  listed = ref(true),
   selected = ref<number | null>(null),
   campaign = ref<number | null>(null),
   consent = ref(false),
@@ -69,13 +71,34 @@ const state = ref<Status | null>(null),
   error = ref(''),
   notice = ref<keyof typeof notices.value>();
 let pendingPreviewRefresh = false;
+const picker = ref<HTMLSelectElement>();
+let pendingJob: number | undefined;
+function review(job: number) {
+  pendingJob = job;
+  document.getElementById('release-hub')?.scrollIntoView({block:'start'});
+  if (busy.value) pendingPreviewRefresh = true;
+  else if (state.value?.previews.some(p => p.job_id === job)) selectReview();
+  else void run(() => refresh(false));
+}
+function selectReview() {
+  if (!pendingJob) return;
+  const valid = state.value?.previews.some(p => p.job_id === pendingJob);
+  selected.value = valid ? pendingJob : null;
+  pendingJob = undefined;
+  consent.value = false;
+  notice.value = undefined;
+  error.value = valid ? '' : tr('Preview unavailable.', 'Clip indisponibil.', 'Vídeo no disponible.', 'Clip indisponible.');
+  void nextTick(() => picker.value?.focus({preventScroll:true}));
+}
+defineExpose({review});
 const base = `/api/v1/releases/${props.releaseId}`;
 function apply(s: Status, resetLinks = true) {
   if (!state.value) resetLinks = true;
   state.value = s;
+  if (resetLinks) listed.value = s.hub?.listed ?? true;
   if (resetLinks) for (const p of platforms) streaming.value[p.key] = s.hub?.streaming_links?.[p.key] ?? '';
   if (!s.previews.some((p) => p.job_id === selected.value))
-    selected.value = s.hub?.job_id ?? s.previews[0]?.job_id ?? null;
+    selected.value = s.previews.find(p=>p.job_id===s.hub?.job_id)?.job_id ?? s.previews[0]?.job_id ?? null;
   if (!s.previews.some((p) => p.job_id === campaign.value)) campaign.value = s.previews[0]?.job_id ?? null;
 }
 async function run(fn: () => Promise<void>) {
@@ -92,7 +115,8 @@ async function run(fn: () => Promise<void>) {
     if (pendingPreviewRefresh) {
       pendingPreviewRefresh = false;
       void run(() => refresh(false));
-    }
+    } else if (!error.value) selectReview();
+    else pendingJob = undefined;
   }
 }
 async function refresh(resetLinks = true) {
@@ -105,6 +129,7 @@ async function publish() {
       await request<Status>(`${base}/hub`, 'POST', {
         job_id: selected.value,
         publication_consent: true,
+        listed: listed.value,
         streaming_links: streaming.value,
       }),
     );
@@ -139,6 +164,7 @@ async function copy(path: string) {
   }
 }
 onMounted(() => run(refresh));
+watch([selected, listed, streaming], () => { consent.value = false; }, {deep:true});
 watch(
   () => props.previewRevision,
   () => {
@@ -177,6 +203,7 @@ watch(
         requestError?.(error) ?? tr(error, 'Cererea a eșuat.', 'La solicitud falló.', 'La demande a échoué.')
       }}
     </p>
+    <ActivityPulse v-if="busy">{{ tr('Updating Hub…','Se actualizează Hub-ul…','Actualizando Hub…','Mise à jour du Hub…') }}</ActivityPulse>
     <p v-if="notice" role="status">{{ notices[notice] }}</p>
     <template v-if="state"
       ><div v-if="state.hub" class="live">
@@ -210,6 +237,8 @@ watch(
           </button>
         </div>
         <a href="/workspace/site#releases">{{ tr('Site promotions & merch','Promovare pe site și merch','Promoción y merch','Promotion et merch') }} ↗</a>
+        <a :href="'/workspace/site?hub='+state.hub.url.split('/').pop()+'#theme'">{{tr('Match artist site to clip','Adaptează site-ul la clip','Adaptar sitio al vídeo','Adapter le site au clip')}} ↗</a>
+        <a v-if="state.hub.listed" href="/#highlights">{{tr('Homepage gallery','Galeria de pe prima pagină','Galería de inicio','Galerie d’accueil')}} ↗</a>
         <button type="button" class="ghost" :disabled="busy" @click="unpublish">
           {{ tr('Unpublish', 'Retrage pagina', 'Retirar publicación', 'Dépublier') }}
         </button>
@@ -217,13 +246,14 @@ watch(
       <form v-if="state.previews.length" @submit.prevent="publish">
         <label
           >{{ tr('Public preview', 'Previzualizare publică', 'Vista previa pública', 'Aperçu public')
-          }}<select v-model="selected" required>
+          }}<select ref="picker" v-model="selected" required :disabled="busy">
             <option v-for="p in state.previews" :key="p.job_id" :value="p.job_id">
               {{ projectLabel(p) }}
             </option>
           </select></label
         >
-        <fieldset class="streaming">
+        <video v-if="selected" class="review" :key="selected" :src="'/api/v1/jobs/'+selected+'/export'" controls playsinline preload="none" />
+        <fieldset class="streaming" :disabled="busy">
           <legend>
             {{
               tr(
@@ -264,8 +294,14 @@ watch(
             )
           }}
         </p>
+        <label class="check"><input type="checkbox" v-model="listed" :disabled="busy" />
+          {{ tr('Show this clip, artist name and title in Sleeve’s public gallery of 12 recent releases.',
+            'Arată clipul, numele artistului și titlul în galeria publică Sleeve cu 12 lansări recente.',
+            'Mostrar vídeo, artista y título en la galería pública de 12 lanzamientos.',
+            'Afficher le clip, le nom et le titre dans la galerie publique des 12 dernières sorties.') }}
+        </label>
         <label class="check"
-          ><input type="checkbox" v-model="consent" required />
+          ><input type="checkbox" v-model="consent" required :disabled="busy" />
           {{
             tr(
               'I have the rights to publish this preview and agree that anyone with the link may view or save it and see the supplied streaming links.',
@@ -352,6 +388,7 @@ watch(
   </section>
 </template>
 <style scoped>
+.review{display:block;aspect-ratio:9/16;width:min(195px,100%);margin:auto;background:#121212;border-radius:8px}
 .hub-card {
   background: var(--card);
   border: 1px solid var(--border);

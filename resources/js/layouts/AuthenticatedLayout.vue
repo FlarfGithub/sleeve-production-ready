@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { onClickOutside, onKeyStroke } from '@vueuse/core';
 import { usePage } from '@inertiajs/vue3';
 import { tr } from '@/lib/i18n';
 import LanguagePicker from '@/components/LanguagePicker.vue';
@@ -9,6 +10,15 @@ import { request, navigate } from '@/lib/session';
 const page = usePage();
 const path = computed(() => page.url.split('?')[0]);
 const signingOut = ref(false);
+const navigation = ref<HTMLElement>();
+function closeMenu(restoreFocus = false) {
+  const menu = navigation.value?.querySelector<HTMLDetailsElement>('details[open]');
+  if (!menu) return;
+  menu.open = false;
+  if (restoreFocus) menu.querySelector('summary')?.focus();
+}
+onClickOutside(navigation, () => closeMenu());
+onKeyStroke('Escape', () => closeMenu(true));
 const groups = computed(() => [
   { title: tr('Create', 'Creație', 'Crear', 'Création'), links: [
     { href: '/workspace', label: 'Release Studio' },
@@ -46,7 +56,7 @@ async function logout() {
     <a class="sleeve-skip" href="#sleeve-content">{{ tr('Skip to content', 'Sari la conținut', 'Saltar al contenido', 'Aller au contenu') }}</a>
     <div class="sleeve-shell-bar">
       <a class="sleeve-shell-logo" href="/workspace" aria-label="Sleeve Studio">sleeve<span>.</span></a>
-      <nav class="sleeve-shell-nav" :aria-label="tr('Account navigation', 'Navigare cont', 'Navegación de cuenta', 'Navigation du compte')">
+      <nav ref="navigation" class="sleeve-shell-nav" :aria-label="tr('Account navigation', 'Navigare cont', 'Navegación de cuenta', 'Navigation du compte')">
         <a href="/workspace" :aria-current="path === '/workspace' ? 'page' : undefined">Studio</a>
         <details v-for="group in groups" :key="group.title" name="sleeve-workspace-nav" class="sleeve-shell-menu">
           <summary>{{ group.title }} <span aria-hidden="true">⌄</span></summary>
@@ -97,4 +107,20 @@ async function logout() {
 .sleeve-shell-bar :is(a,summary,button):focus-visible,.sleeve-shell-footer :is(a,summary,button):focus-visible{outline:2px solid #9ed5ff;outline-offset:3px}
 @media(max-width:850px){.sleeve-shell-end{margin-left:auto}.sleeve-shell-nav{order:3;flex-basis:100%;flex-wrap:wrap}.sleeve-shell-menu{flex:none}.sleeve-footer-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.sleeve-shell-bar{gap:7px}.sleeve-shell-menu:last-child .sleeve-shell-options{left:auto;right:0}.sleeve-shell-nav{gap:1px;justify-content:space-between}.sleeve-shell-nav .sleeve-shell-menu>summary,.sleeve-shell-nav>a{font-size:12px;padding:7px 4px}.sleeve-shell-end{gap:6px}.sleeve-shell-nav>a,.sleeve-shell-menu>summary,.sleeve-account-link{padding:8px}.sleeve-footer-links{grid-template-columns:1fr}}
+@media(max-width:850px) {
+  .sleeve-shell-nav { position:relative }
+  .sleeve-shell-menu { position:static }
+  .sleeve-shell-nav .sleeve-shell-menu .sleeve-shell-options {
+    inset:calc(100% + 5px) 0 auto;
+    min-width:0;
+    max-height:60dvh;
+    overflow:auto;
+  }
+  .sleeve-shell-options a { min-height:44px;overflow-wrap:anywhere }
+}
+@media(max-width:480px) {
+  .sleeve-shell-nav { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 6px }
+  .sleeve-shell-nav .sleeve-shell-menu>summary,.sleeve-shell-nav>a { padding:10px 8px;min-height:40px;overflow-wrap:anywhere }
+  .sleeve-shell-end :deep(.sleeve-theme-toggle span) { display:none }
+}
 </style>

@@ -35,6 +35,7 @@ $marketing = fn (string $section, array $extra = []) => Inertia::render('Marketi
 ])->toResponse(request())->header('Cache-Control', 'private, no-store');
 
 Route::get('/', fn () => $marketing('home'));
+Route::get('/highlights', [HubController::class, 'highlights'])->middleware('throttle:45,1,highlights:');
 Route::get('/studio', fn () => $marketing('studio'));
 Route::get('/jackpot', fn () => $marketing('jackpot'));
 Route::get('/tickets', fn (TicketAtlas $atlas) => Inertia::render('TicketPlanet', [

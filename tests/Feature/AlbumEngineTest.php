@@ -49,13 +49,19 @@ class AlbumEngineTest extends TestCase
             'file'=>UploadedFile::fake()->image('image.png', $size, $size)])->assertCreated()->json('asset_id');
         $cover = $upload('cover');
         $this->deleteJson("$base/$cover")->assertConflict();
+        $this->deleteJson("$base/$cover", ['draft_version' => 2])->assertConflict();
+        $this->deleteJson("$base/$cover", ['draft_version' => 1])->assertNoContent();
+        $this->assertDatabaseHas('releases', ['id' => $release, 'draft_version' => 2]);
+        $this->getJson("$base/$cover/preview")->assertNotFound();
+        $cover = $upload('cover');
         $id = $upload('mockup');
         $this->deleteJson("/api/v1/releases/$other/assets/$id")->assertNotFound();
         $this->actingAs(User::factory()->create())->deleteJson("$base/$id")->assertNotFound();
         $this->actingAs($owner);
         DB::table('jackpot_drafts')->insert(['release_id'=>$release,'settings'=>json_encode(['history'=>[
-            ['draft'=>[]], ['draft'=>['sequence'=>['shots'=>[['assetId'=>$id]]]]],
+            ['draft'=>['asset_selections'=>['cover'=>['id'=>$cover]]]], ['draft'=>['sequence'=>['shots'=>[['assetId'=>$id]]]]],
         ]])]);
+        $this->deleteJson("$base/$cover", ['draft_version' => 2])->assertConflict();
         $this->deleteJson("$base/$id")->assertConflict();
         $unused = $upload('mockup', 500);
         $this->deleteJson("$base/$unused")->assertNoContent();

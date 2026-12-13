@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActivityPulse from './ActivityPulse.vue';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { ArrowUpRight, AudioLines, Image, PenLine, RefreshCw, Sparkles } from '@lucide/vue';
 import { tr } from '@/lib/i18n';
@@ -55,7 +56,7 @@ function downloadCaptions() {
       {{ tr('Release assistant', 'Asistent de lansare', 'Asistente de lanzamiento', 'Assistant de sortie') }}
       <small v-if="ai">{{ ai.live ? 'LIVE' : 'MOCK' }}</small>
     </summary>
-    <p v-if="loading" role="status">{{ tr('Loading…', 'Se încarcă…', 'Cargando…', 'Chargement…') }}</p>
+    <ActivityPulse v-if="loading || ai?.busy">{{ tr('Working…', 'Se procesează…', 'Procesando…', 'Traitement…') }}</ActivityPulse>
     <button v-if="loadFailed" type="button" @click="open">
       <RefreshCw :size="16" /> {{ tr('Reload AI tools', 'Reîncarcă instrumentele AI', 'Recargar herramientas de IA', 'Recharger les outils IA') }}
     </button>

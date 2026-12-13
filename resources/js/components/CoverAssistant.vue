@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActivityPulse from './ActivityPulse.vue';
 import { computed, onMounted, ref, shallowRef, watch, watchEffect, onBeforeUnmount } from 'vue';
 import { ArrowUp, Sparkles, Pause } from '@lucide/vue';
 import { AiCreditError, request } from '@/lib/session';
@@ -244,7 +245,8 @@ async function follow(previous = false) {
     </small>
     <p v-else-if="options">Local matching uses keywords. No prompt is sent or photo generated.</p>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p role="status" :class="{ 'sr-only': !message }">{{ phase || message }}</p>
+    <ActivityPulse v-if="busy">{{ phase }}</ActivityPulse>
+    <p v-else role="status" :class="{ 'sr-only': !message }">{{ message }}</p>
     <button v-if="error && !options" type="button" @click="loadOptions">Retry AI settings</button>
     <button v-if="busy && job" type="button" class="outline" @click="pending?.abort()"><Pause /> Pause updates</button>
     <button v-else-if="job" type="button" class="outline" @click="dismiss">Start a new prompt</button>

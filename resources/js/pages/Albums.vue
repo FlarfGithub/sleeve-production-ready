@@ -38,6 +38,7 @@ import {
   type Track,
 } from "../lib/album";
 import Destinations from "./Destinations.vue";
+import ReleaseHandoff from "@/components/ReleaseHandoff.vue";
 import DistributionTerms from "@/components/DistributionTerms.vue";
 import type { CoverDraft } from "@/lib/coverDesign";
 import CoverTile from "../components/CoverTile.vue";
@@ -232,12 +233,23 @@ function change(path: string, method = "POST", body?: object) {
 }
 
 const retry = ref<ReturnType<typeof uploadBatch>>();
-function openWorkspace() {
+function openWorkspace(trackId?: number, extra = false) {
   const record = album.value;
   if (!record || dirty.value || coverChanged.value || retry.value || editing.value !== undefined) return;
   return act(async () => {
     const result = await request<{ id: number }>(`/api/v1/releases/from-album/${record.id}`, 'POST');
-    location.assign(`/workspace?release=${result.id}#release-import`);
+    const target = new URL('/workspace', location.origin);
+    target.searchParams.set('release', String(result.id));
+    target.hash = 'release-import';
+    if (trackId) {
+      const copied = await request<{master_id:number;cover_id:number}>(`/api/v1/releases/${result.id}/album-track`, 'POST', {
+        album_id: record.id, track_id: trackId, rights_consent: true,
+      });
+      target.searchParams.set('master', String(copied.master_id));
+      target.searchParams.set('cover', String(copied.cover_id));
+      target.hash = extra ? 'release-materials' : 'release-ads';
+    }
+    location.assign(target.href);
   });
 }
 function submitUpload() {
@@ -262,6 +274,8 @@ function submitUpload() {
       return;
     }
     open(await request<Album>(url.value + '/ready', 'POST', { rights_consent: consent.value }));
+    await nextTick();
+    document.getElementById('release-next')?.scrollIntoView({block:'center'});
     message.value = () => tr('Upload complete · Private', 'Încărcare finalizată · Privat', 'Carga completada · Privado', 'Envoi terminé · Privé');
   });
 }
@@ -674,7 +688,10 @@ async function play(track?: Track, audition?: 'original' | 'master') {
               </div>
             </template>
             <template v-else>
-              <button type="button" :disabled="locked || coverChanged || !!retry" @click="openWorkspace">
+              <ReleaseHandoff id="release-next" :key="album.id" :tracks="album.tracks"
+                :disabled="locked || coverChanged || !!retry" :busy="busy" @prepare="openWorkspace" />
+              <p v-if="error" role="alert" class="missing">{{error}}</p>
+              <button type="button" :disabled="locked || coverChanged || !!retry" @click="openWorkspace()">
                 <ArrowUpRight />{{ tr('Open release in Studio', 'Deschide lansarea în Studio', 'Abrir lanzamiento en Studio', 'Ouvrir la sortie dans Studio') }}
               </button>
               <p>{{ tr('Edits reset approval and simulation.', 'Modificările anulează aprobarea și simularea.', 'Los cambios anulan la aprobación y la simulación.', 'Les modifications annulent l’approbation et la simulation.') }}</p>

@@ -2,7 +2,8 @@
 import LanguagePicker from '@/components/LanguagePicker.vue';
 import { tr } from '@/lib/i18n';
 import { computed, nextTick, onMounted, onBeforeUnmount, ref } from 'vue';
-import { AudioLines, Clapperboard, Globe, LayoutGrid } from '@lucide/vue';
+import { AudioLines, Clapperboard, Globe, LayoutGrid, Play, Trash2, X } from '@lucide/vue';
+import ActivityPulse from '@/components/ActivityPulse.vue';
 import { request, navigate } from '../lib/session';
 import WorkspaceAi from '@/components/WorkspaceAi.vue';
 import ReleaseReadiness from '@/components/ReleaseReadiness.vue';
@@ -70,7 +71,12 @@ const title = ref(''),
   fileInput = ref<HTMLInputElement | null>(null);
 const uploadNotice = ref<'saved' | 'reused' | null>(null);
 const materials=ref<InstanceType<typeof JackpotMaterials>>();
+const previewAsset = ref<number>();
+const mediaError = ref('');
+const uploading = ref(false);
+const importedPair = ref<{master:number;cover:number}>();
 const gallery=ref<InstanceType<typeof JackpotGallery>>();
+const hubPanel=ref<InstanceType<typeof HubPanel>>();
 const jackpot=ref<InstanceType<typeof JackpotEditor>>();
 const readinessRevision = ref(0);
 const draftTitle = ref('');
@@ -114,6 +120,14 @@ const oversize = computed(() => (file.value?.size ?? 0) > props.uploadMaxBytes);
 const uploadLimit = computed(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(props.uploadMaxBytes / (1024 * 1024)));
 function requestError(message: string) {
   switch (message) {
+    case 'This file belongs to a mastering run.':
+      return tr('Used in mastering. Keep this original.', 'Păstrează originalul folosit la mastering.', 'Original usado en masterización.', 'Original utilisé pour le mastering.');
+    case 'This file belongs to a distribution revision.':
+      return tr('Used in a distribution revision.', 'Fișier folosit într-o revizie de distribuție.', 'Archivo utilizado en distribución.', 'Fichier utilisé pour la distribution.');
+    case 'This file belongs to a saved Jackpot edit or export.':
+      return tr(message, 'Fișier folosit într-un montaj salvat sau exportat.', 'En uso en un montaje o exportación.', 'Utilisé par un montage ou un export.');
+    case 'Reload the release before deleting this file.':
+      return tr(message, 'Reîncarcă lansarea înainte să ștergi fișierul.', 'Recarga el lanzamiento antes de borrar.', 'Rechargez la sortie avant de supprimer.');
     case 'Unable to refresh.':
       return tr(
         'Unable to refresh.',
@@ -190,7 +204,7 @@ const rendering = computed(() => projects.value.some(p => p.variants.some(v => [
 const previewRevision = computed(() =>
   projects.value
     .flatMap((p) => p.variants)
-    .filter((v) => v.status === 'completed')
+    .filter((v) => v.status === 'completed' && v.duration_ms === 15000)
     .map((v) => v.job_id)
     .join(','),
 );
@@ -231,8 +245,10 @@ async function refreshAssets(id:number, version:number) {
   const result=await request<{assets:Asset[]; approvedMasterId?:number}>(`/api/v1/releases/${id}/assets`);
   if (version!==epoch || seq!==assetRequest || stopped) return;
   assets.value=result.assets;
-  master.value=masters.value.find(a=>a.id===result.approvedMasterId)?.id ?? originalMasters.value[0]?.id ?? null;
-  cover.value=covers.value[0]?.id ?? null;
+  if (importedPair.value && (!masters.value.some(a => a.id === importedPair.value?.master)
+    || !covers.value.some(a => a.id === importedPair.value?.cover))) importedPair.value = undefined;
+  master.value=importedPair.value?.master ?? masters.value.find(a=>a.id===result.approvedMasterId)?.id ?? originalMasters.value[0]?.id ?? null;
+  cover.value=importedPair.value?.cover ?? covers.value[0]?.id ?? null;
 }
 async function materialsChanged() {
   if (!release.value) return;
@@ -266,6 +282,8 @@ function writeSelection(id: number, push: boolean) {
   const url = new URL(location.href);
   if (url.searchParams.get('release') === String(id)) return;
   url.searchParams.set('release', String(id));
+  url.searchParams.delete('master');
+  url.searchParams.delete('cover');
   if (push) history.pushState(history.state, '', url);
   else history.replaceState(history.state, '', url);
 }
@@ -285,6 +303,16 @@ async function select(item: Release, push = false, confirmed = false) {
   draftDate.value = item.release_date?.slice(0, 10) ?? '';
   draftNotice.value = '';
   role.value = 'master';
+  previewAsset.value = undefined;
+  mediaError.value = '';
+  const params = new URLSearchParams(location.search);
+  importedPair.value = params.has('master') && params.has('cover')
+    ? {master: Number(params.get('master')), cover: Number(params.get('cover'))} : undefined;
+  if (importedPair.value) {
+    params.delete('master');
+    params.delete('cover');
+    history.replaceState(history.state, '', location.pathname+'?'+params+location.hash);
+  }
   assets.value = [];
   projects.value = [];
   master.value = null;
@@ -327,6 +355,7 @@ async function imported(id: number, masterId: number, coverId: number, draftVers
     if (listed) listed.draft_version = draftVersion;
     master.value = masterId;
     cover.value = coverId;
+    importedPair.value = {master:masterId,cover:coverId};
     await focusRelease();
   });
 }
@@ -336,7 +365,10 @@ async function masterApproved(assetId: number) {
   await perform(async () => {
     await refreshAssets(id, version);
     readinessRevision.value++;
-    if (version === epoch && masters.value.some(a => a.id === assetId)) master.value = assetId;
+    if (version === epoch && masters.value.some(a => a.id === assetId)) {
+      importedPair.value = undefined;
+      master.value = assetId;
+    }
   });
 }
 async function focusRelease() {
@@ -373,6 +405,7 @@ function chooseUpload(kind:'master'|'cover'){
   fileInput.value?.focus({preventScroll:true});
 }
 function chooseFile(e: Event) {
+  mediaError.value = '';
   consent.value = false;
   uploadNotice.value = null;
   file.value = (e.target as HTMLInputElement).files?.[0] ?? null;
@@ -384,7 +417,9 @@ function changeRole() {
   if (fileInput.value) fileInput.value.value = '';
 }
 async function upload() {
-  if (!release.value || !file.value || !consent.value || oversize.value) return;
+  if (!release.value || !file.value || !consent.value || oversize.value || busy.value || materials.value?.pending) return;
+  mediaError.value = '';
+  uploading.value = true;
   const id = release.value.id,
     version = epoch;
   await perform(async () => {
@@ -393,7 +428,7 @@ async function upload() {
     body.append('file', file.value!);
     body.append('role', role.value);
     body.append('rights_consent', '1');
-    const result = await request<{ existed: boolean }>(`/api/v1/releases/${id}/assets`, 'POST', body);
+    const result = await request<{ existed: boolean; asset_id: number }>(`/api/v1/releases/${id}/assets`, 'POST', body);
     if (version !== epoch) return;
     uploadNotice.value = result.existed ? 'reused' : 'saved';
     file.value = null;
@@ -402,9 +437,42 @@ async function upload() {
     await refreshAssets(id, version);
     if (version!==epoch) return;
     readinessRevision.value++;
-    if(master.value && cover.value)await focusRelease();
+    if(role.value==='cover') cover.value=result.asset_id;
+    else master.value=result.asset_id;
+    if(master.value && cover.value) {
+      importedPair.value={master:master.value,cover:cover.value};
+      await focusRelease();
+    }
     else role.value=master.value?'cover':'master';
   });
+  uploading.value = false;
+  if (version === epoch) mediaError.value=error.value;
+}
+async function removePrimary(asset: Asset) {
+  const item = release.value;
+  if (!item || busy.value || materials.value?.pending) return;
+  mediaError.value = '';
+  uploadNotice.value = null;
+  if (draftDirty.value || tracklistEditor.value?.isDirty() || jackpot.value?.isDirty()) {
+    mediaError.value = tr('Save edits first.', 'Salvează întâi modificările.', 'Guarda los cambios.', 'Enregistrez vos modifications.');
+    return;
+  }
+  const label = asset.role === 'master'
+    ? tr('Remove audio and draft credits?', 'Ștergi fișierul audio și creditele piesei din ciornă?', '¿Eliminar audio y créditos?', 'Supprimer le son et les crédits ?')
+    : tr('Delete artwork?', 'Ștergi coperta?', '¿Eliminar portada?', 'Supprimer la pochette ?');
+  if (!window.confirm(label+' #'+asset.id+' · '+item.title)) return;
+  const version = epoch;
+  await perform(async () => {
+    await request('/api/v1/releases/'+item.id+'/assets/'+asset.id,'DELETE',{ draft_version:item.draft_version });
+    item.draft_version++;
+    if (version!==epoch) return;
+    previewAsset.value=undefined;
+    assets.value=assets.value.filter(a=>a.id!==asset.id);
+    readinessRevision.value++;
+    await refreshAssets(item.id,version);
+    if (!master.value || !cover.value) role.value=master.value?'cover':'master';
+  });
+  if (version===epoch) mediaError.value=error.value;
 }
 async function refreshRenders() {
   if (!release.value) return;
@@ -551,7 +619,7 @@ onBeforeUnmount(() => {
         'El lanzamiento solicitado no está disponible. Se muestra el más reciente.',
         'La sortie demandée est indisponible. La plus récente est affichée.',
       ) }}</div>
-      <div v-if="loading" role="status">
+      <ActivityPulse v-if="loading">
         {{
           tr(
             'Loading your releases…',
@@ -560,13 +628,14 @@ onBeforeUnmount(() => {
             'Chargement de vos sorties…',
           )
         }}
-      </div>
+      </ActivityPulse>
       <div v-else class="grid">
         <JackpotGallery v-if="release" ref="gallery" :key="'ads-'+release.id" :release-id="release.id"
           :title="release.title" :assets="assets" :projects="projects"
-          :selection="jackpot?.approval ?? {master:master??0,cover:cover??0}" :peak="jackpot?.peak??0"
+          :selection="importedPair ?? jackpot?.approval ?? {master:master??0,cover:cover??0}" :peak="jackpot?.peak??0"
           :status="jackpot?.status??'loading'" :disabled="!jackpot?.available || !!materials?.pending"
-          @edit-video="jackpot?.openVideo()" @open="(idea,target)=>jackpot?.openIdea(idea,target)" @play="jackpot?.pause()" @upload="chooseUpload" />
+          @edit-video="jackpot?.openVideo()" @open="(idea,target)=>jackpot?.openIdea(idea,target)" @play="jackpot?.pause()" @upload="chooseUpload"
+          @review="job=>{ jackpot?.pause(); hubPanel?.review(job) }" />
         <section id="release-library" class="card library">
           <div class="eyebrow">
             {{ tr('01 / RELEASES', '01 / LANSĂRI', '01 / LANZAMIENTOS', '01 / SORTIES') }}
@@ -766,7 +835,7 @@ onBeforeUnmount(() => {
                 }}</label>
               <small>{{ tr('Upload limit on this server', 'Limită de upload pe acest server', 'Límite de carga en este servidor', 'Limite de téléversement sur ce serveur') }} · {{ uploadLimit }} MiB</small>
               <small v-if="oversize" role="alert">{{ tr('This file exceeds the upload limit.', 'Fișierul depășește limita de upload.', 'El archivo supera el límite de carga.', 'Le fichier dépasse la limite de téléversement.') }}</small>
-              <button :disabled="busy || !file || !consent || oversize">
+              <button :disabled="busy || materials?.pending || !file || !consent || oversize">
                 {{ tr('Upload media', 'Încarcă fișierul', 'Subir archivo', 'Importer le fichier') }} ↗
               </button>
               <p v-if="uploadNotice" role="status">{{ uploadNotice === 'saved'
@@ -781,12 +850,24 @@ onBeforeUnmount(() => {
               :disabled="busy"
               @imported="imported"
             />
+            <ActivityPulse v-if="uploading">{{tr('Checking media…','Se verifică fișierul…','Verificando…','Vérification…')}}</ActivityPulse>
+            <p v-if="mediaError" class="error" role="alert">{{requestError(mediaError)}}</p>
             <div class="assets">
               <div v-for="a in assets.filter(a => ['master','mastered','cover'].includes(a.role))" :key="a.id">
                 <b>{{ assetRoles[a.role] ?? a.role }}</b><span
                   >{{ a.mime_type }} · #{{ a.id
                   }}<template v-if="a.duration_ms"> · {{ Math.round(a.duration_ms / 1000) }}s</template></span
                 >
+                <button type="button" :title="tr('Preview','Previzualizare','Vista previa','Aperçu')"
+                  :aria-expanded="previewAsset === a.id" @click="previewAsset=previewAsset===a.id?undefined:a.id">
+                  <X v-if="previewAsset===a.id" :size="17"/><Play v-else :size="17"/>
+                </button>
+                <button v-if="a.role !== 'mastered'" class="delete" type="button" :disabled="busy || materials?.pending"
+                  :title="tr('Remove','Șterge','Eliminar','Supprimer')" @click="removePrimary(a)"><Trash2 :size="17"/></button>
+                <template v-if="previewAsset===a.id">
+                  <img v-if="a.role==='cover'" :src="'/api/v1/releases/'+release.id+'/assets/'+a.id+'/preview'" :alt="release.title"/>
+                  <audio v-else :src="'/api/v1/releases/'+release.id+'/assets/'+a.id+'/preview'" controls @play="gallery?.pause();jackpot?.pause()"/>
+                </template>
               </div>
             </div>
           </section>
@@ -830,9 +911,10 @@ onBeforeUnmount(() => {
         </section>
         <div v-if="release" class="promotion">
           <JackpotEditor ref="jackpot" @play="gallery?.pause()" id="release-jackpot" :key="'jackpot-'+release.id"
-            :release-id="release.id" :title="release.title" :master-id="master" :cover-id="cover"
+            :release-id="release.id" :title="release.title" :master-id="master" :cover-id="cover" :prefer-selection="!!importedPair"
             :assets="assets" @refresh-assets="refreshAssets(release.id,epoch)" :projects="projects" :disabled="busy || !!materials?.pending" :rendering="rendering" :refresh="refreshRenders" />
           <HubPanel
+            ref="hubPanel"
             :request-error="requestError"
             id="release-hub"
             :key="release.id"
@@ -1122,6 +1204,8 @@ button:disabled {
   margin-top: 18px;
 }
 .assets > div {
+  flex-wrap:wrap;
+  align-items:center;
   display: flex;
   justify-content: space-between;
   gap: 10px;
@@ -1130,10 +1214,16 @@ button:disabled {
   text-transform: capitalize;
 }
 .assets span {
+  flex:1;
+  overflow-wrap:anywhere;
   font-size: 11px;
   color: var(--muted-foreground);
 }
+.assets button { min-height:40px;min-width:40px;padding:6px;background:var(--muted);color:var(--foreground);display:grid;place-items:center }
+.assets button.delete { color:var(--destructive) }
+.assets img,.assets audio { width:100%;max-height:260px;object-fit:contain }
 @media (max-width: 900px) {
+  aside .brand,aside :deep(.language-picker),aside .rail-link.active { display:none }
   .workspace {
     grid-template-columns: minmax(0,1fr);
   }

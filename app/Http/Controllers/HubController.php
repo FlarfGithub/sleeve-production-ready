@@ -43,6 +43,26 @@ final class HubController extends Controller
             ->where('j.status', 'completed')->where('e.duration_ms', 15000);
     }
 
+    public function highlights()
+    {
+        $rows = $this->completedExports()
+            ->join('release_hubs as h', 'h.render_job_id', '=', 'j.id')
+            ->join('releases as r', 'r.id', '=', 'h.release_id')
+            ->join('artists as a', 'a.id', '=', 'r.artist_id')
+            ->whereColumn('p.release_id', 'h.release_id')
+            ->where('r.published', true)->where('h.listed', true)
+            ->orderByDesc('h.published_at')->orderByDesc('h.id')->limit(12)
+            ->get(['h.public_token', 'r.title', 'a.name', 'e.export_url']);
+
+        // Playback goes through preview() so revocation and source integrity still apply.
+        $items = $rows->filter(fn ($row) => $this->available($row->export_url))
+            ->map(fn ($row) => [
+                'title' => $row->title, 'artist' => $row->name, 'url' => '/hub/'.$row->public_token,
+            ])->values();
+
+        return response()->json(['items' => $items])->header('Cache-Control', 'no-store');
+    }
+
     public function status(int $releaseId)
     {
         $hub = DB::table('release_hubs')->where('release_id', $releaseId)->first();
@@ -57,7 +77,8 @@ final class HubController extends Controller
             ->selectRaw("count(case when e.event_type = 'reservation' then 1 end) as reservations")->get()
             ->map(fn ($l) => ['project_id' => $l->project_id, 'variant_id' => $l->variant_id,
                 'url' => '/r/'.$l->opaque_id, 'visits' => (int) $l->visits, 'reservations' => (int) $l->reservations]) : [];
-        return ['hub' => $hub ? ['url' => '/hub/'.$hub->public_token, 'job_id' => $hub->render_job_id, 'streaming_links' => (object) $this->streamingLinks($hub->streaming_links)] : null,
+        return ['hub' => $hub ? ['url' => '/hub/'.$hub->public_token, 'job_id' => $hub->render_job_id,
+            'listed' => (bool) $hub->listed, 'streaming_links' => (object) $this->streamingLinks($hub->streaming_links)] : null,
             'previews' => $previews, 'links' => $links];
     }
 
@@ -65,6 +86,7 @@ final class HubController extends Controller
     {
         $data = $request->validate([
             'job_id' => 'required|integer', 'publication_consent' => 'required|accepted',
+            'listed' => 'sometimes|boolean',
             'streaming_links' => 'sometimes|array:spotify,apple_music,youtube_music',
             'streaming_links.*' => 'nullable|string|max:500',
         ]);
@@ -94,15 +116,18 @@ final class HubController extends Controller
             $old = DB::table('release_hubs')->where('release_id', $releaseId)->first();
             $oldLinks = $this->streamingLinks($old?->streaming_links);
             $links = $data['streaming_links'] ?? $oldLinks;
+            $listed = (bool) ($data['listed'] ?? $old?->listed ?? false);
             if ($old && (int) $old->render_job_id === (int) $data['job_id'] && $links === $oldLinks) {
-                if (!$old->visual_identity && $identity) {
-                    DB::table('release_hubs')->where('id', $old->id)->update(['visual_identity' => $identity]);
+                if ((bool) $old->listed !== $listed || (!$old->visual_identity && $identity)) {
+                    DB::table('release_hubs')->where('id', $old->id)->update([
+                        'visual_identity' => $identity, 'listed' => $listed, 'updated_at' => now(),
+                    ]);
                 }
                 return;
             }
             $linksOnly = $old && (int) $old->render_job_id === (int) $data['job_id'];
             $values = ['visual_identity' => $identity, 'render_job_id' => $data['job_id'], 'public_token' => Str::random(32),
-                'site_token' => $linksOnly ? ($old->site_token ?? $old->public_token) : null,
+                'listed' => $listed, 'site_token' => $linksOnly ? ($old->site_token ?? $old->public_token) : null,
                 'published_at' => $linksOnly ? $old->published_at : now(),
                 'streaming_links' => json_encode((object) $links, JSON_THROW_ON_ERROR), 'updated_at' => now()];
             if ($old) DB::table('release_hubs')->where('id', $old->id)->update($values);

@@ -478,10 +478,24 @@
   }
 }
 /* Native same-origin document changes; hash screens keep their media mounted. */
-@view-transition {
-  navigation: auto;
+@keyframes sleeve-page-out {
+  to { opacity:0; transform:translateX(-12px) }
+}
+@keyframes sleeve-page-in {
+  from { opacity:0; transform:translateX(20px) }
 }
 @media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) { animation:sleeve-page-out .18s ease-in both }
+  ::view-transition-new(root) { animation:sleeve-page-in .3s var(--sleeve-ease) both }
+  .sleeve-shell-bar { view-transition-name:studio-navigation }
+  .sleeve-auth-body > main, .sleeve-shell-options, dialog[open] {
+    animation:sleeve-rise .25s var(--sleeve-ease) backwards;
+  }
+  :where(button:enabled, a.button, .sleeve-shell-menu summary) {
+    transition:background-color .18s, color .18s, box-shadow .18s, scale .16s;
+  }
+  :where(button:enabled, a.button, .sleeve-shell-menu summary):active { scale:.97 }
+  :where(#release-ads,#release-import,#release-media,#release-materials,#release-hub,#release-jackpot,#highlights) { scroll-margin-block-start:16px }
   ::view-transition-group(root) {
     animation-duration: 0.24s;
   }

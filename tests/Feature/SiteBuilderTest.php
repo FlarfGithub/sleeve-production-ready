@@ -206,10 +206,21 @@ final class SiteBuilderTest extends TestCase
         $this->getJson(self::API)->assertJsonPath('cities.0.votes', 1)->assertDontSee($vote['email']);
         $input = ['release' => '/hub/'.$hub, 'accent' => '#000000', 'influence' => 100];
         $this->postJson(self::API.'/direction', $input)->assertJsonValidationErrors('consent');
+        $this->hub('Another release');
+        DB::table('release_hubs')->where('public_token', $hub)->update([
+            'visual_identity' => json_encode(['accent' => '#ff5500', 'opening' => '#0088ff', 'energy' => 30]),
+        ]);
+        $this->postJson(self::API.'/direction', ['release' => '/hub/missing','consent' => true] + $input)->assertUnprocessable();
+        $input['frame'] = 'opening';
+        $data['policy']['preset'] = 'custom';
+        $data['policy']['theme'] = true;
+        $data['policy']['influence'] = 100;
+        $this->postJson(self::API.'/propose', $data + $input)->assertOk()->assertJsonPath('layout.accent', '#0088ff');
         config(['sleeve-ai.mode' => 'fal', 'sleeve-ai.workspace_providers' => ['gemini'], 'services.gemini.api_key' => 'fake']);
         $choice = ['accent' => '#abcdef', 'template' => 'vinyl', 'font' => 'mono'];
         Http::fake(['*' => Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode($choice)]]]]]])]);
         $this->postJson(self::API.'/direction', $input + ['consent' => true])->assertOk()->assertExactJson($choice);
+        Http::assertSent(fn ($req) => str_contains($req->body(), '#0088ff') && !str_contains($req->body(), $hub));
         Http::assertSentCount(1);
     }
 

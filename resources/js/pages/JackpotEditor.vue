@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActivityPulse from '@/components/ActivityPulse.vue';
 import {computed,ref,watch,onMounted,onBeforeUnmount,nextTick} from 'vue';
 import {Send,Pin,PinOff,Play,Sparkles, Film, Type, AudioLines, SlidersHorizontal, History, Undo2,Redo2,Maximize,Minimize,Save,Clapperboard,ArrowUp,Plus,Trash2,Check,ArrowUpRight,LoaderCircle, WandSparkles,Scissors,Mic,Layers3, ChevronDown, ChevronUp} from '@lucide/vue';
 import {request} from '@/lib/session';
@@ -15,7 +16,7 @@ import JackpotGeneration from '@/components/JackpotGeneration.vue';
 import JackpotMonitor from '@/components/JackpotMonitor.vue';
 import JackpotExports from '@/components/JackpotExports.vue';
 
-const props=defineProps<{releaseId:number;title:string;masterId:number|null;coverId:number|null;assets:Media[];projects:RenderProject[];disabled:boolean;rendering:boolean;refresh:()=>Promise<void>}>();
+const props=defineProps<{releaseId:number;title:string;masterId:number|null;coverId:number|null;preferSelection:boolean;assets:Media[];projects:RenderProject[];disabled:boolean;rendering:boolean;refresh:()=>Promise<void>}>();
 const emit=defineEmits<{refreshAssets:[];play:[]}>();
 const base='/api/v1/releases/'+props.releaseId;
 const api=base+'/jackpot';
@@ -67,7 +68,8 @@ const working=computed(()=>props.projects.find(p=>p.variants.some(v=>['running',
 const lifetime=new AbortController();
 const transcript=ref<{assetId:number;sourceInMs:number;words:CaptionCue[]}>();
 const approval=computed(()=>sources.value?.approved);
-const peak=computed(()=>peaks.value[approval.value?.master??props.masterId??0]??0);
+const preferredApproval=computed(()=>props.preferSelection ? undefined : approval.value);
+const peak=computed(()=>peaks.value[preferredApproval.value?.master??props.masterId??0]??0);
 defineExpose({openVideo,isDirty,approval,peak,status,available,openIdea,pause:()=>{monitor.value?.pause();videoPanel.value?.pause()}});
 const suggestedCuts=computed(()=>snapCuts(seq.value,beatGrid.value?.beats??[],props.assets));
 const lengthMs=computed(()=>requiredMs(slot.value,seq.value.cuts));
@@ -88,11 +90,11 @@ function setSources(master:number,cover:number,revision?:number){
 }
 function initialSources(){
  if(saved.value?.draft||isDirty())return;
- const approved=approval.value;
+ const approved=preferredApproval.value;
  editor.reset({...edit.value,master:approved?.master??props.masterId??0,cover:approved?.cover??props.coverId??0,sequence:{...seq.value,revision:approved?.revision}});
  baseline.value=JSON.stringify(edit.value);
 }
-watch([()=>props.masterId,()=>props.coverId],initialSources);
+watch([()=>props.masterId,()=>props.coverId,()=>props.preferSelection],initialSources);
 async function loadDraft(){
  const data=await request<Saved>(draftUrl,'GET',undefined,lifetime.signal);
  saved.value=data;parent.value=data.version||undefined;
@@ -535,6 +537,7 @@ const showMore=ref(false);
    <template v-else><Check/>{{notice}}</template>
    <a v-if="!ready||error" href="#release-media" @click="expanded=false">Studio ↗</a>
   </div>
+  <ActivityPulse v-if="busy || searching">{{busy || t('Analyzing sources…','Analizez sursele…')}}</ActivityPulse>
   <div class="bench">
     <nav aria-label="Jackpot tools">
      <button v-for="([icon,label],key) in tabs" :key="key" :aria-pressed="tab===key" @click="tab=key"><component :is="icon"/>{{label}}</button>

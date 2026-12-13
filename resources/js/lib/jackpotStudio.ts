@@ -24,7 +24,7 @@ export type StudioEdit = Design & {cue:number;master:number;cover:number;sequenc
 export type StudioDraft = Omit<JackpotDraft,'variant'> & {variant:'A'|'B'|'C';sequence?:Sequence};
 export type RenderProject = {
   project_id:number;status:string;draftVersion?:number|null;edit?:Omit<StudioDraft,'variant'>;
-  variants:{job_id:number;variant_id:string;status:string;progress_percent:number;export_url?:string|null;poster?:boolean}[]
+  variants:{job_id:number;variant_id:string;status:string;progress_percent:number;duration_ms?:number|null;export_url?:string|null;poster?:boolean}[]
 };
 export type Scope = 'all'|'opening'|'ending'|'music'|'style';
 export type Plan = Pick<Design,'layout'|'palette'> & Pick<Sequence,'style'|'position'|'cta'> & {cue:number;shot:number|null;reason:string};

@@ -145,6 +145,7 @@ final class ArtistWebsiteTest extends TestCase
         $identity = $this->page($site)->assertDontSee('exports/test.mp4')->json('props.releases.0.identity');
         $this->assertMatchesRegularExpression('/^#f[0-9a-f]0[0-9a-f]0[0-9a-f]$/', $identity['accent'] ?? '');
         $this->assertGreaterThan(0, $identity['energy']);
+        $this->assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $identity['opening']);
         $this->assertSame($identity, $this->page($hub)->json('props.identity'));
     }
 

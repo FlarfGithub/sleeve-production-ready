@@ -194,6 +194,13 @@ class WorkspaceSecurityTest extends TestCase
             $choice['streaming_links'] = $streaming;
             $hubUrl = $this->postJson($hubApi, $choice)->assertOk()->assertJsonPath('hub.streaming_links', $streaming)->json('hub.url');
             $this->postJson($hubApi, $choice)->assertOk()->assertJsonPath('hub.url', $hubUrl);
+            $this->getJson('/highlights')->assertExactJson(['items' => []]);
+            $this->postJson($hubApi, $choice + ['listed' => true])->assertOk()->assertJsonPath('hub.url', $hubUrl);
+            $this->getJson('/highlights')->assertJsonCount(1, 'items')->assertJsonPath('items.0.url', $hubUrl)
+                ->assertJsonMissingPath('items.0.export_url')->assertJsonMissingPath('items.0.job_id');
+            $this->postJson($hubApi, $choice + ['listed' => false])->assertOk()->assertJsonPath('hub.url', $hubUrl);
+            $this->getJson('/highlights')->assertExactJson(['items' => []]);
+            $this->postJson($hubApi, $choice + ['listed' => true])->assertOk();
             $link = $this->postJson($campaignApi, ['job_id' => $result[0]['job_id']])->assertOk()->json('url');
             $this->postJson($campaignApi, ['job_id' => $result[0]['job_id']])->assertOk()->assertJsonPath('url', $link);
             $otherLink = $this->postJson($campaignApi, ['job_id' => $result[1]['job_id']])->assertOk()->json('url');
@@ -245,6 +252,7 @@ class WorkspaceSecurityTest extends TestCase
             $changed['streaming_links'] = ['spotify' => $streaming['spotify']];
             $updatedHub = $this->postJson($hubApi, $changed)->assertOk()->assertJsonPath('hub.streaming_links', $changed['streaming_links'])->json('hub.url');
             $this->assertNotSame($hubUrl, $updatedHub);
+            $this->getJson('/highlights')->assertJsonPath('items.0.url', $updatedHub);
             $this->get($hubUrl)->assertNotFound();
             $this->get($link)->assertNotFound();
             $this->actingAs($other)->deleteJson($booking)->assertOk();
@@ -253,6 +261,7 @@ class WorkspaceSecurityTest extends TestCase
             $this->actingAs($owner);
             $this->get($updatedHub, ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(\Inertia\Middleware::class)->version(request())])->assertOk()->assertJsonPath('props.streamingLinks', $changed['streaming_links']);
             $this->deleteJson($hubApi)->assertOk()->assertJsonPath('hub', null);
+            $this->getJson('/highlights')->assertExactJson(['items' => []]);
             $this->get($updatedHub)->assertNotFound();
             $this->get($hubUrl)->assertNotFound();
             $this->get($hubUrl.'/preview')->assertNotFound();
