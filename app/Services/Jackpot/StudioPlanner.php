@@ -42,6 +42,42 @@ final class StudioPlanner
         });
     }
 
+    /** Estimate the local pulse from positive RMS changes in 10 ms windows. */
+    public function beats(object $master,int $offset): array
+    {
+        $key = "jackpot:beats:v1:{$master->artist_id}:{$master->sha256}:$offset";
+        return $this->once($key,function () use ($master,$offset) {
+            $audio = Process::timeout(20)->run([config('media.ffmpeg'),'-nostdin','-v','error',
+                '-ss',(string)($offset/1000),'-protocol_whitelist','file','-i',Storage::disk('local')->path($master->object_key),
+                '-t','15','-vn','-ac','1','-ar','8000','-f','s16le','-'])->throw()->output();
+            $onsets = [];
+            $last = 0;
+            foreach (str_split($audio,160) as $block) {
+                $sum = 0;
+                foreach (unpack('v*',$block) as $sample) $sum += ($sample>32767?$sample-65536:$sample)**2;
+                $rms = sqrt($sum/80);
+                $onsets[] = max(0,$rms-$last-40);
+                $last = $rms;
+            }
+            $none = ['bpm'=>0,'beats'=>[]];
+            $n = count($onsets);
+            $power = array_sum(array_map(fn($v)=>$v*$v,$onsets));
+            if ($n<1400 || $power<1) return $none;
+            $best = 0;
+            $period = 0;
+            for ($p=33;$p<=100;$p++) {
+                $score=0;
+                for ($i=$p;$i<$n;$i++) $score+=$onsets[$i]*$onsets[$i-$p];
+                if ($score>$best) { $best=$score; $period=$p; }
+            }
+            if ($best/$power<0.21) return $none;
+            $phases=array_fill(0,$period,0);
+            foreach ($onsets as $i=>$value) $phases[$i%$period]+=$value;
+            $first=array_search(max($phases),$phases,true);
+            return ['bpm'=>(int)round(6000/$period),'beats'=>range($first*10,14999,$period*10)];
+        });
+    }
+
     /** Model output can only select indices from server-generated evidence and finite style options. */
     public function propose(int $artist, array $evidence, array $input): array
     {

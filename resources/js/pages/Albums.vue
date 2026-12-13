@@ -49,6 +49,7 @@ const album = ref<Album>();
 const url = computed(() => `${base}/${album.value?.id}`);
 const revision = ref(Date.now());
 const coverChanged = ref(false);
+const studio = ref<InstanceType<typeof AlbumCoverStudio>>();
 const coverMode = ref<"upload" | "studio">("upload");
 const busy = ref(false);
 const consent = ref(false);
@@ -72,7 +73,9 @@ const renamed = computed(
 );
 const detailsLocked = computed(() => busy.value || editing.value !== undefined);
 const locked = computed(() => detailsLocked.value || dirty.value);
-const checklist = computed(() => album.value ? uploadIssues(album.value, form.value) : {});
+const includeDesign = computed(() => coverMode.value === 'studio' &&
+  (!album.value?.has_cover || coverChanged.value));
+const checklist = computed(() => album.value ? uploadIssues(album.value, form.value, includeDesign.value) : {});
 
 const current = ref<number>();
 const player = ref<HTMLAudioElement>();
@@ -186,7 +189,17 @@ function submitUpload() {
   if (editing.value !== undefined || retry.value || !consent.value ||
       Object.keys(checklist.value).length || !detailsForm.value?.reportValidity()) return;
   return act(async () => {
+    // Start the export before busy disables the editor. Never approve a failed render.
+    const artwork = includeDesign.value ? await studio.value?.prepareCover() : undefined;
+    if (includeDesign.value && !artwork) {
+      throw new Error(tr('Cover unavailable. Check the design or upload an image.', 'Coperta nu poate fi salvată. Verifică designul sau încarcă o imagine.', 'Revisa el diseño de portada o sube una imagen.', 'Vérifiez la pochette ou importez une image.'));
+    }
     await savePendingDetails();
+    if (artwork) {
+      const confirmed = consent.value;
+      await storeCover(artwork.blob, artwork.draft);
+      consent.value = confirmed;
+    }
     if (!album.value || Object.keys(album.value.issues).length) {
       attempted.value = true;
       return;
@@ -217,21 +230,25 @@ function upload(event: Event, kind: "cover" | "audio") {
   return saveCover(files[0]);
 }
 
+async function storeCover(cover: Blob, draft?: CoverDraft) {
+  const data = new FormData();
+  data.set('cover', cover, cover instanceof File ? cover.name : 'sleeve-cover.png');
+  if (draft) {
+    data.set('design', JSON.stringify(draft.layout));
+    for (const layer of ['photo', 'logo'] as const) {
+      if (draft[layer]) data.set(layer, draft[layer], layer);
+    }
+  }
+  open(await request<Album>(url.value + '/cover', 'POST', data));
+  coverChanged.value = false;
+  revision.value = Math.max(Date.now(), revision.value + 1);
+}
+
 function saveCover(cover: Blob, draft?: CoverDraft) {
   if (detailsLocked.value || !album.value || !detailsForm.value?.reportValidity()) return;
   return act(async () => {
     await savePendingDetails();
-    const data = new FormData();
-    data.set('cover', cover, cover instanceof File ? cover.name : 'sleeve-cover.png');
-    if (draft) {
-      data.set('design', JSON.stringify(draft.layout));
-      for (const layer of ['photo', 'logo'] as const) {
-        if (draft[layer]) data.set(layer, draft[layer], layer);
-      }
-    }
-    open(await request<Album>(url.value + '/cover', 'POST', data));
-    coverChanged.value = false;
-    revision.value = Math.max(Date.now(), revision.value + 1);
+    await storeCover(cover, draft);
     message.value = () => tr('Cover saved.', 'Copertă salvată.', 'Portada guardada.', 'Pochette enregistrée.');
   });
 }
@@ -357,7 +374,7 @@ async function play(track?: Track) {
     </div>
     <div class="desk" :class="{ 'design-desk': coverMode === 'studio' && !!album }">
       <section class="sleeve">
-        <AlbumCoverStudio v-if="album" v-show="coverMode === 'studio'" :key="`${album.id}:${revision}`" :endpoint="url" :saved="album.cover_design" :title="album.title" :artist="album.artist" :disabled="detailsLocked" @save="saveCover" @changed="coverChanged = $event" />
+        <AlbumCoverStudio ref="studio" v-if="album" v-show="coverMode === 'studio'" :key="`${album.id}:${revision}`" :endpoint="url" :saved="album.cover_design" :title="form.title" :artist="form.artist" :disabled="detailsLocked" @save="saveCover" @changed="coverChanged = $event" />
         <template v-if="coverMode === 'upload'">
         <div class="art" :class="{ playing }">
           <img
@@ -536,6 +553,8 @@ async function play(track?: Track) {
           <section class="approval">
             <h2>{{ album.status === "ready" ? tr('Approved · Private', 'Aprobat · Privat', 'Aprobado · Privado', 'Approuvé · Privé') : tr('Release checklist', 'Verificări înainte de lansare', 'Revisión del lanzamiento', 'Vérifications avant la sortie') }}</h2>
             <template v-if="album.status === 'draft'">
+              <p v-if="includeDesign">{{ tr('Upload includes the current Studio cover.', 'Upload include coperta curentă din Studio.', 'La carga incluye la portada actual de Studio.', 'L’envoi inclut la pochette actuelle de Studio.') }}</p>
+              <p v-if="attempted && error" role="alert" class="missing">{{ error }}</p>
               <div id="upload-checklist" aria-live="polite" :class="{ missing: attempted }">
                 <p v-for="(issue, key) in checklist" :key="key">{{ albumIssue(key, issue, album.tracks) }}</p>
                 <p v-if="editing !== undefined">{{ tr('Save or cancel the track edit.', 'Salvează sau anulează editarea piesei.', 'Guarda o cancela la edición de la pista.', 'Enregistrez ou annulez la modification du titre.') }}</p>

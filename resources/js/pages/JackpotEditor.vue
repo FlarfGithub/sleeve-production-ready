@@ -4,16 +4,19 @@ import {Send,Pin,PinOff,Play,Sparkles, Film, Type, AudioLines, SlidersHorizontal
 import {request} from '@/lib/session';
 import {tr,locale} from '@/lib/i18n';
 import {createEditor, layouts,palettes} from '@/lib/jackpotEditor';
-import {moveCaption,concepts,automaticEdit,respectPins,filmShots,diaryShots,placements,type Turn,type Concept,defaultSequence,proposalEdit,captionError,withShot,slotTimes,slots,asEdit,asDraft,sampleLevels,type StudioEdit,type StudioDraft,type Scope,type Media,type Sequence,type Shot,type Slot,type Plan,type Evidence,type RenderProject} from '@/lib/jackpotStudio';
+import {lyricsAt,parseLyrics,type Lyric} from '@/lib/jackpotLyrics';
+import {profiles,type Profile,moveCaption,concepts,automaticEdit,respectPins,filmShots,diaryShots,placements,type Turn,type Concept,defaultSequence,proposalEdit,captionError,withShot,slotTimes,slots,asEdit,asDraft,sampleLevels,type StudioEdit,type StudioDraft,type Scope,type Media,type Sequence,type Shot,type Slot,type Plan,type Evidence,type RenderProject} from '@/lib/jackpotStudio';
 import {groupCaptionWords,type CaptionCue} from '@/lib/captions';
+import JackpotGeneration from '@/components/JackpotGeneration.vue';
 import JackpotMonitor from '@/components/JackpotMonitor.vue';
 import JackpotExports from '@/components/JackpotExports.vue';
 
 const props=defineProps<{releaseId:number;title:string;masterId:number|null;coverId:number|null;assets:Media[];projects:RenderProject[];disabled:boolean;rendering:boolean;refresh:()=>Promise<void>}>();
+const emit=defineEmits<{refreshAssets:[]}>();
 const base='/api/v1/releases/'+props.releaseId;
 const api=base+'/jackpot';
 const t=(en:string,ro:string)=>locale.value==='ro'?ro:en;
-type Options = {approved:{master:number;cover:number;revision:number}|null;planner:boolean;speech:boolean};
+type Options = {approved:{master:number;cover:number;revision:number}|null;inserts:boolean;planner:boolean;speech:boolean};
 type Revision = {version:number;parent:number|null;draft:StudioDraft};
 type Saved = {draft:StudioDraft|null;version:number;history:Revision[]};
 const sources=ref<Options>(),saved=ref<Saved>(),parent=ref<number>();
@@ -33,7 +36,7 @@ watch(tab,()=>{if(pane.value)pane.value.scrollTop=0});
 const evidence=ref<Evidence>(),analysisError=ref(false),clipId=ref(0);
 const masters=computed(()=>props.assets.filter(a=>['master','mastered'].includes(a.role)&&(a.duration_ms??0)>=15000));
 const covers=computed(()=>props.assets.filter(a=>a.role==='cover'));
-const videos=computed(()=>props.assets.filter(a=>['phone_clip','music_video','bts'].includes(a.role)&&(a.duration_ms??0)>=3000));
+const videos=computed(()=>props.assets.filter(a=>['phone_clip','music_video','bts','ai_insert'].includes(a.role)&&(a.duration_ms??0)>=3000));
 const recordings=computed(()=>props.assets.filter(a=>['voice_note','early_demo'].includes(a.role)&&(a.duration_ms??0)>=3000));
 const media=(id:number)=>props.assets.find(a=>a.id===id);
 const seconds=(id:number)=>(media(id)?.duration_ms??0)/1000;
@@ -134,7 +137,14 @@ function fork(data:Omit<StudioDraft,'variant'>,version?:number){
  monitor.value?.pause();monitor.value?.seek(0);tab.value='media';
 }
 const exportMode=ref<'selected'|'all'>('all');
-const output=computed(()=>exportMode.value==='selected'?variant.value:seq.value.batch?'ABC':'AB');
+const profile=computed(()=>profiles[seq.value.profile??'vertical']);
+const canvas=computed(()=>seq.value.profile==='canvas');
+function chooseProfile(key:Profile){
+ monitor.value?.pause();
+ sequence({profile:key,placement:profiles[key].platform});
+ monitor.value?.seek(0);
+}
+const output=computed(()=>canvas.value?'A':exportMode.value==='selected'?variant.value:seq.value.batch?'ABC':'AB');
 function review(){
  tab.value='export';
  nextTick(()=>pane.value?.scrollIntoView({block:'nearest'}));
@@ -182,7 +192,35 @@ function patchShot(patch:Partial<Shot>,commit=true){
 function updateIntro(id:number){
  sequence({intro:id?{assetId:id,sourceInMs:0,level:85}:undefined});monitor.value?.seek(0)
 }
-function setCue(value:number,commit=true){change({cue:Math.max(0,Math.min(maxCue.value,Math.round(value*1000)/1000))},commit)}
+const sheet=ref(''),lyrics=ref<Lyric[]>([]);
+const beatGrid=ref<{beats:number[];bpm:number}|null>(null);
+watch([()=>edit.value.master,()=>edit.value.cue],()=>{beatGrid.value=null});
+function measure(){
+ const master=edit.value.master,ms=Math.round(edit.value.cue*1000);
+ run(t('Finding beats…','Analizez ritmul…'),async()=>{
+  const grid=await request<{beats:number[];bpm:number}>(api+'/beats?master='+master+'&ms='+ms,'GET',undefined,lifetime.signal);
+  beatGrid.value=grid;
+ });
+}
+function setCue(value:number,commit=true){
+ const cue=Math.max(0,Math.min(maxCue.value,Math.round(value*1000)/1000));
+ change({cue},commit);
+}
+async function loadSheet(e:Event){
+ const file=(e.target as HTMLInputElement).files?.[0];
+ if(!file)return;
+ if(file.size>64000){error.value=t('Maximum 64 KB','Maximum 64 KB');return}
+ sheet.value=await file.text();
+}
+function placeLyrics(){
+ try{
+ lyrics.value=parseLyrics(sheet.value,Math.round(edit.value.cue*1000),beatGrid.value?.beats??[]);
+ const captions=lyricsAt(lyrics.value,Math.round(edit.value.cue*1000));
+ if(!captions.length)throw Error();
+ sequence({captions,style:'words',burn:true});
+ focusCaption(0);
+ }catch{error.value=t('Use up to 16 lines in this excerpt, 42 characters each. Check LRC timestamps.','Maximum 16 rânduri în fragment, 42 de caractere pe rând. Verifică timpii LRC.')}
+}
 const currentCaption=ref(0),ending=ref<HTMLInputElement>();
 function focusCaption(index:number){tab.value='text';currentCaption.value=index;monitor.value?.seek(seq.value.captions[index]?.startMs/1000||0)}
 function caption(index:number,patch:Partial<CaptionCue>,commit=true){
@@ -233,6 +271,12 @@ let appliedIdea:StudioEdit|undefined;
 watch(edit,current=>{
  if(current!==appliedIdea){activeIdea.value=undefined;ideaBase=undefined}
 });
+function applyGenerated(next:StudioEdit){
+  if(busy.value)return;
+  monitor.value?.pause();
+  change(next);slot.value='a';variant.value='A';
+  nextTick(()=>{monitor.value?.seek(0);monitor.value?.toggle()});
+}
 function startIdea(kind:Concept){
  ideaBase??=edit.value;
  const next=automaticEdit(ideaBase,kind,props.assets,props.title,evidence.value?.cues[0]?.ms);
@@ -245,7 +289,7 @@ function startIdea(kind:Concept){
  nextTick(()=>{monitor.value?.seek(0);monitor.value?.toggle()});
 }
 const usedShots=computed(()=>seq.value.shots.filter(s=>!['a','b'].includes(s.slot)||output.value.includes(s.slot.toUpperCase())));
-const sourceList=computed(()=>[edit.value.master,edit.value.cover,seq.value.intro?.assetId,...usedShots.value.map(s=>s.assetId)]
+const sourceList=computed(()=>canvas.value?props.assets.filter(a=>a.id===edit.value.cover):[edit.value.master,edit.value.cover,seq.value.intro?.assetId,...usedShots.value.map(s=>s.assetId)]
 .filter((id,i,all)=>id&&all.indexOf(id)===i).map(id=>media(id!)).filter(a=>!!a));
 function localEnd(){
  const brief=prompt.value.trim();
@@ -312,6 +356,9 @@ function preset(kind:string){
  s.shots=diaryShots(bts);slot.value='a';clipId.value=bts[0].id;tool='media'
  }
  if(kind==='cover'){next.layout='inset';next.zoom=100;next.palette='ink'}
+ if(kind==='early_demo'&&!s.captions.length){
+ s.captions=[{text:t('First recording','Prima înregistrare'),startMs:0,endMs:3000},{text:t('Final version','Versiunea finală'),startMs:3000,endMs:5500}];s.burn=true;
+ }
  if(kind==='lyrics'){s.style='pulse';s.position='middle';next.palette='ink';tool='text'}
  if(kind==='story'){next.cue=(evidence.value?.cues[0]?.ms??0)/1000;next.layout='fit';next.palette='rose';s.style='type';tool='audio'}
  next.sequence=respectPins(seq.value,s);
@@ -356,10 +403,11 @@ const showMore=ref(false);
       <template v-if="tab==='create'">
        <strong><Sparkles/>{{t('Create with Sleeve','Creează cu Sleeve')}}</strong>
        <div class="seg"><button v-for="m in ['auto','chat'] as const" :key="m" :aria-pressed="mode===m" @click="mode=m">{{m==='auto'?t('Automatic','Automat'):'Chat'}}</button></div>
+       <JackpotGeneration v-if="mode==='auto'&&sources&&(sources.planner||sources.inserts)" :api="api" :sources="sources" :edit="edit" :videos="videos" :version="saved?.version??0" :dirty="isDirty()" :allowed="!!saved&&ready&&!invalid&&!canvas" @apply="applyGenerated" @save="save" @refresh="emit('refreshAssets')"/>
        <small v-if="seq.revision">{{t('Approved sources','Surse aprobate')}} · v{{seq.revision}}</small>
        <small v-else>{{t('Private preview · current master and artwork','Preview privat · masterul și coperta selectate')}}</small>
        <template v-if="mode==='auto'&&ready">
-        <div class="line"><strong>{{t('Three ideas','Trei idei')}}</strong><small>15s · 9:16</small></div>
+        <div class="line"><strong>{{t('Local edits','Montaje locale')}}</strong><small>15s · {{profile.label}}</small></div>
         <div class="recipes ideas">
          <button v-for="kind in ideas" :key="kind" class="outline recipe" :aria-pressed="activeIdea===kind" :aria-label="'Play '+kind" @click="startIdea(kind)">
           <span :class="['swatch',kind]"><img :src="base+'/assets/'+edit.cover+'/preview'" alt=""/><Play/></span>
@@ -368,15 +416,15 @@ const showMore=ref(false);
         </div>
         <small v-if="pinned.length">{{t('Pinned shots stay in place','Cadrele fixate rămân pe loc')}} · {{pinned.map(slotLabel).join(', ')}}</small>
        </template>
-       <label v-if="videos.length&&sources?.planner">{{t('Footage for B','Filmarea pentru B')}}<select v-model="clipId"><option :value="0">{{t('Cover only','Doar coperta')}}</option><option v-for="a in videos" :key="a.id" :value="a.id">{{a.role}} #{{a.id}}</option></select></label>
+       <label v-if="mode==='chat'&&videos.length&&sources?.planner">{{t('Footage for B','Filmarea pentru B')}}<select v-model="clipId"><option :value="0">{{t('Cover only','Doar coperta')}}</option><option v-for="a in videos" :key="a.id" :value="a.id">{{a.role}} #{{a.id}}</option></select></label>
        <template v-if="mode==='chat'">
         <div v-for="(turn,i) in seq.turns" :key="i" class="proposal"><b>{{turn.brief}}</b><p>{{turn.reason}}</p><small>{{turn.provider}} · {{turn.scope}}</small></div>
         <label v-if="sources?.planner">{{t('Change','Modifică')}}<select v-model="scope"><option value="all">{{t('Full direction','Întregul montaj')}}</option><option value="opening">Hook B</option><option value="music">{{t('Music cue','Fragmentul audio')}}</option><option value="style">{{t('Visual style','Stilul vizual')}}</option><option value="ending">{{t('Only the ending','Doar finalul')}}</option></select></label>
         <textarea v-model="prompt" rows="4" maxlength="800" aria-label="Creative brief" :placeholder="!sources?.planner?t('Exact wording for the end card','Textul exact al cardului final'):t('A quiet blue intro, cut to the most energetic passage…','Un intro albastru, apoi pasajul cu mai multă energie…')" @keydown.ctrl.enter.prevent="prompt.trim()&&ready&&(sources?.planner?plan():localEnd())"/>
         <button class="outline" :disabled="!ready||!prompt.trim()" @click="localEnd"><Type/>{{t('Use as ending','Folosește ca final')}} · 12–15s</button>
        </template>
-       <template v-if="sources?.planner">
-        <button class="primary" :disabled="!ready||mode==='chat'&&!prompt.trim()" @click="plan"><WandSparkles/>{{mode==='auto'?t('Suggest a direction','Propune un montaj'):t('Suggest edits','Propune editări')}}<ArrowUp/></button>
+       <template v-if="sources?.planner&&mode==='chat'">
+        <button class="primary" :disabled="!ready||mode==='chat'&&!prompt.trim()" @click="plan"><WandSparkles/>{{t('Suggest edits','Propune editări')}}<ArrowUp/></button>
         <small>Gemini · {{t('Brief, timing and energy only. Charges may apply.','Doar brief, intervale și energia audio. Pot exista costuri.')}}</small>
        </template>
        <small v-else-if="mode==='chat'">{{t('Local · exact text only. Gemini unavailable.','Local · text exact. Gemini indisponibil.')}}</small>
@@ -420,6 +468,13 @@ const showMore=ref(false);
        <small v-if="searching">{{t('Detecting cuts…','Detectez cadre…')}}</small>
       </template>
       <template v-else-if="tab==='text'">
+       <details class="import"><summary>{{t('Approved lyrics','Versuri aprobate')}} · LRC / TXT</summary>
+        <input type="file" accept=".lrc,.txt,text/plain" @change="loadSheet"/>
+        <textarea v-model="sheet" maxlength="64000" :placeholder="t('One line per cue','Un rând pentru fiecare replică')"/>
+        <button class="outline" :disabled="!ready" @click="measure"><AudioLines/>{{beatGrid?.bpm?beatGrid.bpm+' BPM':t('Find beats','Detectează pulsul')}}</button>
+        <small v-if="beatGrid&&!beatGrid.bpm">{{t('No steady pulse. Even spacing.','Puls incert. Intervale egale.')}}</small>
+        <button class="primary" :disabled="!sheet.trim()" @click="placeLyrics">{{t('Replace captions','Înlocuiește subtitrările')}}</button>
+       </details>
        <strong><Type/>{{t('Captions','Subtitrări')}}</strong>
        <div class="seg"><button v-for="style in ['clean','pulse','type','words'] as const" :key="style" :aria-pressed="seq.style===style" @click="sequence({style})">{{style}}</button></div>
        <label>{{t('Position','Poziție')}}<select :value="seq.position" @change="sequence({position:field($event) as Sequence['position']})"><option>top</option><option>middle</option><option>bottom</option></select></label>
@@ -444,6 +499,8 @@ const showMore=ref(false);
        <button v-if="analysisError" @click="refreshSignal++">{{t('Retry analysis','Reîncearcă analiza')}}</button>
        <template v-if="evidence"><small>{{t('Suggested by measured energy','Sugestii după energia măsurată')}}</small><div class="chips"><button v-for="c in evidence.cues" :key="c.ms" :aria-pressed="edit.cue===c.ms/1000" class="outline" @click="setCue(c.ms/1000)">{{c.ms/1000}}s</button></div></template>
        <hr/>
+       <button class="outline" :disabled="!ready" @click="measure"><AudioLines/>{{beatGrid?.bpm?beatGrid.bpm+' BPM':t('Find beats','Detectează pulsul')}}</button>
+       <small v-if="beatGrid&&!beatGrid.bpm">{{t('No steady pulse detected','Puls incert')}}</small>
        <strong><Mic/>{{t('Opening mix','Mix de intro')}} · 0 – 3s</strong>
        <label>{{t('Recording','Înregistrare')}}<select :value="intro?.assetId??0" @change="updateIntro(selectNumber($event))"><option :value="0">{{t('Master only','Doar master')}}</option><option v-for="a in recordings" :key="a.id" :value="a.id">{{a.role}} #{{a.id}}</option></select></label>
        <template v-if="intro">
@@ -474,14 +531,22 @@ const showMore=ref(false);
       </template>
       <template v-else-if="tab==='export'">
        <strong><Send/>{{t('Private export','Export privat')}}</strong>
-       <small>1080 × 1920 · 30 fps · H.264 / AAC</small>
+       <div class="formats">
+        <button v-for="(format,key) in profiles" :aria-pressed="(seq.profile??'vertical')===key" :key="key" :title="format.size.join(' × ')" @click="chooseProfile(key)">
+          <span :style="{aspectRatio:format.size.join('/'),height:format.size[1]>=format.size[0]?'19px':'11px'}"></span>{{format.label}}
+        </button>
+       </div>
+       <small>{{profile.size.join(' × ')}} · 30 fps · {{canvas?t('6s silent loop · Artwork','Buclă de 6 s fără sunet · Copertă'):'15s · H.264 / AAC'}}</small>
+       <template v-if="!canvas">
        <div class="seg">
         <button :aria-pressed="exportMode==='selected'" @click="exportMode='selected'">{{t('Only','Doar')}} {{variant}}</button>
         <button :aria-pressed="exportMode==='all'" @click="exportMode='all'">{{seq.batch?'A/B/C':'A/B'}}</button>
        </div>
-       <label>{{t('Placement','Platformă')}}<select :value="seq.placement??'Reels'" @change="sequence({placement:field($event) as Sequence['placement']})"><option v-for="p in placements" :key="p">{{p}}</option></select></label>
+       <label v-if="!seq.profile||seq.profile==='vertical'">{{t('Placement','Platformă')}}<select :value="seq.placement??'Reels'" @change="sequence({placement:field($event) as Sequence['placement']})"><option v-for="p in placements" :key="p">{{p}}</option></select></label>
        <label>{{t('Post caption','Descrierea postării')}}<textarea maxlength="500" rows="3" :value="seq.copy??''" :placeholder="title" @input="sequence({copy:field($event)},false)"/></label>
        <button v-if="!seq.copy" @click="sequence({copy:[title,seq.cta].filter(Boolean).join(' · ').slice(0,500)})"><Plus/>{{t('Title and ending','Titlu și final')}}</button>
+       <button class="outline" @click="sequence({posterMs:Math.min(14950,Math.round((monitor?.elapsed??0)*1000))})"><Film/>{{t('Use frame for poster','Alege cadrul pentru poster')}} · {{(seq.posterMs??1500)/1000}}s</button>
+       </template>
        <strong>{{t('Check sources and sync','Verifică sursele și sincronizarea')}}</strong>
        <small v-for="file in sourceList" :key="file.id">{{file.role.replaceAll('_',' ')}} #{{file.id}} · {{file.id===edit.master?edit.cue+'s':file.role==='cover'?'Art':file.id===intro?.assetId?intro.sourceInMs/1000+'s':usedShots.filter(s=>s.assetId===file.id).map(s=>slotLabel(s.slot)+' @ '+s.sourceInMs/1000+'s').join(', ')}}</small>
        <button class="primary" :disabled="rendering||!ready||invalid||!saved" @click="render"><Check/>{{t('Approve and render','Aprobă și randează')}} {{output.split('').join('/')}}</button>
@@ -494,7 +559,7 @@ const showMore=ref(false);
       </template>
      </fieldset>
     </div>
-    <JackpotMonitor ref="monitor" v-model:variant="variant" :edit="edit" :assets="assets" :base="base" :title="title" :bins="evidence?.bins??[]" :busy="busy" @select="selectSlot" @move="slideCaption" @caption="focusCaption" @audio="tab='audio'"/>
+    <JackpotMonitor ref="monitor" v-model:variant="variant" :edit="edit" :assets="assets" :base="base" :title="title" :beats="beatGrid?.beats??[]" :bins="evidence?.bins??[]" :busy="busy" @select="selectSlot" @move="slideCaption" @caption="focusCaption" @audio="tab='audio'"/>
   </div>
   <JackpotExports ref="exportsView" :base="base" :projects="projects" :active-id="activeProject" :refresh="refresh" @fork="fork"/>
  </section>
@@ -558,6 +623,11 @@ textarea{resize:vertical;min-height:98px;border-radius:14px;line-height:1.6;padd
 .swatch img{position:absolute;object-fit:cover;width:100%;height:100%;opacity:.48}
 .swatch svg{position:relative;filter:drop-shadow(0 1px 3px #0008)}
 .lyrics{background:#713e91}.story{background:#bd7756}.voice_note{background:#0b6556}.montage{background:#aa496d}.video{background:#4351a2}
+.formats{display:flex;gap:3px;flex-wrap:wrap}
+.formats button{flex:1;flex-direction:column;justify-content:end;min-height:53px;padding:4px;font-size:10px;background:var(--muted)}
+.formats button span{border:1.5px solid currentColor;border-radius:2px}
+.import summary{cursor:pointer;font-weight:650}
+.import[open]{display:grid;gap:8px}
 .times,.colors,.slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .slots button{justify-content:space-between;background:var(--muted);padding-inline:7px;font-size:11px}
 .colors button{text-transform:capitalize;flex-direction:column}.colors i{border-radius:5px;width:100%;height:40px}

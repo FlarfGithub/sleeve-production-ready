@@ -6,11 +6,19 @@ export type Slot = 'a'|'b'|'one'|'two'|'three';
 export type Shot = {slot:Slot;assetId:number;sourceInMs:number;fit:'contain'|'cover';focus:number};
 export type Intro = {assetId:number;sourceInMs:number;level:number};
 export type Turn = {brief:string;reason:string;scope:Scope;provider:'gemini'|'local'};
+export const profiles = {
+ vertical:{size:[1080,1920],label:'9:16',platform:'Reels'},
+ feed:{size:[1080,1350],label:'4:5',platform:'Feed'},
+ square:{size:[1080,1080],label:'1:1',platform:'Feed'},
+ wide:{size:[1920,1080],label:'16:9',platform:'YouTube'},
+ canvas:{size:[576,1024],label:'Canvas',platform:'Canvas'},
+} as const;
+export type Profile = keyof typeof profiles;
 export const placements = ['Reels','TikTok','Shorts'] as const;
 export type Sequence = {
   shots:Shot[]; intro?:Intro; captions:CaptionCue[]; cta:string|null;
   style:'clean'|'pulse'|'type'|'words';position:'top'|'middle'|'bottom'; batch:boolean;revision?:number;
-  pins?:Slot[]; turns?:Turn[]; placement?:typeof placements[number]; copy?:string|null;burn?:boolean;
+  pins?:Slot[]; turns?:Turn[]; profile?:Profile;posterMs?:number;placement?:typeof placements[number]|'Feed'|'YouTube'|'Canvas'; copy?:string|null;burn?:boolean;
 };
 export type StudioEdit = Design & {cue:number;master:number;cover:number;sequence:Sequence};
 export type StudioDraft = Omit<JackpotDraft,'variant'> & {variant:'A'|'B'|'C';sequence?:Sequence};

@@ -17,6 +17,9 @@ test("upload checklist follows unsaved date and format without dropping missing 
   const tracks = [{ id: 3, position: 1, title: "One", duration_ms: 1200 }];
   const issues = { release_date: "Missing date", tracks: "Two required" };
   assert.deepEqual(uploadIssues({ tracks, issues }, form), {});
+  const incomplete = { tracks, issues: { ...issues, cover: "Cover", "tracks.3": "Missing" } };
+  assert.deepEqual(uploadIssues(incomplete, form, true), { "tracks.3": "Missing" });
+  assert.equal(uploadIssues(incomplete, form, false).cover, "Cover");
   assert.deepEqual(uploadIssues({ tracks, issues: { ...issues, "tracks.3": "Missing", cover: "Cover" } }, form),
     { "tracks.3": "Missing", cover: "Cover" });
   assert.ok(uploadIssues({ tracks: [], issues }, form).single_track);

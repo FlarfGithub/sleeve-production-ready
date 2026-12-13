@@ -12,6 +12,8 @@ From a selected release in `/workspace`, choose **Import from Album Engine**. `P
 
 ## Artwork in the connected workspace
 
+In a draft, **Upload** records private approval. With **Create with Sleeve** visible, Upload renders and saves the current design first if the album has no cover or the design has changed. A failed export or save stops approval. In file upload mode, only the saved artwork counts. Mastering belongs to the separate release workflow after explicit import.
+
 Save the album details first. **Upload cover** keeps a finished JPG or PNG as supplied. **Create with Sleeve** opens the layered canvas. Saving an edited design replaces the private cover and resets approval. Neither path publishes anything.
 
 ### Editing a cover

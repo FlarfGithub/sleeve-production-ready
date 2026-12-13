@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref,watch,computed} from 'vue';
 import {ClipboardCheck,Copy,Download, Link, RefreshCw, Film, CopyPlus} from '@lucide/vue';
+import {profiles} from '@/lib/jackpotStudio';
 import type {RenderProject, StudioDraft} from '@/lib/jackpotStudio';
 import {request} from '@/lib/session';
 import {tr} from '@/lib/i18n';
@@ -23,7 +24,7 @@ async function copyPost(){
  try{await navigator.clipboard.writeText(seq.value.copy);copied.value=true}
  catch{error.value=tr('Select the caption to copy it.','Selectează descrierea pentru a o copia.','Selecciona la descripción.','Sélectionnez la description.')}
 }
-const hasText=computed(()=>project.value?.edit?.sequence?.captions?.length||project.value?.edit?.sequence?.cta);
+const hasText=computed(()=>seq.value?.profile!=='canvas'&&(seq.value?.captions?.length||seq.value?.cta));
 async function update(job?:number){
  if(waiting.value)return;
  error.value='';waiting.value=true;
@@ -49,7 +50,7 @@ async function update(job?:number){
   <div v-if="error" role="alert">{{error}}</div>
   <div v-if="project" class="outputs">
    <article v-for="v in project.variants" :key="v.job_id">
-    <video v-if="v.export_url" playsinline controls :poster="v.poster?v.export_url+'?format=poster':undefined" :src="v.export_url" preload="none"/>
+    <video v-if="v.export_url" :style="{aspectRatio:profiles[seq?.profile??'vertical'].size.join('/')}" :loop="seq?.profile==='canvas'" playsinline controls :poster="v.poster?v.export_url+'?format=poster':undefined" :src="v.export_url" preload="none"/>
     <div>
      <strong>{{tr('Variant','Varianta','Variante','Variante')}} {{v.variant_id}}</strong>
      <small v-if="!v.export_url">{{v.status}} · {{v.progress_percent}}%</small>
@@ -58,8 +59,8 @@ async function update(job?:number){
       <a :href="v.export_url" :download="'jackpot-'+v.job_id+'.mp4'"><Download/> MP4</a>
       <a v-if="v.poster" :href="v.export_url+'?format=poster'" :download="'poster-'+v.job_id+'.jpg'">Poster</a>
       <div v-if="hasText" class="formats"><a v-for="format in ['srt','vtt']" :key="format" :href="v.export_url+'?format='+format" download>{{format.toUpperCase()}}</a></div>
-      <button v-if="!links[v.job_id]" :disabled="waiting" @click="update(v.job_id)"><Link/>Hub link</button>
-      <input v-else readonly aria-label="Hub link" :value="links[v.job_id]" @focus="($event.target as HTMLInputElement).select()"/>
+      <button v-if="seq?.profile!=='canvas'&&!links[v.job_id]" :disabled="waiting" @click="update(v.job_id)"><Link/>Hub link</button>
+      <input v-else-if="links[v.job_id]" readonly aria-label="Hub link" :value="links[v.job_id]" @focus="($event.target as HTMLInputElement).select()"/>
      </template>
     </div>
    </article>
@@ -68,7 +69,7 @@ async function update(job?:number){
   <div v-if="project?.status==='completed'&&seq" class="handoff">
     <strong><ClipboardCheck/>{{seq.placement??'Reels'}}</strong>
     <label v-for="check in checklist" :key="check"><input type="checkbox" v-model="checks[project.project_id]" :value="check"/>{{check}}</label>
-    <div v-if="seq.copy"><p>{{seq.copy}}</p><button @click="copyPost" aria-label="Copy post caption"><ClipboardCheck v-if="copied"/><Copy v-else/></button></div>
+    <div v-if="seq.copy&&seq.profile!=='canvas'"><p>{{seq.copy}}</p><button @click="copyPost" aria-label="Copy post caption"><ClipboardCheck v-if="copied"/><Copy v-else/></button></div>
    </div>
  </div>
 </template>

@@ -6,6 +6,7 @@ use App\Services\Ai\WorkspaceAi;
 use App\Services\Jackpot\ApprovedReleaseInput;
 use App\Services\Jackpot\SceneDetectionService;
 use App\Services\Jackpot\StudioPlanner;
+use App\Services\Jackpot\StudioGeneration;
 use App\Services\Jackpot\StudioPreview;
 use App\Services\Jackpot\StudioSequence;
 use Illuminate\Http\Request;
@@ -32,8 +33,47 @@ final class JackpotStudioController extends Controller
         $snapshot = ApprovedReleaseInput::latest($releaseId,$this->artist($releaseId));
         return response()->json([
             'approved'=>$snapshot ? ['revision'=>$snapshot['number'],'master'=>$snapshot['assets']['master']['id'],'cover'=>$snapshot['assets']['cover']['id']] : null,
+            'inserts'=>$this->enabled('cover-draft'),
             'planner'=>$this->enabled('brief'),'speech'=>$this->enabled('transcribe'),
         ])->header('Cache-Control','private, no-store');
+    }
+
+    public function requests(int $releaseId, StudioGeneration $generation)
+    {
+        return response()->json([
+            'items'=>$generation->history($releaseId),
+            'reserved'=>$generation->reserved($releaseId),
+            'limit'=>StudioGeneration::LIMIT, 'cost'=>StudioGeneration::COST,
+        ])->header('Cache-Control','private, no-store');
+    }
+
+    public function generate(Request $request, int $releaseId, StudioGeneration $generation)
+    {
+        $input = $request->validate([
+            'operation'=>'required|in:ideas,insert',
+            'version'=>'required|integer:strict|min:1',
+            'video'=>'sometimes|integer:strict|min:1|prohibited_if:operation,insert',
+            'frames'=>'sometimes|boolean:strict|prohibited_if:operation,insert',
+            'consent'=>'required|accepted',
+            'brief'=>'required_if:operation,insert|nullable|string|max:800',
+            'language'=>'required|in:ro,en,es,fr',
+            'estimate'=>'required|integer:strict|min:1',
+        ]);
+        $type = $input['operation'];
+        abort_unless($this->enabled($type==='ideas'?'brief':'cover-draft'),503);
+        abort_unless($input['estimate']===StudioGeneration::COST[$type],409,'Check the current estimate.');
+        abort_if(!empty($input['frames']) && empty($input['video']),422);
+        $head = JackpotDraftController::revisions($releaseId)[0] ?? null;
+        abort_unless($head && $head['version']===$input['version'],409,'Reload the latest draft.');
+        $receipt = $generation->create($releaseId,$this->artist($releaseId),$head['draft'],$input);
+        return response()->json($receipt)->header('Cache-Control','private, no-store');
+    }
+
+    public function reconcile(int $releaseId, int $attempt, StudioGeneration $generation)
+    {
+        abort_unless($this->enabled('cover-draft'),503);
+        return response()->json($generation->reconcile($releaseId,$this->artist($releaseId),$attempt))
+            ->header('Cache-Control','private, no-store');
     }
 
     public function preview(Request $request, int $releaseId, StudioPreview $preview)
@@ -92,6 +132,14 @@ final class JackpotStudioController extends Controller
         } catch (\Throwable) {
             abort(502, $live ? 'No valid direction received.' : 'Media analysis unavailable.');
         }
+    }
+
+    public function beats(Request $request,int $releaseId)
+    {
+        $input = $request->validate(['master'=>'required|integer|min:1','ms'=>'required|integer|min:0|max:3600000']);
+        $asset = StudioSequence::asset($releaseId,$this->artist($releaseId),$input['master'],['master','mastered']);
+        abort_if($input['ms']+15000 > $asset->duration_ms,422);
+        return response()->json($this->planner->beats($asset,(int)$input['ms']))->header('Cache-Control','private, no-store');
     }
 
     public function speech(Request $request, int $releaseId)

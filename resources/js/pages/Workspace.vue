@@ -32,7 +32,7 @@ const releaseTypes = computed<Record<string, string>>(() => ({
 const assetRoles = computed<Record<string, string>>(() => ({
   master: tr('master', 'master', 'máster', 'master'),
   cover: tr('cover', 'copertă', 'portada', 'pochette'),
-  voice_note:'Voice note', early_demo:'Early demo', music_video:'Music video', bts:'Behind the scenes',
+  ai_insert:'B-roll · fal AI',voice_note:'Voice note', early_demo:'Early demo', music_video:'Music video', bts:'Behind the scenes',
   phone_clip: tr('opening clip', 'clip de început', 'clip de apertura', 'clip d’ouverture'),
 }));
 const props = defineProps<{ name: string; userId: number; uploadMaxBytes: number }>();
@@ -756,7 +756,7 @@ onBeforeUnmount(() => {
         <div v-if="release" class="promotion">
           <JackpotEditor ref="jackpot" id="release-jackpot" :key="'jackpot-'+release.id"
             :release-id="release.id" :title="release.title" :master-id="master" :cover-id="cover"
-            :assets="assets" :projects="projects" :disabled="busy" :rendering="rendering" :refresh="refreshRenders" />
+            :assets="assets" @refresh-assets="refreshAssets(release.id,epoch)" :projects="projects" :disabled="busy" :rendering="rendering" :refresh="refreshRenders" />
           <HubPanel
             :request-error="requestError"
             id="release-hub"

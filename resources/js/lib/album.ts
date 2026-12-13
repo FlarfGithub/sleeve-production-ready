@@ -20,8 +20,9 @@ export type Album = Summary & {
 type DetailsSnapshot = Omit<Details, "release_type"> & Partial<Pick<Details, "release_type">>;
 
 // A pending date or format edit can resolve (or introduce) a checklist item.
-export function uploadIssues(album: Pick<Album, "issues" | "tracks">, form: Details) {
+export function uploadIssues(album: Pick<Album, "issues" | "tracks">, form: Details, includeDesign = false) {
   const issues = { ...album.issues };
+  if (includeDesign) delete issues.cover;
   delete issues.release_date;
   delete issues.single_track;
   delete issues.tracks;

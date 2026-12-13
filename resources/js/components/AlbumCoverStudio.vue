@@ -423,7 +423,7 @@ function useCandidate(asset: CoverImage, templateId?: string) {
   showSelection.value = false;
 }
 
-async function exportPng(save: boolean) {
+async function prepareCover() {
   if (!canExport.value) return;
   exporting.value = true;
   error.value = '';
@@ -436,20 +436,27 @@ async function exportPng(save: boolean) {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('PNG export failed.');
     if (!alive) return;
-    if (save) emit('save', blob, { layout: { ...design.value, version: 1 }, ...layers });
-    else {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'sleeve-cover.png';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-    }
+    const draft: CoverDraft = { layout: { ...design.value, version: 1 }, ...layers };
+    return { blob, draft };
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'PNG export failed.';
   } finally {
     exporting.value = false;
   }
+}
+
+defineExpose({ prepareCover });
+
+async function exportPng(save: boolean) {
+  const result = await prepareCover();
+  if (!result) return;
+  if (save) return emit('save', result.blob, result.draft);
+  const url = URL.createObjectURL(result.blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'sleeve-cover.png';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
 onMounted(() => {

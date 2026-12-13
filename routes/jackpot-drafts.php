@@ -13,8 +13,12 @@ Route::middleware(['auth', 'verified', 'throttle:60,1,jackpot-draft:', OwnsWorks
 Route::middleware(['auth', 'verified', OwnsWorkspaceResource::class])
     ->prefix('/api/v1/releases/{releaseId}/jackpot')->whereNumber('releaseId')
     ->controller(\App\Http\Controllers\JackpotStudioController::class)->group(function () {
+        Route::get('/requests','requests')->middleware('throttle:60,1,studio-history:');
+        Route::post('/requests','generate')->middleware('throttle:10,10,studio-create:');
+        Route::post('/requests/{attempt}/check','reconcile')->whereNumber('attempt')->middleware('throttle:24,1,studio-check:');
         Route::get('/sources', 'sources')->middleware('throttle:30,1,studio-sources:');
         Route::get('/frame', 'preview')->middleware('throttle:90,1,studio-preview:');
+        Route::get('/beats','beats')->middleware('throttle:20,1,studio-beats:');
         Route::get('/evidence', 'direction')->middleware('throttle:20,1,studio-media:');
         Route::post('/plan', 'direction')->middleware('throttle:6,10,studio-plan:');
         Route::post('/speech', 'speech')->middleware('throttle:6,10,studio-speech:');

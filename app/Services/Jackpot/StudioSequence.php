@@ -10,8 +10,8 @@ use Illuminate\Validation\ValidationException;
 /** Bounded edit operations shared by drafts, preview and the private render queue. */
 final class StudioSequence
 {
-    public const SIZES = ['vertical'=>[1080,1920], 'feed'=>[1080,1350], 'square'=>[1080,1080], 'wide'=>[1920,1080], 'canvas'=>[1080,1920]];
-    public const VIDEO = ['phone_clip', 'music_video', 'bts'];
+    public const SIZES = ['vertical'=>[1080,1920], 'feed'=>[1080,1350], 'square'=>[1080,1080], 'wide'=>[1920,1080], 'canvas'=>[576,1024]];
+    public const VIDEO = ['phone_clip', 'music_video', 'bts', 'ai_insert'];
     public const INTRO = ['voice_note', 'early_demo'];
     private const SHOT = 'array:slot,assetId,sourceInMs,fit,focus';
 
