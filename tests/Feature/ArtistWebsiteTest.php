@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Middleware;
@@ -23,6 +24,31 @@ final class ArtistWebsiteTest extends TestCase
             'X-Inertia' => 'true',
             'X-Inertia-Version' => (string) app(Middleware::class)->version(request()),
         ])->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+    }
+
+    public function test_merch_workspace_generates_a_mockup_and_keeps_print_files_private(): void
+    {
+        Storage::fake('local');
+        $this->get('/workspace/merch')->assertRedirect('/login');
+        $this->actingAs(User::factory()->create())->putJson('/api/v1/artist', self::PROFILE)->assertOk();
+        $this->get('/workspace/merch', [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) app(Middleware::class)->version(request()),
+        ])->assertOk()->assertJsonPath('component', 'MerchWorkspace');
+        $release = DB::table('releases')->insertGetId([
+            'artist_id' => DB::table('artists')->where('user_id', auth()->id())->value('id'),
+            'title' => 'Train at midnight', 'release_type' => 'single', 'published' => false,
+        ]);
+        $result = $this->postJson('/api/v1/merch', [
+            'release_id' => $release, 'kind' => 'shirt', 'title' => 'Train',
+            'design' => ['text' => 'Train', 'color' => '#153861'], 'price_eur' => 25, 'allow_pickup' => true,
+        ])->assertCreated()->assertJsonPath('product.release_title', 'Train at midnight')
+            ->assertJsonPath('product.pickup', true);
+        $id = $result->json('id');
+        $this->getJson('/api/v1/merch')->assertOk()->assertJsonPath('products.0', $result->json('product'));
+        $this->get("/api/v1/merch/$id/mockup")->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->get("/api/v1/merch/$id/print")->assertOk()->assertDownload();
+        $this->actingAs(User::factory()->create())->get("/api/v1/merch/$id/print")->assertNotFound();
     }
 
     public function test_profile_is_private_until_explicit_publication_and_revoked_urls_stay_dead(): void

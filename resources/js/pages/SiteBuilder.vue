@@ -15,7 +15,9 @@ import { applyAssistantSuggestion, arrange, moveBlock, type AssistantSuggestion,
 const api = '/api/v1/artist/site';
 const state = ref<Builder>();
 const busy = ref(false), error = ref(''), message = ref('');
-const panel = ref<'sections'|'theme'|'release'|'merch'|'assistant'|'history'>(location.hash==='#theme'?'theme':location.hash==='#releases'?'release':'sections');
+type Panel = 'sections'|'theme'|'release'|'merch'|'assistant'|'history';
+const panelByHash: Partial<Record<string, Panel>> = {'#theme':'theme','#releases':'release','#merch':'merch','#assistant':'assistant'};
+const panel = ref<Panel>(panelByHash[location.hash] ?? 'sections');
 const selected = ref<Kind>('hero'), dragging = ref(-1);
 const phone = ref(false), preview = ref(false);
 const command = ref(''), release = ref(''), scheduling = ref(''), consent = ref(false);
@@ -23,6 +25,7 @@ const publishModal = ref<HTMLDialogElement>(), aiModal = ref<HTMLDialogElement>(
 const baseline = ref(''), undo = ref<string[]>([]), redo = ref<string[]>([]);
 const assistantInstruction = ref(''), assistantConsent = ref(false);
 const assistantProposal = ref<(AssistantSuggestion & {version:number})|null>(null), assistantDraft = ref('');
+const showProposal = ref(false), preparingProposal = ref(false);
 const t = (en:string,ro:string) => locale.value==='ro' ? ro : en;
 const controls = computed(()=>[
   {key:'sections',name:tr('Sections','Secțiuni','Secciones','Sections'),icon:PanelsTopLeft},
@@ -48,6 +51,15 @@ const products = computed(()=>state.value?.products.filter(p=>layout.value?.prod
 const draft = computed(() => state.value && JSON.stringify({blocks:state.value.blocks,layout:state.value.layout,policy:state.value.policy}));
 const dirty = computed(()=>!!draft.value && draft.value!==baseline.value);
 const assistantStale = computed(()=>!!assistantProposal.value && (assistantProposal.value.version!==state.value?.version || assistantDraft.value!==draft.value));
+const proposedDraft = computed(() => {
+  if (!assistantProposal.value || assistantStale.value || !assistantDraft.value) return null;
+  return applyAssistantSuggestion(JSON.parse(assistantDraft.value) as Draft, assistantProposal.value);
+});
+const proposalVisible = computed(()=>panel.value==='assistant' && showProposal.value && proposedDraft.value!==null);
+const canvasBlocks = computed(()=>proposalVisible.value ? proposedDraft.value!.blocks : state.value?.blocks ?? []);
+const canvasLayout = computed(()=>proposalVisible.value ? proposedDraft.value!.layout : layout.value);
+const proposalChanges = computed(()=>!!proposedDraft.value && JSON.stringify(proposedDraft.value)!==draft.value);
+watch(assistantInstruction,()=>{ assistantConsent.value=false; });
 const inspiration = computed(()=>state.value?.page.releases.find(r=>r.url===release.value));
 const frame = ref<'accent'|'opening'>('accent');
 const suggesting = ref(false);
@@ -172,30 +184,34 @@ async function assist() {
   if (!state.value || !draft.value) return;
   const snapshot = draft.value;
   const version = state.value.version;
-  assistantProposal.value = null;
-  assistantDraft.value = '';
-  const result = await request<AssistantSuggestion & {version:number}>(api+'/assist','POST',{
-    ...(JSON.parse(snapshot) as Draft), version, instruction:assistantInstruction.value.trim(), consent:assistantConsent.value,
-  });
-  if (!state.value || state.value.version!==result.version || draft.value!==snapshot) {
-    throw new Error(t('The draft changed while the suggestion was being prepared. Reload or generate a new suggestion.','Schița s-a schimbat în timpul pregătirii propunerii. Reîncarcă sau generează o propunere nouă.'));
+  const consent = assistantConsent.value;
+  assistantConsent.value = false;
+  preparingProposal.value = true;
+  try {
+    const result = await request<AssistantSuggestion & {version:number}>(api+'/assist','POST',{
+      ...(JSON.parse(snapshot) as Draft), version, instruction:assistantInstruction.value.trim(), consent,
+    });
+    if (state.value.version!==result.version || draft.value!==snapshot) {
+      throw new Error(t('The draft changed while the suggestion was being prepared. Generate a new suggestion.','Schița s-a schimbat în timpul pregătirii propunerii. Generează o propunere nouă.'));
+    }
+    assistantProposal.value=result;
+    assistantDraft.value=snapshot;
+    showProposal.value=false;
+    message.value=t('AI proposal ready for review','Propunerea AI este pregătită pentru verificare');
+  } finally {
+    preparingProposal.value=false;
   }
-  assistantProposal.value=result;
-  assistantDraft.value=snapshot;
-  assistantConsent.value=false;
-  message.value=t('AI proposal ready for review','Propunerea AI este pregătită pentru verificare');
 }
 function applyAssistant() {
-  if (!assistantProposal.value || !state.value || !draft.value) return;
-  if (assistantStale.value) {
-    error.value=t('The draft changed after this suggestion. Generate a fresh proposal before applying it.','Schița s-a schimbat după această propunere. Generează una nouă înainte de aplicare.');
-    return;
-  }
-  const currentDraft=JSON.parse(draft.value) as Draft;
-  batch(()=>Object.assign(state.value!,applyAssistantSuggestion(currentDraft,assistantProposal.value!)));
+  if (!state.value || !proposedDraft.value || !proposalChanges.value) return;
+  batch(()=>Object.assign(state.value!,proposedDraft.value));
+  dismissProposal();
+  message.value=t('Proposal applied to the private draft. Save when ready.','Propunerea a fost aplicată în schița privată. Salvează când ești gata.');
+}
+function dismissProposal() {
   assistantProposal.value=null;
   assistantDraft.value='';
-  message.value=t('Proposal applied to the private draft. Save when ready.','Propunerea a fost aplicată în schița privată. Salvează când ești gata.');
+  showProposal.value=false;
 }
 const follows = computed(()=>policy.value?.preset==='full' || (policy.value?.preset==='custom' && policy.value.theme));
 const bannerOn = computed(()=>policy.value?.preset==='banner' || (['custom','full'].includes(policy.value?.preset ?? '') && policy.value?.banner));
@@ -242,16 +258,17 @@ async function checkActivity() {
   }
 }
 let timer: ReturnType<typeof setInterval>;
-function openReleases(){
-  if(location.hash==='#releases') {
-    panel.value='release';
-    void checkActivity().catch(()=>{});
-  }
+function openPanelFromHash(){
+  const target=panelByHash[location.hash];
+  if(!target) return;
+  preview.value=false;
+  panel.value=target;
+  if(target==='release') void checkActivity().catch(()=>{});
 }
-onMounted(()=>{window.addEventListener('hashchange',openReleases);timer=setInterval(()=>{
+onMounted(()=>{window.addEventListener('hashchange',openPanelFromHash);timer=setInterval(()=>{
   if (panel.value==='release' || state.value?.scheduled || state.value?.updates.some(u=>u.status==='queued')) void checkActivity().catch(()=>{});
 },12000);});
-onUnmounted(()=>{window.removeEventListener('hashchange',openReleases);clearInterval(timer);});
+onUnmounted(()=>{window.removeEventListener('hashchange',openPanelFromHash);clearInterval(timer);});
 async function retry(id:number) {
   if(!state.value || dirty.value) return;
   await request(api+'/updates/'+id+'/retry','POST');
@@ -300,16 +317,16 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
         <small v-if="state">{{ dirty ? t('Unsaved','Nesalvat') : state.version ? 'v'+state.version : t('New','Nou') }}</small>
       </div>
       <div class="segment">
-        <button :title="t('Undo','Anulează')" :disabled="!undo.length || busy" @click="travel(true)"><Undo2 /></button>
-        <button :title="t('Redo','Refă')" :disabled="!redo.length || busy" @click="travel(false)"><Redo2 /></button>
+        <button :aria-label="t('Undo','Anulează')" :title="t('Undo','Anulează')" :disabled="!undo.length || busy" @click="travel(true)"><Undo2 /></button>
+        <button :aria-label="t('Redo','Refă')" :title="t('Redo','Refă')" :disabled="!redo.length || busy" @click="travel(false)"><Redo2 /></button>
       </div>
       <div class="segment">
         <button :aria-pressed="!phone" title="Desktop" @click="phone=false"><Monitor /></button>
         <button :aria-pressed="phone" :title="t('Phone','Telefon')" @click="phone=true"><Smartphone /></button>
       </div>
       <button class="tool" @click="preview=!preview"><component :is="preview?Pencil:Eye"/>{{ preview?t('Edit','Editează'):t('Preview','Preview') }}</button>
-      <button class="tool save" :disabled="busy || !state || (!dirty && !!state.version)" @click="run(()=>save())"><Save /> {{ tr('Save draft','Salvează','Guardar','Enregistrer') }}</button>
-      <button class="tool primary" :disabled="busy || !state" @click="openPublish"><Globe />{{ tr('Publish','Publică','Publicar','Publier') }}</button>
+      <button class="tool save" :disabled="busy || !state || proposalVisible || (!dirty && !!state.version)" @click="run(()=>save())"><Save /> {{ tr('Save draft','Salvează','Guardar','Enregistrer') }}</button>
+      <button class="tool primary" :disabled="busy || !state || proposalVisible" @click="openPublish"><Globe />{{ tr('Publish','Publică','Publicar','Publier') }}</button>
     </header>
     <div v-if="incoming" class="notice" role="status">
       {{ t('New site data. Local edits are still open.','A apărut o actualizare. Editările locale sunt păstrate.') }}
@@ -320,12 +337,12 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
       <button @click="panel='history'"><History />{{ t('History','Istoric') }}</button>
     </div>
     <div v-if="error || message || busy" class="notice" :class="{bad:error}" role="status">
-      <ActivityPulse v-if="busy">{{ suggesting?t('Gemini is preparing a theme…','Gemini pregătește tema…'):t('Working…','Se procesează…') }}</ActivityPulse>
+      <ActivityPulse v-if="busy">{{ preparingProposal ? t('Gemini is preparing a site proposal…','Gemini pregătește o propunere pentru site…') : suggesting ? t('Gemini is preparing a theme…','Gemini pregătește tema…') : t('Working…','Se procesează…') }}</ActivityPulse>
       <template v-else>{{ error || message }}</template>
       <button v-if="!busy" :title="t('Close','Închide')" @click="error=message=''"><X /></button>
     </div>
     <div v-if="state && layout && policy" class="work">
-      <nav v-if="!preview" class="rail">
+      <nav v-if="!preview" class="rail" :aria-label="t('Website Builder tools','Instrumente Website Builder')">
         <button v-for="tab in controls" :key="tab.key" :aria-pressed="panel===tab.key" @click="panel=tab.key">
           <component :is="tab.icon" :size="21"/>{{ tab.name }}
         </button>
@@ -346,7 +363,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
               <button :disabled="!current.order" :title="t('Move up','Mută sus')" @click="move(current.order,current.order-1)"><ArrowUp /></button>
               <button :disabled="current.order===state.blocks.length-1" :title="t('Move down','Mută jos')" @click="move(current.order,current.order+1)"><ArrowDown /></button>
             </div>
-            <textarea v-if="selected==='bio'" v-model="current.text" :placeholder="state.page.profile.bio || titles.bio" rows="4" maxlength="1200" @input="current.locked=true" />
+            <textarea v-if="selected==='bio'" v-model="current.text" :aria-label="titles.bio" :placeholder="state.page.profile.bio || titles.bio" rows="4" maxlength="1200" @input="current.locked=true" />
             <input v-else v-model="current.text" :aria-label="titles[selected]" :placeholder="selected==='hero'?state.page.profile.name:titles[selected]" maxlength="90">
             <template v-if="selected==='hero'">
               <label>{{ t('Featured release','Lansare principală') }}
@@ -369,7 +386,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
             <p v-if="selected==='city'" v-for="v in state.cities" :key="v.city">{{ v.city }} · {{ v.votes }}</p>
           </div>
           <form class="row" @submit.prevent="apply">
-            <input v-model="command" :placeholder="t('Move bio before events','Mută bio înainte de concerte')" maxlength="160" />
+            <input v-model="command" :aria-label="t('Layout command','Comandă de aranjare')" :placeholder="t('Move bio before events','Mută bio înainte de concerte')" maxlength="160" required />
             <button :title="t('Apply command','Aplică comanda')"><Send /></button>
           </form>
         </template>
@@ -478,22 +495,29 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
           </div>
         </template>
         <template v-if="panel==='assistant'">
-          <div class="group assistant-panel">
+          <form class="group assistant-panel" @submit.prevent="apply">
+            <label>{{ t('Arrange sections locally','Aranjează secțiunile local') }}
+              <input v-model="command" maxlength="160" required
+                :placeholder="t('Put the next show above music','Pune concertul înainte de muzică')">
+            </label>
+            <button class="tool" :disabled="!command.trim()"><Send />{{ t('Apply layout command','Aplică aranjarea') }}</button>
+          </form>
+          <form v-if="state.gemini" class="group assistant-panel" @submit.prevent="run(assist)">
             <p>{{ t('Describe what the website should communicate and what visitors should do first. Gemini will prepare an editable proposal.','Descrie ce ar trebui să comunice site-ul și ce ar trebui să facă vizitatorii mai întâi. Gemini va pregăti o propunere editabilă.') }}</p>
             <label>{{ t('Your direction','Instrucțiunea ta') }}
               <textarea v-model="assistantInstruction" rows="5" maxlength="600" minlength="8"
-                :placeholder="t('Make the artist introduction clearer and guide listeners to the latest release.','Clarifică prezentarea artistului și îndrumă ascultătorii către cea mai nouă lansare.')" />
+                :placeholder="t('Make the artist introduction clearer and guide listeners to the latest release.','Clarifică prezentarea artistului și îndrumă ascultătorii către cea mai nouă lansare.')" required />
             </label>
             <label class="check assistant-consent">
               <input v-model="assistantConsent" type="checkbox">
               {{ t('I agree to send this instruction, my artist name and bio, release titles and formats, editable section text and theme settings to Gemini. This uses 1 AI credit.','Sunt de acord să trimit către Gemini instrucțiunea, numele și biografia artistului, titlurile și formatele lansărilor, textele secțiunilor editabile și setările temei. Se consumă 1 credit AI.') }}
             </label>
             <small>{{ t('Hidden or locked section text, audio, artwork, private asset paths and private IDs are excluded. The proposal stays in this draft and is never published automatically.','Textele secțiunilor ascunse sau protejate, fișierele audio, grafica, căile materialelor private și ID-urile private sunt excluse. Propunerea rămâne în schiță și nu este publicată automat.') }}</small>
-            <button class="action" :disabled="!state.gemini || !assistantConsent || assistantInstruction.trim().length<8 || busy" @click="run(assist)">
+            <button class="action" :disabled="!assistantConsent || assistantInstruction.trim().length<8 || busy">
               <Sparkles />{{ t('Prepare AI proposal','Pregătește propunerea AI') }} · 1 {{ t('credit','credit') }}
             </button>
-            <p v-if="!state.gemini" class="muted">{{ t('Gemini is not enabled for this workspace.','Gemini nu este activat pentru acest workspace.') }}</p>
-          </div>
+          </form>
+          <p v-else class="muted">{{ t('Gemini is not enabled for this workspace.','Gemini nu este activat pentru acest workspace.') }}</p>
           <div v-if="assistantProposal" class="group assistant-result">
             <h3>{{ t('Proposal','Propunere') }}</h3>
             <p>{{ assistantProposal.rationale }}</p>
@@ -508,7 +532,12 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
               <span>{{ assistantProposal.template }} · {{ assistantProposal.font }} · {{ assistantProposal.action }}</span>
             </div>
             <p v-if="assistantStale" class="warning" role="status">{{ t('The draft has changed since this proposal was generated. Prepare a new one.','Schița s-a schimbat de când a fost generată propunerea. Pregătește una nouă.') }}</p>
-            <button class="action" :disabled="assistantStale || busy" @click="applyAssistant"><Check />{{ t('Apply to draft','Aplică în schiță') }}</button>
+            <p v-else-if="!proposalChanges" role="status">{{ t('The proposal matches the current draft.','Propunerea coincide cu schița curentă.') }}</p>
+            <button class="tool" :disabled="!proposalChanges || busy" :aria-pressed="proposalVisible" @click="showProposal=!showProposal">
+              <Eye />{{ proposalVisible ? t('Show current draft','Arată schița curentă') : t('Preview proposal','Previzualizează propunerea') }}
+            </button>
+            <button class="action" :disabled="!proposalChanges || busy" @click="applyAssistant"><Check />{{ t('Apply to draft','Aplică în schiță') }}</button>
+            <button class="tool" @click="dismissProposal"><X />{{ t('Discard proposal','Renunță la propunere') }}</button>
           </div>
         </template>
         <template v-if="panel==='history'">
@@ -523,13 +552,14 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
       </fieldset>
       <div class="stage-area">
         <div class="status">
-          <span><i :class="{live:state.url}"></i>{{ state.url ? 'Live · v'+(state.published || 0) : t('Private draft','Schiță privată') }}</span>
+          <span><i :class="{live:state.url && !proposalVisible}"></i>{{ proposalVisible ? t('AI proposal preview','Previzualizarea propunerii AI') : state.url ? 'Live · v'+(state.published || 0) : t('Private draft','Schiță privată') }}</span>
           <a v-if="state.url" :href="state.url" target="_blank" rel="noopener">{{ t('View site','Vezi site-ul') }} <ArrowUpRight /></a>
           <span v-else>{{ state.page.profile.name }}</span>
         </div>
-        <div class="screen" :class="{phone}">
-          <ArtistCanvas v-bind="state.page" :key="String(preview)" :blocks="state.blocks" :layout="layout" :products="products"
-            :selected="panel==='sections'?selected:undefined" :editing="!preview" preview @select="select" />
+        <div class="screen" :class="{phone, 'proposal-screen':proposalVisible}" tabindex="0"
+          role="region" :aria-label="proposalVisible ? t('AI proposal preview','Previzualizarea propunerii AI') : t('Artist website preview','Previzualizarea site-ului artistului')">
+          <ArtistCanvas v-bind="state.page" :key="String(preview)" :blocks="canvasBlocks" :layout="canvasLayout ?? layout" :products="products"
+            :selected="panel==='sections'?selected:undefined" :editing="!preview && !proposalVisible" preview @select="select" />
         </div>
       </div>
     </div>

@@ -86,6 +86,7 @@ dialog .row{justify-content:flex-end}
   .stage-area{order:-1;height:auto;padding:0 12px 12px}
   .status{padding:11px 0}
   .screen,.screen.phone{max-height:36dvh}
+  .screen.proposal-screen{max-height:65dvh}
   .preview .screen{max-height:80dvh}
   .inspector{height:auto;padding:18px 16px 30px}
   .tools .tool{font-size:12px;min-height:34px;padding:7px 10px}

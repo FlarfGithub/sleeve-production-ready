@@ -52,6 +52,8 @@ const primary = computed(() => {
   return first && {url:'#'+first.kind,label:names.value[first.kind]};
 });
 const query = ref('');
+const showSearchLabel = computed(()=>tr('Find a show','Caută un concert','Buscar','Rechercher'));
+const cityLabel = computed(()=>tr('City','Oraș','Ciudad','Ville'));
 const shows = computed(() => searchShows(props.events,query.value));
 const date = computed(()=>new Intl.DateTimeFormat(locale.value,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}));
 const popup = ref<HTMLDialogElement>();
@@ -141,7 +143,7 @@ function choose(kind:Kind,event:MouseEvent) {
         </template>
         <p v-if="b.kind==='bio'" class="bio">{{ bio }}</p>
         <template v-if="b.kind==='events'">
-          <label v-if="events.length>2" class="line"><Search /><input type="search" v-model="query" :placeholder="tr('Find a show','Caută un concert','Buscar','Rechercher')" /></label>
+          <label v-if="events.length>2" class="line"><Search aria-hidden="true" /><input type="search" v-model="query" :aria-label="showSearchLabel" :placeholder="showSearchLabel" /></label>
           <a class="line" v-for="event in shows" :key="event.url" :href="event.url">
             <time>{{ date.format(new Date(event.date)) }}</time>
             <span><strong>{{ event.title }}</strong><br>{{ event.city }} · {{ event.venue }}</span><ArrowUpRight />
@@ -161,8 +163,8 @@ function choose(kind:Kind,event:MouseEvent) {
         <template v-if="b.kind==='city'">
           <p v-if="sent" role="status">{{ tr('Request saved','Cerere salvată','Solicitud guardada','Demande enregistrée') }}</p>
           <form v-else @submit.prevent="vote">
-            <input v-model="city" maxlength="80" required :placeholder="tr('City','Oraș','Ciudad','Ville')" />
-            <input v-model="email" maxlength="200" required type="email" placeholder="Email" />
+            <input v-model="city" maxlength="80" required :aria-label="cityLabel" :placeholder="cityLabel" autocomplete="address-level2" />
+            <input v-model="email" maxlength="200" required type="email" aria-label="Email" placeholder="Email" autocomplete="email" />
             <button class="pill" :disabled="!cityUrl || pending">{{ tr('Send','Trimite','Enviar','Envoyer') }} <ArrowRight :size="16" /></button>
             <p>{{ tr('Your email only prevents duplicate votes.','Folosim emailul doar pentru a evita voturile duble.','El correo evita votos duplicados.','L’e-mail évite les doublons.') }}</p>
             <p v-if="error" role="alert">{{ error }}</p>
@@ -197,7 +199,7 @@ section{position:relative;padding:42px 6%;border-bottom:1px solid #ffffff30}
 .minimal #hero{background:var(--signal);color:var(--on-signal)}
 .minimal #hero::after{display:none}
 .minimal .pill{background:var(--on-signal);color:var(--signal)}
-.headline{width:100%;text-wrap:balance}
+.headline{width:100%;text-wrap:balance;overflow-wrap:anywhere}
 h1,h2{font-family:var(--display);font-weight:var(--weight);font-style:var(--slant);letter-spacing:0;line-height:1.05}
 h1{font-size:104px;margin:12px 0 28px}
 h1.long{font-size:60px}

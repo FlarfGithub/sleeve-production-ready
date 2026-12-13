@@ -197,7 +197,8 @@ final class ArtistSiteController extends Controller
         $bioBlock = $sectionState->get('bio');
         $merchBlock = $sectionState->get('merch');
         $availableActions = $page['releases'] ? ['listen', 'watch'] : [];
-        if ($page['events']) {
+        $eventsBlock = $sectionState->get('events');
+        if ($page['events'] && $eventsBlock && ! ($eventsBlock['hidden'] ?? false)) {
             $availableActions[] = 'events';
         }
         if ($merchBlock && ! ($merchBlock['hidden'] ?? false) && SiteMerch::products($artist->id, $options['layout']['products'])) {
@@ -254,7 +255,7 @@ final class ArtistSiteController extends Controller
 
         try {
             $choice = validator($result, [
-                'copy' => 'required|array|max:3', 'copy.*.kind' => 'required|distinct|in:hero,bio,cta',
+                'copy' => 'present|array|list|max:3', 'copy.*.kind' => 'required|distinct|in:hero,bio,cta',
                 'copy.*.text' => 'required|string|max:1200',
                 'template' => 'required|in:stage,vinyl,minimal', 'accent' => 'required|regex:/^#[0-9a-f]{6}$/i',
                 'font' => 'required|in:display,mono,serif', 'action' => 'required|in:listen,watch,events,merch',

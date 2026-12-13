@@ -47,6 +47,9 @@ test('AI website suggestions preserve locked and hidden sections and unrelated d
   assert.equal(result.blocks[1].text, 'Original bio');
   assert.equal(result.blocks[2].text, 'Listen now');
   assert.equal(result.layout.template, 'vinyl');
+  assert.equal(result.layout.baseAccent, '#abcdef');
+  assert.equal(result.layout.baseFont, 'serif');
+  assert.equal(result.layout.themeFrom, null);
   assert.equal(result.layout.action, 'listen');
   assert.deepEqual(result.layout.products, [12]);
   assert.deepEqual(result.policy, draft.policy);

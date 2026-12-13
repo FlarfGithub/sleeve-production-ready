@@ -8,7 +8,7 @@ export type SiteLayout = {
   font: 'display' | 'serif' | 'mono';
   action: 'listen' | 'watch' | 'events' | 'merch';
   accent: string; featured: string | null; catalog: string[]; banner: string | null; expires: string | null;
-  promotionBase?: string; baseAccent: string; baseFont: 'display' | 'serif' | 'mono';
+  promotionBase?: string; baseAccent: string; baseFont: 'display' | 'serif' | 'mono'; themeFrom?: string | null;
   sponsor: string | null; bannerDuration?: number; themeLocked: boolean; popup: boolean;
 };
 export type Policy = {
@@ -33,6 +33,9 @@ export type Builder = Draft & {
 export function applyAssistantSuggestion(draft: Draft, suggestion: AssistantSuggestion): Draft {
   const copy = new Map(suggestion.copy.map(item => [item.kind, item.text]));
   const cta = draft.blocks.find(block => block.kind === 'cta');
+  const { template, accent, font } = suggestion;
+  const accentChanged = accent !== draft.layout.accent;
+  const fontChanged = font !== draft.layout.font;
 
   return {
     ...draft,
@@ -44,9 +47,10 @@ export function applyAssistantSuggestion(draft: Draft, suggestion: AssistantSugg
       ...draft.layout,
       action: cta && !cta.hidden && !cta.locked ? suggestion.action : draft.layout.action,
       ...(draft.layout.themeLocked ? {} : {
-        template: suggestion.template,
-        accent: suggestion.accent,
-        font: suggestion.font,
+        template, accent, font,
+        ...(accentChanged ? { baseAccent: accent } : {}),
+        ...(fontChanged ? { baseFont: font } : {}),
+        ...(accentChanged || fontChanged ? { themeFrom: null } : {}),
       }),
     },
   };

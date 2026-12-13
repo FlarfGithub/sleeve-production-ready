@@ -16,7 +16,7 @@ final class MerchController extends Controller
             ->join('releases as r', function ($join) {
                 $join->on('r.id', '=', 'm.release_id')->on('r.artist_id', '=', 'm.artist_id');
             })
-            ->where('a.user_id', $request->user()->id)->select('m.*');
+            ->where('a.user_id', $request->user()->id)->select('m.*', 'r.title as release_title');
     }
 
     public function index(Request $request)
@@ -62,7 +62,9 @@ final class MerchController extends Controller
             }
             return $id;
         });
-        return response()->json(['id' => $id], 201);
+        $product = $this->owned($request)->where('m.id', $id)->firstOrFail();
+
+        return response()->json(['id' => $id, 'product' => Merch::summary($product)], 201);
     }
 
     public function download(Request $request, int $id, string $file)
