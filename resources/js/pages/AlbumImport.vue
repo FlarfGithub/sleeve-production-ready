@@ -154,10 +154,10 @@ function copy() {
         </label>
         <small>{{
           tr(
-            'MP3 or WAV · 15 s minimum · 100 MiB maximum',
-            'MP3 sau WAV · minimum 15 s · maximum 100 MiB',
-            'MP3 o WAV · mínimo 15 s · máximo 100 MiB',
-            'MP3 ou WAV · 15 s minimum · 100 Mio maximum',
+            'MP3 or WAV · 15 s minimum · 200 MiB maximum',
+            'MP3 sau WAV · minimum 15 s · maximum 200 MiB',
+            'MP3 o WAV · mínimo 15 s · máximo 200 MiB',
+            'MP3 ou WAV · 15 s minimum · 200 Mio maximum',
           )
         }}</small>
         <label class="rights"

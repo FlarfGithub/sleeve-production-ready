@@ -79,7 +79,9 @@ class Album extends Model
             ] : null,
             'distribution' => \App\Services\SimulatedDistribution::receipt($this->demo_distributed_at),
             'terms' => $this->ready_at ? app(\App\Services\DistributionAllowance::class)->terms($this->user_id, $this->id) : null,
-            'tracks' => $this->tracks->toArray(),
+            'tracks' => $this->tracks->map(fn (AlbumTrack $track) =>
+                $track->toArray() + ['catalog' => $track->catalogFor($this->artist)]
+            )->all(),
             'duration_ms' => $this->tracks->sum('duration_ms'),
             'issues' => $issues,
         ] + $this->summary();

@@ -36,7 +36,9 @@ import {
   type Details,
   type Summary,
   type Track,
+  type TrackFields,
 } from "../lib/album";
+import TrackCatalogFields from "@/components/TrackCatalogFields.vue";
 import Destinations from "./Destinations.vue";
 import ReleaseHandoff from "@/components/ReleaseHandoff.vue";
 import DistributionTerms from "@/components/DistributionTerms.vue";
@@ -69,13 +71,30 @@ const maxTracks = computed(() => formats[form.value.release_type].max);
 const minTracks = computed(() => formats[form.value.release_type].min);
 const newRelease = computed(() => tr('New release', 'Lansare nouă', 'Nuevo lanzamiento', 'Nouvelle sortie'));
 const editing = ref<number>();
-const title = ref("");
+const draft = ref<TrackFields>();
+const initialTrack = ref("");
+function editTrack(track: Track) {
+  const c = track.catalog;
+  editing.value = track.id;
+  draft.value = {
+    title: track.title, primary_artist: c?.primary_artist ?? form.value.artist,
+    credits: c ? c.credits ?? "" : form.value.artist, featuring: c?.featuring ?? "",
+    explicit: !!c?.explicit, language: c?.language ?? "", territories: c?.territories ?? "", isrc: c?.isrc ?? "",
+  };
+  initialTrack.value = JSON.stringify(draft.value);
+}
+function saveTrack() {
+  if (!draft.value || !trackChanged.value || editing.value === undefined) return;
+  const { title, ...catalog } = draft.value;
+  return change(`/tracks/${editing.value}`, "PATCH", { title, catalog });
+}
 const dirty = computed(() => detailsChanged(form.value, album.value ?? blank()));
-const renamed = computed(
-  () =>
-    editing.value !== undefined &&
-    title.value !== album.value?.tracks.find((track) => track.id === editing.value)?.title,
-);
+const trackChanged = computed(() => editing.value !== undefined && JSON.stringify(draft.value) !== initialTrack.value);
+function guardTrack(event: BeforeUnloadEvent) {
+  if (trackChanged.value) event.preventDefault();
+}
+onMounted(() => window.addEventListener("beforeunload", guardTrack));
+onBeforeUnmount(() => window.removeEventListener("beforeunload", guardTrack));
 const detailsLocked = computed(() => busy.value || editing.value !== undefined);
 const locked = computed(() => detailsLocked.value || dirty.value);
 const includeDesign = computed(() => coverMode.value === 'studio' &&
@@ -177,7 +196,7 @@ function open(record?: Album) {
 
 function select(id?: number) {
   if (busy.value || (id !== undefined && id === album.value?.id)) return;
-  if ((coverChanged.value || dirty.value || renamed.value || retry.value) && !confirm(tr('Discard unsaved edits and pending uploads?', 'Renunți la modificările nesalvate și la fișierele în așteptare?', '¿Descartar cambios sin guardar y archivos pendientes?', 'Abandonner les modifications et les fichiers en attente ?'))) return;
+  if ((coverChanged.value || dirty.value || trackChanged.value || retry.value) && !confirm(tr('Discard unsaved edits and pending uploads?', 'Renunți la modificările nesalvate și la fișierele în așteptare?', '¿Descartar cambios sin guardar y archivos pendientes?', 'Abandonner les modifications et les fichiers en attente ?'))) return;
   return act(async () =>
     open(id === undefined ? undefined : await request<Album>(`${base}/${id}`)),
   );
@@ -586,25 +605,17 @@ async function play(track?: Track, audition?: 'original' | 'master') {
                 :class="{ selected: track.id === active?.id, target: dragged !== undefined && over === track.id && dragged !== over }"
                 @dragover.prevent="over=track.id" @drop.prevent="onDrop(track.id)"
               >
-                <template v-if="editing === track.id">
-                  <input
-                    :aria-label="tr('Track title', 'Titlul piesei', 'Título de la pista', 'Titre de la piste')"
-                    :disabled="busy"
-                    v-model.trim="title"
-                    maxlength="160"
-                    @keydown.esc="editing = undefined"
-                  />
-                  <button
-                    :title="tr('Save title', 'Salvează titlul', 'Guardar título', 'Enregistrer le titre')"
-                    :disabled="busy || !title || !renamed"
-                    @click="change(`/tracks/${track.id}`, 'PATCH', { title })"
-                  >
-                    <Check />
-                  </button>
-                  <button :title="tr('Cancel edit', 'Anulează editarea', 'Cancelar edición', 'Annuler la modification')" :disabled="busy" @click="editing = undefined">
-                    <X />
-                  </button>
-                </template>
+                <form v-if="editing === track.id && draft" class="track-edit" @submit.prevent="saveTrack">
+                  <fieldset :disabled="busy">
+                    <legend>{{ track.position }}. {{ track.title }}</legend>
+                    <TrackCatalogFields :track="draft" :field-id="'album-'+track.id" :title-limit="160"
+                      :used="album.tracks.map(t => t.catalog?.isrc)" />
+                    <div class="actions">
+                      <button class="save-track" :disabled="!trackChanged"><Save />{{ tr('Save track','Salvează piesa','Guardar pista','Enregistrer le titre') }}</button>
+                      <button type="button" class="quiet" @click="editing = undefined"><X />{{ tr('Cancel','Anulează','Cancelar','Annuler') }}</button>
+                    </div>
+                  </fieldset>
+                </form>
                 <template v-else>
                   <span class="handle" v-if="!locked && album.tracks.length > 1" draggable="true" @dragstart="startDrag($event,track.id)" @dragend="resetDrag" :title="tr('Drag to reorder','Trage pentru reordonare','Arrastra para reordenar','Glisser pour réordonner')"><GripVertical /></span>
                   <button class="song" :title="tr('Play', 'Redă', 'Reproducir', 'Lire') + ' ' + track.title" @click="play(track)">
@@ -622,14 +633,10 @@ async function play(track?: Track, audition?: 'original' | 'master') {
                       <ArrowDown />
                     </button>
                     <button
-                      :title="tr('Rename track', 'Redenumește piesa', 'Renombrar pista', 'Renommer la piste')"
-                      :disabled="locked"
-                      @click="
-                        editing = track.id;
-                        title = track.title;
-                      "
+                      :title="tr('Edit track and credits', 'Editează piesa și creditele', 'Editar pista y créditos', 'Modifier le titre et les crédits')"
+                      :disabled="locked" @click="editTrack(track)"
                     >
-                      <Pencil />
+                      <Pencil />{{ tr('Credits', 'Credite', 'Créditos', 'Crédits') }}
                     </button>
                     <button :title="tr('Delete track', 'Șterge piesa', 'Eliminar pista', 'Supprimer la piste')" :disabled="locked" @click="remove(track)">
                       <Trash2 />
@@ -726,6 +733,11 @@ async function play(track?: Track, audition?: 'original' | 'master') {
 .master-toggle input:checked::before {transform:translateX(16px);background:var(--primary-foreground)}
 .master-toggle input:focus-visible {outline:2px solid var(--ring);outline-offset:3px}
 .master-toggle:has(:disabled) {opacity:.65;cursor:default}
+.track-edit{min-width:0;width:100%;padding:8px}
+.track-edit fieldset{min-width:0;padding:0;border:0}
+.track-edit legend{font-weight:750;margin-bottom:14px;overflow-wrap:anywhere}
+.track-edit .actions{margin-top:16px;flex-wrap:wrap}
+.track-edit button.save-track{background:var(--foreground);color:var(--background);padding:10px 14px}
 li:has(.track-master) {flex-wrap:wrap;row-gap:3px}
 .track-master {display:flex;align-items:center;gap:6px 10px;flex:1 0 100%;flex-wrap:wrap;padding:0 6px}
 .track-master button,.track-master a {font-size:12px;gap:5px;min-height:34px}

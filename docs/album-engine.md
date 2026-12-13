@@ -12,7 +12,9 @@ In `/workspace/albums`, drag the handle to a different track or use the arrow bu
 
 Choose a release type when creating or editing an album: **Single** accepts exactly one track, **EP** accepts 2–6 tracks, and **Album** accepts 2–50 tracks. Existing albums and new albums without a supplied type default to Album. A date, a square cover, the required number of available audio tracks and explicit consent are required for approval. `POST /{album}/distribution` records a local simulation for a ready album. Replaying it preserves the timestamp. Editing clears both approval and the simulated receipt. No platform receives media.
 
-From a selected release in `/workspace`, choose **Import from Album Engine**. `POST /api/v1/releases/{releaseId}/album-track` accepts `album_id`, `track_id`, and `rights_consent`. It copies the approved track and cover into private release assets and returns `master_id` and `cover_id`. Both resources must belong to the current user. The master must be MP3 or WAV, at least 15 seconds and at most 100 MiB. FLAC is supported in the album only. Existing copies are reused. Deleting the album does not delete imported release assets. Nothing is rendered, published or distributed by this action.
+From a selected release in `/workspace`, choose **Import from Album Engine**. `POST /api/v1/releases/{releaseId}/album-track` accepts `album_id`, `track_id`, and `rights_consent`. It copies the approved track and cover into private release assets and returns `master_id` and `cover_id`. Both resources must belong to the current user. The master must be MP3 or WAV, at least 15 seconds and at most 200 MiB. FLAC is supported in the album only. Existing copies are reused. Deleting the album does not delete imported release assets. Nothing is rendered, published or distributed by this action.
+
+Use **Credits** on a track to edit the title, primary artist, featured artists, credits, language, territories, explicit flag and ISRC. Generated ISRCs are for demos only. The first Studio import copies these fields. Later imports of the same audio preserve Studio edits.
 
 ## Artwork in the connected workspace
 
@@ -26,7 +28,7 @@ The worker measures the stereo signal, aims for −14 LUFS with a ceiling of −
 
 Compare Original and Master at the same playback position. Optional loudness matching affects playback only. A completed master is selected by default. Switching the saved version resets private approval. The audio and waveform endpoints use that selection by default and accept `?version=original` or `?version=master`. Send `action` to `POST /{album}/tracks/{track}/mastering` to select `master`, choose `original` (also cancels pending work), or `retry` a failure. Approval waits for completion or an explicit choice of original.
 
-Explicit Studio import copies the selected audio. A selected automatic WAV, including one rendered from FLAC, becomes an existing Studio candidate for separate approval without another render. The 100 MiB release limit applies to the rendered WAV. For original audio the existing Studio presets remain available.
+Explicit Studio import copies the selected audio. A selected automatic WAV, including one rendered from FLAC, becomes an existing Studio candidate for separate approval without another render. The 200 MiB release limit applies to the rendered WAV. For original audio the existing Studio presets remain available.
 
 Save the album details first. **Upload cover** keeps a finished JPG or PNG as supplied. **Create with Sleeve** opens the layered canvas. Saving an edited design replaces the private cover and resets approval. Neither path publishes anything.
 

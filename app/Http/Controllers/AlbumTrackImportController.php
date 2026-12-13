@@ -41,8 +41,8 @@ final class AlbumTrackImportController
                     throw ValidationException::withMessages(['track_id' => 'The album audio or artwork is unavailable. Reupload it before importing.']);
                 }
                 $files[$role] = new UploadedFile($disk->path($path), basename($path), test: true);
-                if ($files[$role]->getSize() > 100 * 1024 * 1024) {
-                    throw ValidationException::withMessages(['track_id' => 'Release files must be at most 100 MiB each.']);
+                if ($files[$role]->getSize() > AssetController::MAX_UPLOAD_KIB * 1024) {
+                    throw ValidationException::withMessages(['track_id' => 'Release files must be at most 200 MiB each.']);
                 }
             }
             if (!in_array($files['master']->getMimeType(), ['audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/wave'], true)) {
@@ -91,9 +91,8 @@ final class AlbumTrackImportController
                 DB::table('release_tracklist')->insert([
                     'release_id' => $releaseId, 'source_asset_id' => $ids['master_id'],
                     'position' => $position, 'title' => $track->title,
-                    'primary_artist' => $album->artist,
-                    'credits' => $album->artist,
-                    'explicit' => false, 'created_at' => now(), 'updated_at' => now(),
+                    ...$track->catalogFor($album->artist),
+                    'created_at' => now(), 'updated_at' => now(),
                 ]);
                 DB::table('releases')->where('id', $releaseId)->update([
                     'draft_version' => $release->draft_version + 1, 'updated_at' => now(),

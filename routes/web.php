@@ -163,7 +163,7 @@ Route::middleware(['auth', 'verified'])->group(function () use ($authPage) {
     Route::get('/workspace/jackpot', [WorkspaceController::class, 'page']);
     Route::get('/workspace/distribution', fn () => Inertia::render('DistributionWorkspace'));
     Route::get('/workspace/albums', fn (Request $request) => Inertia::render('Albums', [
-        'name' => $request->user()->name,
+        'name' => \Illuminate\Support\Facades\DB::table('artists')->where('user_id', $request->user()->id)->value('name') ?: $request->user()->name,
     ]));
     Route::prefix('api/workspace/albums')->name('workspace.')->middleware('throttle:120,1,album:')
         ->group(__DIR__.'/album-actions.php');

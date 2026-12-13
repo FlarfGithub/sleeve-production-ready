@@ -251,6 +251,20 @@ class AlbumEngineTest extends TestCase
         $wav = pack('a4Va4a4VvvVVvva4V', 'RIFF', $bytes+36, 'WAVE', 'fmt ', 16, 1, 1, 8000, 16000, 2, 16, 'data', $bytes);
         $song = UploadedFile::fake()->createWithContent('song.wav', $wav.str_repeat("\0", $bytes));
         $track = $this->postJson("$url/tracks", ['title'=>'Tide', 'audio'=>$song])->assertCreated()->json('tracks.1.id');
+        $this->getJson($url)->assertJsonPath('tracks.1.catalog.primary_artist', 'Iris')
+            ->assertJsonPath('tracks.1.catalog.credits', 'Iris');
+        $catalog = [
+            'primary_artist' => 'Iris & Eli', 'credits' => 'Iris, Eli', 'featuring' => 'Sam',
+            'explicit' => true, 'language' => 'en-US', 'territories' => 'Worldwide', 'isrc' => 'ZZSLV2600001',
+        ];
+        $this->patchJson("$url/tracks/$track", ['title'=>'Demo', 'catalog'=>[
+            'primary_artist'=>'Iris', 'language'=>'1234', 'isrc'=>'bad',
+        ]])->assertJsonValidationErrors(['catalog.language', 'catalog.isrc']);
+        $this->patchJson("$url/tracks/$track", ['title'=>'Demo', 'catalog'=>$catalog])->assertOk();
+        $this->patchJson("$url/tracks/$short", ['title'=>'Intro', 'catalog'=>$catalog])
+            ->assertJsonValidationErrors('catalog.isrc');
+        $this->patchJson("$url/tracks/$track", ['title'=>'Tide'])->assertOk()
+            ->assertJsonPath('tracks.1.catalog.credits', 'Iris, Eli');
         $release = $this->postJson('/api/v1/releases', ['title'=>'Tide', 'release_type'=>'single'])->assertCreated()->json('id');
         $target = "/api/v1/releases/$release";
         $import = "$target/album-track";
@@ -267,8 +281,13 @@ class AlbumEngineTest extends TestCase
         $assets = $this->actingAs($owner)->postJson($import, $data)->assertOk()->assertJsonMissingPath('object_key')->json();
         $this->getJson("$target/tracklist")->assertOk()
             ->assertJsonCount(1, 'tracks')->assertJsonPath('tracks.0.title', 'Tide')
-            ->assertJsonPath('tracks.0.primary_artist', 'Iris')
-            ->assertJsonPath('tracks.0.credits', 'Iris')
+            ->assertJsonPath('tracks.0.primary_artist', 'Iris & Eli')
+            ->assertJsonPath('tracks.0.credits', 'Iris, Eli')
+            ->assertJsonPath('tracks.0.featuring', 'Sam')
+            ->assertJsonPath('tracks.0.language', 'en-US')
+            ->assertJsonPath('tracks.0.territories', 'Worldwide')
+            ->assertJsonPath('tracks.0.isrc', 'ZZSLV2600001')
+            ->assertJsonPath('tracks.0.explicit', 1)
             ->assertJsonPath('tracks.0.position', 2)
             ->assertJsonPath('tracks.0.source_asset_id', $assets['master_id']);
         $this->getJson('/api/v1/releases')->assertJsonPath('releases.0.draft_version', 2);

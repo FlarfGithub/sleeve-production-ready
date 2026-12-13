@@ -10,7 +10,15 @@ class AlbumTrack extends Model
 
     protected $visible = ['id', 'title', 'position', 'duration_ms', 'master_status', 'master_metrics', 'use_master'];
 
-    protected $casts = ['master_metrics' => 'array', 'use_master' => 'boolean'];
+    protected $casts = ['master_metrics' => 'array', 'use_master' => 'boolean', 'catalog' => 'array'];
+
+    public function catalogFor(string $artist): array
+    {
+        return ($this->catalog ?? []) + [
+            'primary_artist' => $artist, 'credits' => $artist, 'featuring' => null,
+            'language' => null, 'territories' => null, 'isrc' => null, 'explicit' => false,
+        ];
+    }
 
     public function audioPath(?string $version = null): ?string
     {

@@ -327,7 +327,28 @@ class AlbumController
     {
         return $this->change($request, $album, function (Album $record) use ($request, $track) {
             $item = $record->tracks()->findOrFail($track);
-            $item->update($request->validate(['title' => 'required|string|max:160']));
+            $data = $request->validate([
+                'title' => 'required|string|max:160',
+                'catalog' => 'sometimes|array:primary_artist,credits,featuring,language,territories,isrc,explicit',
+                'catalog.primary_artist' => 'required_with:catalog|string|max:180',
+                'catalog.credits' => 'nullable|string|max:1000',
+                'catalog.featuring' => 'nullable|string|max:500',
+                'catalog.language' => 'nullable|string|regex:/^[a-z]{2,3}(-[A-Z]{2})?$/',
+                'catalog.territories' => 'nullable|string|max:500',
+                'catalog.isrc' => 'nullable|string|regex:/^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$/',
+                'catalog.explicit' => 'sometimes|boolean',
+            ]);
+            if (isset($data['catalog'])) {
+                $catalog = $data['catalog'];
+                if (isset($catalog['isrc']) && $record->tracks->contains(fn ($other) =>
+                    $other->id !== $item->id && ($other->catalog['isrc'] ?? null) === $catalog['isrc']
+                )) {
+                    throw ValidationException::withMessages(['catalog.isrc' => 'Another track already uses this ISRC.']);
+                }
+                $item->catalog = $catalog + ($item->catalog ?? []);
+            }
+            $item->title = $data['title'];
+            $item->save();
         });
     }
 

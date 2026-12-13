@@ -8,7 +8,12 @@ export const formats = {
 export type ReleaseType = keyof typeof formats;
 export type Details = { title: string; artist: string; release_date: string | null; release_type: ReleaseType };
 export type Summary = Details & { id: number; status: "draft" | "ready" };
+export type TrackFields = {
+  title: string; primary_artist: string; featuring: string; credits: string;
+  explicit: boolean; language: string; territories: string; isrc: string;
+};
 export type Track = {
+  catalog?: Partial<{ [K in Exclude<keyof TrackFields, "title">]: TrackFields[K] | null }>;
   id: number; position: number; title: string; duration_ms: number;
   master_status?: "off" | "queued" | "running" | "completed" | "failed";
   use_master?: boolean;
