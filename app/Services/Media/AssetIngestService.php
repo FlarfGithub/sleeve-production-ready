@@ -18,7 +18,7 @@ class AssetIngestService
         'image/png', 'image/jpeg', 'image/jpg',
     ];
 
-    private const MAX_FILE_SIZE = 500 * 1024 * 1024; // Workspace uploads have a separate 100 MB limit.
+    private const MAX_FILE_SIZE = 500 * 1024 * 1024; // Workspace uploads have a separate controller limit.
 
     /**
      * Ingest a media file and create asset record

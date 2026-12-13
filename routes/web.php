@@ -49,6 +49,12 @@ Route::get('/tickets', fn (TicketAtlas $atlas) => Inertia::render('TicketPlanet'
 ])->toResponse(request())->header('Cache-Control', 'private, no-store'));
 Route::get('/distribution', fn () => $marketing('distribution'));
 Route::get('/pricing', fn () => $marketing('pricing', ['catalog' => SubscriptionPlans::catalog()]));
+foreach (['terms', 'privacy'] as $document) {
+    Route::get('/'.$document, fn () => $marketing($document, [
+        'operator' => config('app.legal_operator'),
+        'contact' => filter_var(config('app.legal_contact'), FILTER_VALIDATE_EMAIL) ?: null,
+    ]))->name($document);
+}
 Route::get('/hub/{token}', [HubController::class, 'page'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1,hub-page:');
 Route::get('/hub/{token}/preview', [HubController::class, 'preview'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:120,1,hub-preview:');
 Route::get('/r/{token}', [AttributionController::class, 'visit'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1,campaign-visit:');

@@ -41,3 +41,7 @@ Buildul de producție publică manifestul Inertia și fișierele aplicației. La
 Rutele cu API demo (`/demo`, `/album-demo`, `/jackpot-demo`) apar doar cu `APP_ENV=local`/`testing` și nu trebuie expuse public. Distribuția, plățile și trimiterea către curatori rămân simulate sau nesendate.
 
 În producție, deploy-ul pregătește implicit [contul de prezentare](demo-account.md) `demo@sleeve.test`. Configurează `SLEEVE_DEMO_PASSWORD` ca secret Cloud înainte de primul deploy și asigură acces persistent la `FILESYSTEM_LOCAL_ROOT` pentru deploy, aplicație și worker. Fără secret, parola generată se găsește numai pe discul privat al instanței de deploy. `SLEEVE_DEMO_ENABLED=false` oprește crearea contului. Conturile existente rămân intacte. Comanda `sleeve:demo-account` și credențialele `TEST_*` rămân pentru dezvoltare locală.
+
+## Documente publice
+
+Paginile `/terms` și `/privacy` folosesc `SLEEVE_LEGAL_OPERATOR` pentru numele public al operatorului și `SLEEVE_LEGAL_CONTACT` pentru adresa publică de contact. Configurează-le înainte de lansarea publică. În lipsa adresei, prototipul indică organizatorul prezentării. Verifică temeiurile prelucrării, transferurile internaționale, perioadele de păstrare și furnizorii utilizați efectiv înainte de aprobarea textelor.

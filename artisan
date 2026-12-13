@@ -13,6 +13,12 @@ require __DIR__.'/vendor/autoload.php';
 /** @var Application $app */
 $app = require_once __DIR__.'/bootstrap/app.php';
 
+// The development server starts a separate PHP process. Keep its default INI scan path.
+if (($argv[1] ?? null) === 'serve') {
+    $_SERVER['PHP_INI_SCAN_DIR'] = getenv('PHP_INI_SCAN_DIR').PATH_SEPARATOR.__DIR__.'/scripts/php-dev';
+    putenv('PHP_INI_SCAN_DIR='.$_SERVER['PHP_INI_SCAN_DIR']);
+}
+
 $status = $app->handleCommand(new ArgvInput);
 
 exit($status);
