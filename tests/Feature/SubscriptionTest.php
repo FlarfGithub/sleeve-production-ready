@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\DistributionAllowance;
 use App\Services\MockSubscription;
 use App\Services\SubscriptionPlans;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -89,6 +90,21 @@ class SubscriptionTest extends TestCase
         $this->page()->assertJsonPath('props.subscription.plan', 'Free');
         $this->actingAs($owner);
         $this->page()->assertJsonPath('props.subscription.plan', 'Studio');
+        Http::assertNothingSent();
+    }
+
+    public function test_checkout_refreshes_distribution_usage_after_a_release_in_another_tab(): void
+    {
+        $owner = User::factory()->create();
+        $this->actingAs($owner);
+        $this->page()->assertJsonPath('props.distribution.used', 0);
+        app(DistributionAllowance::class)->reserve($owner->id, null, 42);
+        $this->postJson(self::ENDPOINT, ['outcome' => 'declined'] + self::CHECKOUT)
+            ->assertOk()->assertJsonPath('distributionUsed', 1)->assertJsonPath('subscription.plan', 'Free');
+        $this->postJson(self::ENDPOINT, self::CHECKOUT)
+            ->assertOk()->assertJsonPath('distributionUsed', 1)->assertJsonPath('subscription.plan', 'Studio');
+        $this->travel(1)->month();
+        $this->page()->assertJsonPath('props.distribution.used', 0);
         Http::assertNothingSent();
     }
 

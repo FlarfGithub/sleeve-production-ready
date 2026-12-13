@@ -21,7 +21,7 @@ final class SubscriptionController extends Controller
         ])->toResponse($request)->header('Cache-Control', 'private, no-store');
     }
 
-    public function checkout(Request $request, MockSubscription $subscription)
+    public function checkout(Request $request, MockSubscription $subscription, DistributionAllowance $distribution)
     {
         $data = $request->validate([
             'plan' => ['required', 'string', Rule::in(array_keys(SubscriptionPlans::PLANS))],
@@ -31,8 +31,10 @@ final class SubscriptionController extends Controller
         ]);
         abort_if(array_diff(array_keys($request->all()), array_keys($data)), 422, 'Only simulated checkout fields are accepted.');
 
-        return response()->json($subscription->change(
-            $request->user()->id, $data['plan'], $data['revision'], $data['outcome']
-        ))->header('Cache-Control', 'private, no-store');
+        $userId = $request->user()->id;
+        $result = $subscription->change($userId, $data['plan'], $data['revision'], $data['outcome']);
+        $result['distributionUsed'] = $distribution->terms($userId)['used'];
+
+        return response()->json($result)->header('Cache-Control', 'private, no-store');
     }
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { ArrowRight, Check, Disc3, Film, Image, SlidersHorizontal, Sparkles } from '@lucide/vue';
 import { locale, tr } from '@/lib/i18n';
 import { euroCents, royaltySplit } from '@/lib/royalties';
@@ -14,6 +14,11 @@ defineEmits<{ choose: [plan: Plan] }>();
 const art = [coast, mira, actions, concert];
 const initial = props.catalog.plans.find(plan => plan.name === props.current) ?? props.catalog.plans[1];
 const mix = ref({ ...initial.sample });
+const customized = ref(false);
+watch(() => props.current, name => {
+  const next = props.catalog.plans.find(plan => plan.name === name);
+  if (next && !customized.value) mix.value = { ...next.sample };
+});
 const revenue = ref('500');
 const cents = computed(() => euroCents(revenue.value, true));
 const currency = computed(() => new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'EUR' }));
@@ -32,9 +37,13 @@ const credits = computed(() => tr('AI credits', 'credite AI', 'créditos IA', 'c
 function preset(event: Event) {
   const name = (event.target as HTMLSelectElement).value;
   const plan = props.catalog.plans.find(item => item.name === name);
-  if (plan) mix.value = { ...plan.sample };
+  if (plan) {
+    customized.value = true;
+    mix.value = { ...plan.sample };
+  }
 }
 function setCount(key: keyof Mix, event: Event) {
+  customized.value = true;
   const field = event.target as HTMLInputElement;
   mix.value[key] = Math.min(9999, Math.max(0, Math.floor(field.valueAsNumber || 0)));
   if (field.value) field.value = String(mix.value[key]);
@@ -120,7 +129,7 @@ function setCount(key: keyof Mix, event: Event) {
         </div>
         <div class="line recommendation" aria-live="polite">
           <strong>{{ result.credits }} {{ credits }}</strong>
-          <span v-if="result.plan">{{ tr('Lowest fitting plan', 'Cel mai accesibil plan potrivit', 'Plan adecuado más económico', 'Offre adaptée la moins chère') }} · <b>{{ result.plan.name }} · €{{ result.plan.price / 100 }}</b></span>
+          <span v-if="result.plan">{{ tr('Lowest price for this AI usage', 'Cel mai ieftin plan pentru acest consum AI', 'Precio mínimo para este consumo de IA', 'Tarif minimum pour cet usage IA') }} · <b>{{ result.plan.name }} · €{{ result.plan.price / 100 }}</b></span>
           <span v-else>{{ tr('Above the Label limit', 'Depășești limita Label', 'Supera el límite de Label', 'Au-delà du plafond Label') }}</span>
         </div>
         <p>{{ tr('Credits reset on the 1st at 00:00 UTC. No rollover or overage fees. Local editing and exports are credit-free.', 'Creditele se resetează pe 1 la 00:00 UTC. Fără report sau costuri suplimentare. Editarea locală și exporturile nu consumă credite.', 'Los créditos se reinician el día 1 a las 00:00 UTC. Sin acumulación ni recargos. La edición local y las exportaciones no consumen créditos.', 'Les crédits sont renouvelés le 1er à 00:00 UTC. Aucun report ni supplément. Les modifications locales et les exports sont gratuits.') }}</p>
@@ -168,7 +177,7 @@ article:nth-child(2) img { object-position:50% 32% }
 @media(max-width:800px) { .results { grid-template-columns:repeat(2,minmax(0,1fr)) } .revenue .preset { justify-content:flex-start } }
 .quantities { margin:18px 0; font-size:13px; font-weight:700 }
 .quantities label { display:flex; flex-direction:column; justify-content:space-between; gap:8px }
-.quantities span { color:var(--muted-foreground); font-weight:500 }
+.quantities span { color:var(--muted-foreground); font-weight:500; white-space:nowrap }
 .quantities b { color:var(--foreground) }
 input,select { border:1px solid var(--input); border-radius:6px; padding:8px 10px; min-height:42px; background:var(--card); font-size:15px; font-weight:700; color:var(--foreground) }
 input { width:96px }
@@ -180,10 +189,13 @@ input { width:96px }
   h1 { font-size:26px }
   .plans,.quantities { grid-template-columns:1fr }
   .quantities label { flex-direction:row; align-items:center }
-  .quantities span { flex:0 0 152px; gap:5px }
+  .quantities span { flex:0 0 auto; gap:5px }
   input { width:77px }
   img { height:74px }
   .info { padding:14px }
   .info strong { margin:6px 0 }
+}
+@media(max-width:375px) {
+  .quantities label { flex-direction:column; align-items:flex-start; gap:4px }
 }
 </style>

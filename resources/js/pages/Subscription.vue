@@ -11,6 +11,7 @@ import type { DistributionTerms } from '@/lib/distribution';
 
 const props = defineProps<{ catalog: Catalog; subscription: Subscription; history: SubscriptionHistory; distribution: DistributionTerms }>();
 const account = ref(props.subscription);
+const distributionUsed = ref(props.distribution.used);
 const activePlan = computed(() => props.catalog.plans.find(item => item.name === account.value.plan)!);
 const records = ref(props.history);
 const views = computed(() => [
@@ -50,13 +51,14 @@ async function confirm() {
   busy.value = true;
   problem.value = undefined;
   try {
-    const response = await request<{ subscription: Subscription } & (
+    const response = await request<{ subscription: Subscription; distributionUsed: number } & (
       { status: 'declined' } | { status: 'confirmed'; history: SubscriptionHistory }
     )>(
       '/api/workspace/subscription/checkout', 'POST',
       { plan: selected.value.name, revision: account.value.revision, confirm: true, outcome: outcome.value }
     );
     account.value = response.subscription;
+    distributionUsed.value = response.distributionUsed;
     if (response.status === 'declined') {
       problem.value = 'declined';
       return;
@@ -89,7 +91,7 @@ async function confirm() {
         <progress id="used" :value="Math.min(account.used, account.limit)" :max="account.limit" />
       </div>
       <a href="/workspace/royalties" class="royalties">
-        {{ tr('Distribution', 'Distribuție', 'Distribución', 'Distribution') }} · {{ distribution.used }} / {{ activePlan.releases }}
+        {{ tr('Distribution', 'Distribuție', 'Distribución', 'Distribution') }} · {{ distributionUsed }} / {{ activePlan.releases }}
         · {{ tr('Commission', 'Comision', 'Comisión', 'Commission') }} {{ activePlan.commissionBps / 100 }}%
         · {{ tr('Royalties', 'Venituri muzicale', 'Regalías', 'Redevances') }} ↗
       </a>
@@ -113,7 +115,7 @@ async function confirm() {
         <div class="checkout-summary">
           <div class="checkout-line"><b>{{ account.plan }} → {{ selected.name }}</b><b>€{{ selected.price / 100 }} / {{ tr('month', 'lună', 'mes', 'mois') }}</b></div>
           <p>{{ Math.max(0, selected.credits - account.used) }} / {{ selected.credits }} {{ tr('AI credits left', 'credite AI rămase', 'créditos IA restantes', 'crédits IA restants') }}</p>
-          <p>{{ tr('Releases left this month', 'Lansări rămase luna aceasta', 'Lanzamientos restantes', 'Sorties restantes') }} · {{ Math.max(0, selected.releases - distribution.used) }} / {{ selected.releases }}</p>
+          <p>{{ tr('Releases left this month', 'Lansări rămase luna aceasta', 'Lanzamientos restantes', 'Sorties restantes') }} · {{ Math.max(0, selected.releases - distributionUsed) }} / {{ selected.releases }}</p>
           <p>{{ tr('Commission on new reports', 'Comision pentru rapoarte noi', 'Comisión en informes nuevos', 'Commission sur les nouveaux relevés') }} · {{ selected.commissionBps / 100 }}%</p>
         </div>
         <p>{{ tr('The change takes effect now. This month’s usage stays. No money changes hands.', 'Schimbarea se aplică imediat. Consumul lunii se păstrează. Nu se retrag bani.', 'Cambio inmediato. Se conserva el uso del mes. Sin cobro real.', 'Effet immédiat. La consommation du mois reste comptabilisée. Aucun débit réel.') }}</p>
