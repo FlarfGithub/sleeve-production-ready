@@ -23,6 +23,7 @@ const groups = computed(() => [
   { title: tr('Create', 'Creație', 'Crear', 'Création'), links: [
     { href: '/workspace', label: 'Release Studio' },
     { href: '/workspace/albums', label: 'Album Engine' },
+    { href: '/workspace/jackpot', label: 'Jackpot Studio' },
     { href: '/workspace/distribution', label: tr('Distribution', 'Distribuție', 'Distribución', 'Distribution') },
   ] },
   { title: tr('Promote', 'Promovare', 'Promoción', 'Promotion'), links: [
@@ -39,6 +40,10 @@ const groups = computed(() => [
     { href: '/account', label: tr('Account security', 'Securitatea contului', 'Seguridad de la cuenta', 'Sécurité du compte') },
   ] },
 ]);
+function destination(href:string){
+  const release=new URLSearchParams(location.search).get('release');
+  return href==='/workspace/jackpot'&&release&&/^\d+$/.test(release)?href+'?release='+release:href;
+}
 async function logout() {
   if (signingOut.value) return;
   signingOut.value = true;
@@ -61,7 +66,7 @@ async function logout() {
         <details v-for="group in groups" :key="group.title" name="sleeve-workspace-nav" class="sleeve-shell-menu">
           <summary>{{ group.title }} <span aria-hidden="true">⌄</span></summary>
           <div class="sleeve-shell-options">
-            <a v-for="link in group.links" :key="link.href" :href="link.href" :aria-current="path === link.href ? 'page' : undefined">{{ link.label }}</a>
+            <a v-for="link in group.links" :key="link.href" :href="destination(link.href)" :aria-current="path === link.href ? 'page' : undefined">{{ link.label }}</a>
           </div>
         </details>
       </nav>
@@ -73,7 +78,7 @@ async function logout() {
       <nav class="sleeve-footer-links" :aria-label="tr('Footer navigation', 'Navigare subsol', 'Navegación del pie', 'Navigation de pied de page')">
         <details v-for="group in groups" :key="group.title">
           <summary>{{ group.title }} <span aria-hidden="true">⌄</span></summary>
-          <div><a v-for="link in group.links" :key="link.href" :href="link.href">{{ link.label }}</a></div>
+          <div><a v-for="link in group.links" :key="link.href" :href="destination(link.href)">{{ link.label }}</a></div>
         </details>
         <details>
           <summary>{{ tr('Help & session', 'Ajutor și sesiune', 'Ayuda y sesión', 'Aide et session') }} <span aria-hidden="true">⌄</span></summary>

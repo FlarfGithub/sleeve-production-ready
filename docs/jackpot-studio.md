@@ -1,22 +1,41 @@
 # Jackpot în workspace
 
-Deschide [workspace-ul local](http://127.0.0.1:8010/workspace#release-jackpot) după [pornirea aplicației](../QUICK_START.md). Alege lansarea. Importul din Album Engine este explicit și păstrează fișierele private. Aprobarea unui album, aprobarea unui export și publicarea Hub-ului sunt acțiuni separate.
+Deschide [workspace-ul local](http://127.0.0.1:8010/workspace/jackpot) după [pornirea aplicației](../QUICK_START.md). Alege lansarea. Importul din Album Engine este explicit și păstrează fișierele private. Aprobarea unui album, aprobarea unui export și publicarea Hub-ului sunt acțiuni separate.
 
 ## Reclamele din pagina lansării
 
 Deschide [workspace-ul](http://127.0.0.1:8000/workspace) și alege **Lansările tale**. Creează sau selectează o lansare. În Release Studio adaugă un master de cel puțin 15 secunde și coperta. Poți și să imporți explicit o piesă aprobată din Album Engine. În **Materiale Jackpot** poți adăuga mai multe filmări sau înregistrări de același tip și le poți verifica înainte de montaj. Confirmă drepturile pentru fiecare lot.
 
-În partea de sus a paginii, `#release-ads` oferă trei previzualizări private de câte 15 secunde. Fiecare are sursele ei, fragmentul de master și o destinație inițială editabilă. Pe mobil poți glisa orizontal între propuneri. Cu master și copertă, cele trei variante sunt grafice. Cu materiale suplimentare pot apărea voce, jurnal filmat, videoclip, demo, stem sau instrumental. Pentru comparația demo cu masterul, verifică manual poziția frazei în ambele înregistrări. Un videoclip scurt folosește intervale întregi de trei secunde și revine la copertă.
+În **Distribuție**, alege modul Jackpot și materialele, apoi bifează acordul pentru generare automată la trimiterea lansării. Verifică sursele și costul afișat. După trimitere, dashboardul se deschide la `/workspace?release=ID#release-ads`. Acolo poți porni generarea și separat, inclusiv înainte de distribuție. Deschiderea paginii, crearea unei ciorne goale și aprobarea unui album nu trimit materiale la AI.
 
-Galeria folosește cu prioritate revizia aprobată pentru distribuție simulată. În lipsa ei preferă masterul aprobat la mastering, apoi originalul recent și cea mai recentă copertă. Încărcarea paginii nu trimite fișiere furnizorilor AI, nu consumă credite și nu salvează peste proiectul curent. Redarea pornește la apăsare, în acord cu [comportamentul browserelor](https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/play).
+| Mod | Date trimise | Montaj | Credite și rezervă estimată |
+| --- | --- | --- | --- |
+| AI Montage · Gemini | Copertă redusă, până la 16 miniaturi din maximum patru filmări, timpi, energie audio și limbă | Gemini scrie indicațiile de montaj și alege o fereastră muzicală. Al doilea apel folosește indicațiile pentru trei propuneri. Serverul validează sursele și preferă două deschideri filmate. Cu o singură copertă, mișcarea diferă între A și B. | 3 · 0,020 USD |
+| Music Video · Gemini | Copertă redusă, două cadre, energie audio și o copie integrală fără sunet la 384 px și 2 fps | Pentru un videoclip de 12–600 s, Gemini scrie indicațiile, apoi alege o secvență continuă de 12 s și o altă deschidere de 3 s. Serverul caută sincronul cu masterul și reîncadrează filmările late după mișcare sau urmărirea locală disponibilă. Verifică deschiderea B și orice avertisment de sincronizare. | 3 · 0,110 USD |
+| Subtitrări automate · Groq Whisper | Cu acord separat, primele 12 s din mixul montat | Grupează cuvintele după timpi și pauze, le afișează pe ambele variante și le păstrează editabile în Text. Dacă transcrierea lipsește, montajul rămâne disponibil. | +1 · 0,001 USD |
+| Story instant | Procesare locală fără AI | Copertă, titlu, artist, forma de undă și progresul redării într-un MP4 cu sunet de 15 s, 720 × 1280. Folosește accentul HEX din Hub sau culoarea extrasă din copertă. | 0 |
 
-**Timeline**, **Chat** și **Export** deschid propunerea aleasă în același editor. Exportul pornește numai după aprobarea artistului. Ultimul MP4 disponibil apare și sub galerie. Comparația A/B cu același corp și cu începuturi diferite se selectează separat în editor. Formatul vertical urmează recomandările pentru [YouTube Shorts](https://support.google.com/google-ads/answer/16041697?hl=en) și [TikTok](https://ads.tiktok.com/help/article/tiktok-auction-in-feed-ads?lang=en). Previzualizarea nativă rămâne necesară pentru elementele interfeței și condițiile campaniei.
+Poți adăuga până la 320 de caractere în **Indicații pentru Gemini**. Dacă lași câmpul gol, modelul scrie singur regia. O schimbare a indicațiilor cere un nou acord. Gemini vede evoluția energiei în cinci intervale de câte 3 s pentru fiecare fragment propus. AI Montage caută momente din întreaga filmare, preferă secvențe distincte și poate apropia tăieturile de la 6 și 9 s de pulsul detectat, în limita a 12 cadre. Păstrează tăieturile inițiale când filmarea este prea scurtă, conține un videoclip muzical în partea comună sau ritmul este incert.
+
+Se folosește prima piesă și coperta reviziei aprobate pentru distribuție. În lipsa unei revizii se folosesc sursele alese în Studio. Opțional poți alege primele trei secunde dintr-o notă vocală, un demo, o pistă izolată sau un instrumental. Verifică sincronizarea și sensul fragmentelor înainte de export.
+
+**Dashboardul** arată inițializarea, procesarea la furnizor, progresul randării și apoi două MP4 private 540 × 960 cu sunet și postere. Ambele au 450 de cadre la 30 fps. Doar primele 90 diferă. Workerul randează o singură dată cele 360 de cadre comune pentru pereche. Istoricul păstrează accesul la ultimele 12 perechi finalizate din revizia curentă. **Timeline**, **Chat** și **Verifică și exportă A/B** deschid proiectul în `/workspace/jackpot?release=ID`. Generarea nu modifică schița salvată. Exportul final și publicarea în Hub au aprobări separate.
+
+**Story instant** este disponibil din dashboard și din editor, inclusiv în timpul generării A/B. În editor alege începutul fragmentului în Audio. Cele 64 de bare reprezintă energia audio a fragmentului. Cursorul avansează la 30 fps, iar înălțimea și culoarea barelor se schimbă gradual. Endpointul privat `POST /api/v1/releases/{releaseId}/jackpot/story` primește `master`, `cover` și `ms`. Necesită GD cu FreeType și fonturile DejaVu Sans. Rezultatul se reutilizează pentru aceeași combinație de surse, metadate, culoare și timp.
+
+### Configurare pentru perechi automate
+
+Configurează pe server `SLEEVE_AI_MODE=fal`, furnizorii permiși în `SLEEVE_AI_WORKSPACE_PROVIDERS` și acreditările pentru Gemini și opțional Groq. Valoarea istorică `fal` activează modul live al aplicației. Jackpot din workspace nu trimite comenzi noi către fal. În modul mock nu apar perechi AI fictive. Sunt necesare FFmpeg, FFprobe, discul privat comun și workerul asincron. Pentru configurația uzuală folosește `QUEUE_CONNECTION=database`, `DB_QUEUE_RETRY_AFTER=2460` și `php artisan queue:work database --timeout=2400`. Pentru conexiuni sync sau null jobul folosește explicit coada database. Repornește workerul după actualizarea codului sau configurației.
+
+Plafoanele implicite sunt 30 de credite live pe cont pe lună și 1 USD pe lansare în 24 h. Plafonul live se aplică tuturor furnizorilor din cont. Schimbarea planului simulat nu îl mărește. Valorile sunt rezerve interne, iar factura reală depinde de furnizor.
+
+`POST /api/v1/releases/{releaseId}/distribution` acceptă opțional obiectul `jackpot` cu `mode`, `language`, `consent`, `estimate` în miimi USD și selecțiile opționale `videos`, `intro`, `direction` și `transcribe`. Modurile sunt `assisted` și `video`. Validarea și rezervarea au loc în aceeași tranzacție. O eroare de buget înainte de trimitere permite reluarea fără Jackpot. O eroare ulterioară la furnizor nu anulează lansarea. Pentru generare separată folosește `POST /api/v1/releases/{releaseId}/jackpot/pairs`. GET pe aceeași adresă afișează starea. O cerere identică reutilizează înregistrarea. În starea `uncertain` verifică istoricul furnizorului înainte de o nouă comandă.
 
 ## Primul montaj
 
 În Studio adaugă o copertă PNG sau JPEG și un master WAV sau MP3 de cel puțin 15 secunde. Poți încărca și videoclipul muzical, o filmare de telefon, imagini de la filmări, o notă vocală sau un demo timpuriu. Folosește doar materiale autorizate. La prima deschidere fără schiță, editorul preferă masterul și coperta din ultima revizie aprobată pentru distribuția simulată. În Media poți reveni la pachetul aprobat sau alege explicit alte surse din aceeași lansare.
 
-**Automat** oferă trei idei redabile fără apel extern. Cu piesa și coperta pornește de la grafică, titlu și Music Story. Pentru un titlu prea lung apare o alternativă grafică. O notă vocală poate deschide piesa. Filmările de telefon și BTS pot forma un jurnal de până la patru secvențe. Un videoclip de cel puțin 12 secunde permite montaj continuu până la cardul final. Selecția altei idei pornește de la starea de dinaintea comparației. Editarea ulterioară devine noul punct de pornire. Poți reveni prin Undo. Salvează montajul pe care vrei să-l păstrezi în Istoric.
+**Automat** din editor oferă propuneri Gemini pe revizia salvată, în funcție de furnizorii configurați. Pentru perechea automată folosește legătura Jackpot AI · A/B. Formatele și controalele manuale rămân disponibile separat.
 
 **Chat** permite să verifici propunerea în monitor, să revii la original sau să aplici modificarea pe timeline. Pentru „Doar finalul” comparația pornește la secunda 12. Chat acceptă local textul exact pentru cardul din ultimele trei secunde. Cu Gemini configurat, butonul de propunere cere o direcție pentru montaj sau o singură schimbare. Verifică propunerea înainte să o aplici. Ultimele opt intervenții aplicate se păstrează în schița privată. Modelul primește brief, opțiuni vizuale, intervale și energie. Nu primește filmarea, textul conversațiilor trecute sau permisiunea de publicare. Pentru o notă vocală, Groq primește cele trei secunde de intro selectate la apăsarea comenzii de transcriere. Ambele servicii pot implica costuri. Corectează transcrierea înainte de export.
 
@@ -75,15 +94,7 @@ Text → Versuri aprobate acceptă LRC cu timpi sau TXT cu un rând per replică
 
 În modul live, Automat → Gemini poate propune trei montaje pe revizia salvată. Alege până la patru filmări din aceeași lansare. Plannerul alternează între surse când alege cele opt scene candidate. Sunt trimise indicațiile, energia, timpii și identificatorii scenelor selectate. Serverul verifică scenariile primite prin [răspunsuri structurate Gemini](https://ai.google.dev/gemini-api/docs/structured-output) înainte de previzualizare. Trimiterea a cel mult opt miniaturi și a replicilor aprobate din primele trei secunde ale unei note vocale au selecții separate. Verifică fiecare propunere înainte de salvare. Plannerul respinge indicii inexistenți. O propunere legată de o revizie veche nu se aplică la cea curentă.
 
-B-roll trimite la fal o copie redimensionată a copertei și indicațiile pentru un insert de trei secunde. Verifică starea cererii existente. Confirmă separat utilizarea pe B. Istoricul privat reține furnizorul prin model, operația, revizia, intrările și rezultatul. O cerere identică refolosește aceeași înregistrare. La o trimitere incertă verifică istoricul furnizorului înaintea altei încercări.
-
-Bugetul local de 1 USD pe lansare în 24 h rezervă 0,010 USD pentru trei propuneri și 0,420 USD pentru un insert. [Pagina Kling Standard](https://fal.ai/models/fal-ai/kling-video/v3/standard/image-to-video) listează 0,084 USD/s fără sunet. [API-ul de prețuri](https://fal.ai/docs/platform-apis/v1/models/pricing) a raportat 0,14 USD/s. Pentru 3 secunde editorul afișează estimarea de 0,252 USD și rezervă valoarea mai mare. Se aplică și plafonul lunar din [abonamente](subscriptions.md). Aceste valori din [StudioGeneration](../app/Services/Jackpot/StudioGeneration.php) sunt estimări de planificare. Factura depinde de furnizor, model și consum. Chat și transcrierea Groq au comenzi separate și nu intră în suma rezervată afișată aici. Rularea testelor folosește răspunsuri simulate.
-
-## Recuperarea cererilor
-
-Pe o coadă asincronă, workerul verifică un insert după 20 s. Sunt maximum șapte încercări automate, cu intervale crescătoare, fără o nouă comandă de generare. Butonul de verificare manuală rămâne disponibil după oprirea încercărilor. Editorul actualizează istoricul cât timp panoul este deschis.
-
-[Notificările fal](https://docs.fal.ai/model-apis/model-endpoints/webhooks) sunt opționale și dezactivate implicit. Necesită extensia PHP sodium, `FAL_CALLBACK_ORIGIN` cu o origine HTTPS dedicată și `FAL_CALLBACK_USER_ID` cu identificatorul de utilizator fal. Păstrează API-urile de workspace și demo private. Receptorul dedicat verifică semnătura Ed25519 pe corpul brut, timpul, identitatea și legătura cu cererea. La un timeout inițial poate recupera ID-ul din notificarea validă. Descărcarea folosește doar rezultatul obținut din coada furnizorului. Fără ID și fără notificare, o trimitere incertă necesită verificarea contului fal.
+O cerere de trei propuneri din editor rezervă 0,010 USD. Istoricul păstrează revizia, intrările și rezultatul. Cererile identice reutilizează înregistrarea. Pentru cererile vechi de insert se păstrează doar recuperarea și importul privat.
 
 ## Export și publicare
 
@@ -104,9 +115,7 @@ Pentru clipuri sunt disponibile MP4 H.264/AAC de 15 secunde la 30 fps și poster
 
 ## Verificare live din 13 decembrie 2026
 
-Testul local a folosit doar materiale sintetice și două conturi de test izolate. Gemini a furnizat trei montaje și o propunere pentru final. Groq a întors timpii celor opt cuvinte rostite în engleză. Workerul a preluat prin interogarea cozii fal un insert Kling de 3,042 s la 720 × 1280. Din fiecare proiect au fost descărcate două exporturi H.264 cu AAC. În fiecare pereche au diferit primele 90 de cadre. Următoarele 360 și sunetul decodat au coincis.
-
-La data testului, un insert costă 30 de credite, întregul plafon lunar live per cont, inclusiv pe planurile simulate superioare. După o cerere Gemini sau Groq, soldul disponibil nu mai acoperă un insert în aceeași lună. Creditele interne sunt separate de factura furnizorilor.
+Cu materiale sintetice, primul apel Gemini a creat indicațiile de montaj, iar al doilea a selectat deschiderile de la 0 și 12 s. Sincronizarea cu masterul a reușit. Groq a întors 47 de cuvinte cu timpi. În MP4-urile A/B au diferit primele 90 de cadre. Următoarele 360 și fluxul AAC au coincis. Rezerva estimată pentru acest test a fost 0,111 USD.
 
 Pentru ambele cereri Gemini, opțiunea fără text se transmite ca `none` și se convertește la text gol după validare. Un șir gol în lista de opțiuni produce HTTP 400. Testele de regresie verifică schema transmisă și textul final primit în editor.
 

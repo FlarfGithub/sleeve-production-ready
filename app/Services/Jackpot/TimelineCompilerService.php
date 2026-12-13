@@ -20,21 +20,28 @@ class TimelineCompilerService
         array $design = [],
         bool $automatic = false,
     ): array {
+        $project = DB::table('jackpot_projects')->where('id', $projectId)->first();
+        if (!$project) {
+            throw new RuntimeException('Project not found');
+        }
+
+        return $this->forRelease($project->release_id, $project->revision_id, $recipeType, $assetSelections,
+            $musicCues, $design, $automatic, $captions);
+    }
+
+    public function forRelease(int $releaseId, string $revisionId, string $recipeType, array $assetSelections,
+        array $musicCues, array $design, bool $automatic = false, array $captions = []): array
+    {
         $recipe = RecipeRegistry::get($recipeType);
         
         if (!$recipe) {
             throw new RuntimeException("Unknown recipe type: {$recipeType}");
         }
 
-        $project = DB::table('jackpot_projects')->where('id', $projectId)->first();
-        if (!$project) {
-            throw new RuntimeException('Project not found');
-        }
-
         if (!RecipeRegistry::canGenerate($recipeType, array_keys($assetSelections))) {
             throw ValidationException::withMessages(['asset_selections' => 'Missing required assets for this recipe.']);
         }
-        $assets = DB::table('media_assets')->where('release_id', $project->release_id)
+        $assets = DB::table('media_assets')->where('release_id', $releaseId)
             ->where('rights_consent', true)->whereIn('id', array_column($assetSelections, 'id'))->get()->keyBy('id');
         $selected = [];
         foreach ($assetSelections as $role => $selection) {
@@ -99,7 +106,7 @@ class TimelineCompilerService
         return [
             'schemaVersion' => 1,
             ...($design ? ['design' => $design] : []),
-            'releaseRevisionId' => $project->revision_id,
+            'releaseRevisionId' => $revisionId,
             'recipeType' => $recipeType,
             'durationMs' => $recipe['duration_ms'],
             'canvas' => ['width' => 1080, 'height' => 1920, 'fps' => 30],
@@ -117,7 +124,7 @@ class TimelineCompilerService
                         'durationMs' => 3000,
                     ],
                 ],
-                'cta' => ['text' => 'Listen now', 'startMs' => 12000, 'destinationId' => 'hub_release_'.$project->release_id],
+                'cta' => ['text' => 'Listen now', 'startMs' => 12000, 'destinationId' => 'hub_release_'.$releaseId],
             ],
             'variants' => $variants,
             'captions' => $captions,

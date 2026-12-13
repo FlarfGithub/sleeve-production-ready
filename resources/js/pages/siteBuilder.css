@@ -74,7 +74,7 @@ dialog .row{justify-content:flex-end}
 @media(max-width:1040px){.work{grid-template-columns:76px 284px minmax(0,1fr)}.inspector{padding:16px 12px}.stage-area{padding-inline:14px}}
 @media(max-width:850px){
   .work{grid-template-rows:auto auto;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);height:auto}
-  .rail{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,1fr);padding:6px}
+  .rail{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:6px}
   .rail button{min-height:51px;gap:3px}
   .tools{padding:10px 12px;gap:6px}
   .identity{width:100%}
@@ -102,3 +102,11 @@ dialog .row{justify-content:flex-end}
 .entry{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .activity strong{overflow-wrap:anywhere}
 .inspector .warning{color:var(--warning)}
+.assistant-panel small{font-size:11px;line-height:1.55;color:var(--muted-foreground)}
+.assistant-panel .assistant-consent{align-items:flex-start;font-size:12px;line-height:1.5}
+.assistant-panel .assistant-consent input{margin-top:2px}
+.assistant-copy{display:grid;gap:12px}
+.assistant-copy>div{border:1px solid var(--border);border-radius:7px;padding:10px}
+.assistant-copy strong{font-size:12px}
+.assistant-copy p{margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.assistant-theme{font-size:12px;color:var(--muted-foreground)}

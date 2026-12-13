@@ -3,7 +3,6 @@
 namespace App\Services\Jackpot;
 
 use App\Services\Ai\FalGateway;
-use App\Jobs\ReconcileJackpotInsert;
 use App\Services\Ai\GeminiProvider;
 use App\Services\Media\AssetIngestService;
 use App\Services\MockSubscription;
@@ -11,7 +10,6 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
@@ -34,8 +32,8 @@ final class StudioGeneration
 
     public function history(int $release): array
     {
-        $recent = $this->requests($release)->latest('id')->limit(12)->get();
-        $open = $this->requests($release)->whereIn('state',['pending','submitting','uncertain'])
+        $recent = $this->requests($release)->whereIn('operation',array_keys(self::COST))->latest('id')->limit(12)->get();
+        $open = $this->requests($release)->whereIn('operation',array_keys(self::COST))->whereIn('state',['pending','submitting','uncertain'])
             ->where('created_at','>=',now()->subDay())->latest('id')->limit(12)->get();
         return $recent->concat($open)->unique('id')->values()->map(fn($row)=>$this->receipt($row))->all();
     }
@@ -51,7 +49,8 @@ final class StudioGeneration
     public function create(int $release, int $artist, array $draft, array $input, int $userId): array
     {
         $operation = $input['operation'];
-        $model = $operation!=='insert' ? config('services.gemini.model') : config('sleeve-ai.fal.demo_video_model');
+        abort_unless(in_array($operation,['ideas','director'],true),422);
+        $model = config('services.gemini.model');
         $verified = StudioSequence::validate($release,$artist,$draft);
         abort_unless($verified,422,'Save a timeline before requesting generation.');
         $cover = StudioSequence::asset($release,$artist,$draft['asset_selections']['cover']['id'],['cover']);
@@ -107,35 +106,21 @@ final class StudioGeneration
         });
         if (!$new) return $this->receipt($row);
         try {
-            if ($operation!=='insert') {
-                $result = $operation==='director'
-                    ? app(VideoDirection::class)->analyze($clip,$params)
-                    : $this->ideas($params,$master,$clips,$draft['sequence']);
-                $current = \App\Http\Controllers\JackpotDraftController::revisions($release)[0] ?? null;
-                $valid = ($current['version']??null)===$params['version']
-                    && StudioSequence::validate($release,$artist,$draft)==$verified
-                    && collect($clips)->every(fn($asset)=>StudioSequence::asset(
-                        $release,$artist,$asset->id,StudioSequence::VIDEO
-                    )->sha256===$asset->sha256);
-                $update = $valid ? ['state'=>'ready','result'=>json_encode($result,JSON_THROW_ON_ERROR)] : ['state'=>'stale'];
-            } else {
-                $jpeg = Process::timeout(20)->run([config('media.ffmpeg'),'-nostdin','-v','error',
-                    '-protocol_whitelist','file','-i',Storage::disk('local')->path($cover->object_key),
-                    '-vf','scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2',
-                    '-map_metadata','-1','-frames:v','1','-f','image2pipe','-c:v','mjpeg','-'])->throw()->output();
-                $response = app(FalGateway::class)->submit('demo-video',[
-                    'prompt'=>'Atmospheric background motion only. No people, voices, logos or lettering. '.$params['brief'],
-                    'image'=>'data:image/jpeg;base64,'.base64_encode($jpeg),'duration'=>'3',
-                ],FalNotification::url($row->id));
-                if ($response['provider']!=='fal') throw new RuntimeException('Provider unavailable.');
-                $update = ['state'=>'pending','remote_id'=>$response['requestId']];
-            }
+            $result = $operation==='director'
+                ? app(VideoDirection::class)->analyze($clip,$params)
+                : $this->ideas($params,$master,$clips,$draft['sequence']);
+            $current = \App\Http\Controllers\JackpotDraftController::revisions($release)[0] ?? null;
+            $valid = ($current['version']??null)===$params['version']
+                && StudioSequence::validate($release,$artist,$draft)==$verified
+                && collect($clips)->every(fn($asset)=>StudioSequence::asset(
+                    $release,$artist,$asset->id,StudioSequence::VIDEO
+                )->sha256===$asset->sha256);
+            $update = $valid ? ['state'=>'ready','result'=>json_encode($result,JSON_THROW_ON_ERROR)] : ['state'=>'stale'];
         } catch (\Throwable) {
-            $update = ['state'=>$operation==='insert'?'uncertain':'failed'];
+            $update = ['state'=>'failed'];
         }
-        $changed = $this->requests($release)->where('id',$row->id)->where('state','submitting')
+        $this->requests($release)->where('id',$row->id)->where('state','submitting')
             ->update($update+['updated_at'=>now()]);
-        if ($changed && $update['state']==='pending') ReconcileJackpotInsert::schedule($row->id,20);
         return $this->receipt($this->requests($release)->find($row->id));
     }
 
@@ -143,7 +128,7 @@ final class StudioGeneration
     {
         return Cache::lock("jackpot:insert:$release:$id",215)->block(2,function () use ($release,$artist,$id) {
             $row = $this->requests($release)->find($id);
-            abort_unless($row,404);
+            abort_unless($row && isset(self::COST[$row->operation]),404);
             if ($row->operation!=='insert' || $row->state!=='pending') return $this->receipt($row);
             $params = json_decode($row->inputs,true,flags:JSON_THROW_ON_ERROR);
             $cover = StudioSequence::asset($release,$artist,$params['cover'],['cover']);
@@ -204,17 +189,29 @@ final class StudioGeneration
         }
     }
 
-    private function ideas(array $params,object $master,array $clips,array $sequence): array
+    public function ideas(array $params,object $master,array $clips,array $sequence, ?object $artwork = null): array
     {
         $cues = $this->planner->energy($master)['cues'];
         $cuts = [];
         $parts = [];
+        if ($artwork) {
+            $parts[] = ['text'=>'Approved artwork. Match the color, visual rhythm and mood. Rank the strongest A/B pair first. Use contrasting openings with different subjects or motion. Prefer non-overlapping scenes. Avoid repeating a shot in the shared body or cutting back to the same 3 seconds. Use supplied footage for openings and body when available. Keep the sleeve intact.'];
+            $parts[] = ['inlineData'=>['mimeType'=>'image/jpeg','data'=>base64_encode(file_get_contents($this->preview->path($artwork,0,true)))]];
+        }
         $eligible = [];
         $refs = [];
         foreach ($clips as $index=>$clip) {
             $scenes = app(SceneDetectionService::class)->detectScenes($clip->id);
             $points = SceneDetectionService::storyboard($scenes, $clip->duration_ms, (int) ceil(8 / count($clips)));
-            $times = array_unique([...$points,0,3000,6000,9000]);
+            // Long uncut takes still need candidates from the middle and end of the source.
+            $last = $clip->duration_ms - 3000;
+            $times = $points;
+            foreach ([1, .5, .25, .75, .125, .375, .625, .875] as $fraction) {
+                $point = (int) round($last * $fraction);
+                if ($point >= 0 && !collect($times)->contains(fn($ms)=>abs($ms-$point)<1500)) {
+                    $times[] = $point;
+                }
+            }
             $eligible[$index] = array_values(array_filter($times,fn($ms)=>$ms+3000<=$clip->duration_ms));
         }
         // Interleave clips so the first long take cannot use the entire thumbnail allowance.

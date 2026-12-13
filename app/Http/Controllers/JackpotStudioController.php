@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Ai\WorkspaceAi;
 use App\Services\Jackpot\ApprovedReleaseInput;
+use App\Services\Jackpot\InstantStory;
 use App\Services\Jackpot\SceneDetectionService;
 use App\Services\Jackpot\MusicVideoSync;
 use App\Services\Jackpot\LocalAnalysis;
@@ -30,6 +31,22 @@ final class JackpotStudioController extends Controller
         return $options['mode'] === 'live' && $options['actions'][$action];
     }
 
+    public function story(Request $request, int $releaseId, InstantStory $story)
+    {
+        $data = $request->validate([
+            'master' => 'required|integer:strict|min:1',
+            'cover' => 'required|integer:strict|min:1',
+            'ms' => 'required|integer:strict|min:0|max:3600000',
+        ]);
+        $result = $story->render($releaseId, $data['master'], $data['cover'], $data['ms']);
+
+        return response()->file($result['path'], [
+            'Content-Type' => 'video/mp4',
+            'X-Sleeve-Color' => $result['hex'],
+            'Cache-Control' => 'private, no-store',
+        ])->setPrivate();
+    }
+
     public function sources(int $releaseId)
     {
         $snapshot = ApprovedReleaseInput::latest($releaseId,$this->artist($releaseId));
@@ -39,7 +56,6 @@ final class JackpotStudioController extends Controller
             'products'=>DB::table('merch_products')->where('release_id',$releaseId)->where('artist_id',$this->artist($releaseId))
                 ->whereNotNull('mockup_url')->orderByDesc('id')->limit(12)->get(['id','product_type']),
             'analysis'=>LocalAnalysis::installed(),
-            'inserts'=>$this->enabled('cover-draft'),
             'planner'=>$this->enabled('brief'),'speech'=>$this->enabled('transcribe'),
         ])->header('Cache-Control','private, no-store');
     }
@@ -80,21 +96,21 @@ final class JackpotStudioController extends Controller
     public function generate(Request $request, int $releaseId, StudioGeneration $generation)
     {
         $input = $request->validate([
-            'operation'=>'required|in:ideas,insert,director',
+            'operation'=>'required|in:ideas,director',
             'shareVideo'=>'required_if:operation,director|prohibited_unless:operation,director|boolean:strict',
             'version'=>'required|integer:strict|min:1',
-            'video'=>'required_if:operation,director|integer:strict|min:1|prohibited_if:operation,insert|prohibits:videos',
-            'videos'=>'sometimes|array|list|min:1|max:4|prohibited_if:operation,insert,director',
+            'video'=>'required_if:operation,director|integer:strict|min:1|prohibits:videos',
+            'videos'=>'sometimes|array|list|min:1|max:4|prohibited_if:operation,director',
             'videos.*'=>'required|integer:strict|distinct:strict|min:1',
-            'shareLines'=>'sometimes|boolean:strict|prohibited_if:operation,insert,director',
-            'frames'=>'sometimes|boolean:strict|prohibited_if:operation,insert,director',
+            'shareLines'=>'sometimes|boolean:strict|prohibited_if:operation,director',
+            'frames'=>'sometimes|boolean:strict|prohibited_if:operation,director',
             'consent'=>'required|accepted',
-            'brief'=>'required_if:operation,insert|prohibited_if:operation,director|nullable|string|max:800',
+            'brief'=>'prohibited_if:operation,director|nullable|string|max:800',
             'language'=>'required|in:ro,en,es,fr',
             'estimate'=>'required|integer:strict|min:1',
         ]);
         $type = $input['operation'];
-        abort_unless($this->enabled($type!=='insert'?'brief':'cover-draft'),503);
+        abort_unless($this->enabled('brief'),503);
         abort_unless($input['estimate']===StudioGeneration::COST[$type],409,'Check the current estimate.');
         abort_if(!empty($input['frames']) && empty($input['video']) && empty($input['videos']),422);
         $head = JackpotDraftController::revisions($releaseId)[0] ?? null;

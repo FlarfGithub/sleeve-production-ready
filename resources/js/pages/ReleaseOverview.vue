@@ -136,13 +136,13 @@ const statusLabel = computed(() => {
             }}</small
             ><span class="arrow" aria-hidden="true">↗</span></a
           >
-          <a href="#release-jackpot"
+          <a href="#release-ads"
             ><span class="number">02</span><strong>Jackpot</strong
             ><small>{{
               hasPreviews
                 ? tr(
-                    'Preview ready to share',
-                    'Previzualizare gata de partajat',
+                    'Review your preview',
+                    'Verifică previzualizarea',
                     'Vista previa lista para compartir',
                     'Aperçu prêt à partager',
                   )

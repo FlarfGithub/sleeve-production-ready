@@ -1,98 +1,149 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { AudioLines, Check, Download, Film, Image, MessageCircle, Plus, Scissors, Upload } from '@lucide/vue';
-import { tr } from '@/lib/i18n';
-import { socialIdeas, type Media, type RenderProject, type ReleaseSources, type SocialIdea, type IdeaTarget } from '@/lib/jackpotStudio';
-import JackpotMonitor from './JackpotMonitor.vue';
+import JackpotStory from "@/components/JackpotStory.vue";
+import {computed,onBeforeUnmount,onMounted,ref} from 'vue';
+import {AudioLines,Check,Download,Film,Image,Plus,Upload} from '@lucide/vue';
+import {locale,tr} from '@/lib/i18n';
+import {request} from '@/lib/session';
+import {pairNames,sourceName,type PairStatus,type PairConsent} from '@/lib/jackpotPair';
+import type {Media,RenderProject} from '@/lib/jackpotStudio';
+import JackpotConsent from './JackpotConsent.vue';
 import ActivityPulse from './ActivityPulse.vue';
 
 const props=defineProps<{
   releaseId:number; title:string; assets:Media[]; projects:RenderProject[];
-  selection:ReleaseSources; peak:number; status:'loading'|'ready'|'failed'; disabled:boolean;
+  selection:{master:number;cover:number}; disabled:boolean;
 }>();
-const emit=defineEmits<{editVideo:[];open:[SocialIdea,IdeaTarget];play:[];upload:['master'|'cover'];review:[number]}>();
-const base='/api/v1/releases/'+props.releaseId;
-const monitors=ref<InstanceType<typeof JackpotMonitor>[]>([]);
+const emit=defineEmits<{upload:['master'|'cover'];review:[number];ready:[boolean]}>();
+const t=(en:string,ro:string)=>locale.value==='ro'?ro:en;
+const base='/api/v1/releases/'+props.releaseId+'/jackpot/pairs';
+const studio='/workspace/jackpot?release='+props.releaseId;
 const latest=computed(()=>props.projects.find(p=>p.variants.some(v=>v.export_url)));
 const progress=computed(()=>props.projects.flatMap(p=>p.variants).filter(v=>['queued','running'].includes(v.status)));
-const ideas=computed(()=>props.status==='ready'?socialIdeas(props.assets,props.selection,props.title,{
-  cta:tr('Listen now','Ascultă acum','Escucha ahora','Écouter'),
-  early_demo:tr('First recording','Prima înregistrare','Primera grabación','Premier enregistrement'),
-  stem:tr('Isolated track','Pistă izolată','Pista aislada','Piste isolée'),
-  instrumental:'Instrumental',master:tr('Final version','Versiunea finală','Versión final','Version finale'),
-},props.peak):[]);
-const graphicsOnly=computed(()=>ideas.value.every(i=>i.sources.length===2));
-const details=computed(()=>({
-  cover:[tr('Moving sleeve','Copertă în mișcare','Portada en movimiento','Pochette animée'),
-    tr('A slow push in keeps the full artwork visible.','Coperta se apropie lent și rămâne întreagă.','La portada se acerca sin recorte.','La pochette se rapproche sans recadrage.')],
-  title:[tr('Title reveal','Titlu animat','Título animado','Titre animé'),
-    tr('The title appears over the artwork in the first three seconds.','Titlul apare pe copertă în primele trei secunde.','El título aparece en los tres primeros segundos.','Le titre apparaît pendant les trois premières secondes.')],
-  framed:[tr('Framed sleeve','Copertă în ramă','Portada enmarcada','Pochette encadrée'),
-    tr('A white frame opens on mint.','Clipul începe cu o ramă albă pe verde mentă.','Marco blanco sobre verde menta.','Un cadre blanc sur fond menthe ouvre le clip.')],
-  story:['Music Story',tr('The track opens against a rose backdrop.','Fragmentul muzical începe pe un fundal roz.','La canción empieza sobre fondo rosa.','Le morceau commence sur fond rose.')],
-  montage:[tr('Release diary','Jurnal de lansare','Diario del lanzamiento','Journal de sortie'),
-    tr('Three-second cuts from your footage lead into the sleeve.','Secvențe de trei secunde din filmările tale duc spre copertă.','Tomas de tres segundos antes de la portada.','Plans de trois secondes avant la pochette.')],
-  voice_note:[tr('Behind the song','Povestea piesei','Tras la canción','Histoire du morceau'),
-    tr('Your voice opens over the music at reduced volume.','Vocea ta deschide clipul peste muzica dată mai încet.','Tu voz abre con música de fondo.','Ta voix ouvre le clip sur un fond musical.')],
-  video:[tr('Music video','Videoclip','Videoclip','Clip musical'),
-    tr('The original shot order is preserved. Check sync with the master.','Păstrăm ordinea cadrelor. Verifică sincronul cu masterul.','Se conserva el orden. Revisa la sincronía.','Ordre original conservé. Vérifie la synchronisation.')],
-  early_demo:[tr('Demo to master','De la demo la master','De demo a máster','Démo au master'),
-    tr('The master takes over at 3s. Check the phrase in Audio.','Masterul intră la 3 s. Verifică fraza în Audio.','El máster entra a los 3 s. Revisa la frase.','Le master arrive à 3 s. Vérifie la phrase.')],
-  instrumental:['Instrumental',tr('Three seconds of backing before the full mix.','Trei secunde de instrumental înaintea mixului complet.','Tres segundos de instrumental antes de la mezcla.','Trois secondes d’instrumental avant le mix.')],
-  stem:[tr('Isolated track','Pistă izolată','Pista aislada','Piste isolée'),tr('One part opens before the full arrangement.','Auzi întâi o singură pistă, apoi tot aranjamentul.','Una pista antes de la mezcla.','Une seule piste avant le mix.')],
-}));
-const roles=computed<Record<string,string>>(()=>({
-  master:'Master',mastered:'Master',cover:tr('Art','Copertă','Portada','Pochette'),
-  phone_clip:tr('Phone','Telefon','Móvil','Mobile'),bts:'BTS',music_video:'Video',
-  early_demo:'Demo',voice_note:tr('Voice','Voce','Voz','Voix'),stem:'Stem',instrumental:'Instrumental',
-}));
-function pause(){for(const monitor of monitors.value)monitor.pause()}
-function play(){pause();emit('play')}
-function open(idea:SocialIdea,target:IdeaTarget){pause();emit('open',idea,target)}
+const consent=ref<PairConsent>();
+const result=ref<PairStatus>();
+const pair=computed(()=>result.value?.pair);
+const chosen=computed(()=>result.value?.approved??props.selection);
+const name=(role:string)=>sourceName(role,locale.value==='ro');
+function opening(slot:string){
+  const draft=pair.value?.draft;
+  if(!draft)return '';
+  const shot=draft.sequence?.shots.find(s=>s.slot===slot);
+  const id=shot?.assetId??draft.asset_selections.cover.id;
+  const source=name(pair.value?.sources?.[id]??'');
+  if(shot)return source+' #'+id+' · '+shot.sourceInMs/1000+'s';
+  return source+' · '+(slot==='a'?t('Push in','Apropiere'):t('Pull back','Retragere'));
+}
+const preparing=computed(()=>['queued','briefing','directing','transcribing','rendering'].includes(pair.value?.state??''));
+const stage=computed(()=>({
+  queued:t('Initializing Jackpot…','Se inițializează Jackpot…'),
+  briefing:t('Gemini is writing a brief from your media…','Gemini pregătește regia pe baza materialelor tale…'),
+  directing:t('Choosing shots and matching the music…','Aleg cadrele și sincronizez muzica…'),
+  transcribing:t('Whisper is timing the words…','Whisper transcrie și sincronizează cuvintele…'),
+  rendering:t('Rendering your private previews…','Se randează previzualizările private…'),
+  failed:t('Generation failed. Your saved edit is safe.','Generarea a eșuat. Montajul salvat este intact.'),
+  uncertain:t('Check the existing provider request before trying again.','Verifică cererea existentă la furnizor înainte de o nouă încercare.'),
+  stale:t('The release or media rights changed. Review sources.','Lansarea sau drepturile s-au schimbat. Verifică sursele.'),
+} as Record<string,string>)[pair.value?.state??'']);
+const error=ref(''),busy=ref(false),another=ref(false);
+const players=ref<HTMLVideoElement[]>([]);
+function pause(except?:HTMLVideoElement){for(const player of players.value)if(player!==except)player.pause()}
 defineExpose({pause});
+let timer:ReturnType<typeof setTimeout>;
+const ctrl=new AbortController();
+async function load(id?:number){
+  clearTimeout(timer);
+  error.value='';
+  try{
+    result.value=await request<PairStatus>(base+(id?'?id='+id:''),'GET',undefined,ctrl.signal);
+    emit('ready',pair.value?.state==='ready');
+    if(preparing.value)timer=setTimeout(()=>load(pair.value?.id),3500);
+  }catch(e){if(!ctrl.signal.aborted)error.value=(e as Error).message}
+}
+async function create(){
+  if(!consent.value||busy.value)return;
+  busy.value=true;
+  error.value='';
+  try{
+    const {id}=await request<{id:number}>(base,'POST',{jackpot:{...consent.value,...chosen.value}},ctrl.signal);
+    another.value=false;
+    await load(id);
+  }catch(e){error.value=(e as Error).message}
+  finally{busy.value=false}
+}
+onMounted(()=>load());
+onBeforeUnmount(()=>{clearTimeout(timer);ctrl.abort()});
 </script>
 
 <template>
-  <section id="release-ads" aria-labelledby="release-heading">
+  <section id="release-ads" aria-labelledby="pair-heading">
     <header>
       <div class="identity">
-        <small>JACKPOT · {{tr('SOCIAL ADS','RECLAME SOCIAL MEDIA','ANUNCIOS','PUBLICITÉS')}} <template v-if="selection.revision"> · v{{selection.revision}}</template></small>
-        <h2 id="release-heading" tabindex="-1">{{title}}</h2>
+        <small>JACKPOT AI &nbsp; / &nbsp; {{t('PRIVATE PREVIEWS','PREVIZUALIZĂRI PRIVATE')}} · 9:16 · 15 s</small>
+        <h2 id="pair-heading" tabindex="-1">{{title}}</h2>
       </div>
       <div class="tools">
-        <button v-if="ideas.length&&assets.some(a=>a.role==='music_video'&&(a.duration_ms??0)>=12000)" :disabled="disabled" @click="pause();emit('editVideo')"><Scissors/>{{tr('Edit music video','Editează videoclipul','Editar videoclip','Monter le clip')}}</button>
-        <a href="#release-materials"><Plus/>{{tr('Add footage or audio','Adaugă filmări sau audio','Añadir vídeo o audio','Ajouter vidéo ou audio')}}</a>
-        <a href="#release-jackpot" class="primary" @click="pause"><Film/>{{tr('Studio','Studio','Estudio','Studio')}}</a>
+        <JackpotStory v-if="chosen.master&&chosen.cover" :release-id="releaseId" v-bind="chosen"
+          :ms="pair?.draft?.music_cues.chorus_start_ms??0" @open="pause()"/>
+        <select v-if="!preparing&&result?.history?.length&&(result.history.length>1||!pair?.draft)" :value="pair?.id" aria-label="Jackpot A/B" @change="another=false;load(Number(($event.target as HTMLSelectElement).value))">
+          <option v-if="!pair?.draft" :value="pair?.id">{{t('Earlier previews','Previzualizări anterioare')}}</option>
+          <option v-for="item in result.history" :key="item.id" :value="item.id">#{{item.id}} · {{pairNames[item.mode]}}</option>
+        </select>
+        <a href="#release-materials"><Plus/>{{t('Add footage or audio','Adaugă filmări sau audio')}}</a>
+        <a :href="studio" class="primary"><Film/>Jackpot Studio ↗</a>
       </div>
     </header>
-    <ActivityPulse v-if="status==='loading'">{{tr('Checking sources…','Verific sursele…','Verificando fuentes…','Vérification des sources…')}}</ActivityPulse>
-    <p v-else-if="status==='failed'||(!ideas.length&&selection.revision)" role="alert">
-      {{tr('Approved sources unavailable. Check this release.','Sursele aprobate sunt indisponibile. Verifică lansarea.','Revisa las fuentes aprobadas.','Vérifie les sources approuvées.')}}
-    </p>
-    <template v-else-if="ideas.length">
-      <p class="caption">{{graphicsOnly?tr('Three artwork treatments','Trei variante grafice','Tres diseños','Trois créations graphiques'):tr('Three edits','Trei montaje','Tres montajes','Trois montages')}} · {{tr('Private previews','Previzualizări private','Vistas privadas','Aperçus privés')}} · 9:16 · 15 s</p>
-      <div class="reels">
-        <article v-for="idea in ideas" :key="idea.kind" :data-kind="idea.kind">
-          <JackpotMonitor ref="monitors" compact :key="JSON.stringify(idea.edit)" :edit="idea.edit"
-            :variant="idea.variant" :assets="idea.sources" :base="base" :title="title" :beats="[]" :bins="[]" busy="" @start="play"/>
-          <div class="body">
-            <div class="idea-title"><h3>{{details[idea.kind][0]}}</h3><b>{{idea.edit.sequence.placement}}</b></div>
-            <p>{{details[idea.kind][1]}}</p>
-            <small>{{idea.sources.map(a=>roles[a.role]+' #'+a.id).join(' · ')}} · {{idea.edit.cue}}s</small>
-            <div class="actions">
-              <button :disabled="disabled" @click="open(idea,'timeline')"><Scissors/>Timeline</button>
-              <button :disabled="disabled" @click="open(idea,'chat')"><MessageCircle/>Chat</button>
-              <button :disabled="disabled" class="primary" @click="open(idea,'export')"><Download/>Export</button>
-            </div>
-          </div>
-        </article>
+    <div v-if="error" role="alert" class="missing"><p>{{error}}</p><button @click="load()">{{t('Refresh','Actualizează')}}</button></div>
+    <ActivityPulse v-else-if="!result||busy">{{t('Initializing Jackpot…','Se inițializează Jackpot…')}}</ActivityPulse>
+    <div v-if="preparing&&pair" class="processing" role="status">
+      <ActivityPulse>{{stage}}</ActivityPulse>
+      <div v-for="v in ['A','B'] as const" :key="v">
+        <b>{{v}}</b><progress :value="pair.progress[v]" max="100"/><span>{{pair.progress[v]!==undefined?pair.progress[v]+'%':'15 s'}}</span>
+      </div>
+      <small>{{t('You can leave this page. Processing continues in the background.','Poți închide pagina. Procesarea continuă în fundal.')}}</small>
+    </div>
+    <div v-else-if="pair?.state==='ready'&&pair.draft" class="comparison">
+      <article v-for="v in ['A','B'] as const" :key="pair.id+'-'+v">
+        <video ref="players" :src="base+'/'+pair.id+'/'+v" :poster="base+'/'+pair.id+'/'+v+'?poster=1'" :aria-label="'Jackpot '+v"
+          controls playsinline preload="metadata" @play="pause($event.target as HTMLVideoElement)"/>
+        <div class="actions">
+          <strong>{{v}}</strong>
+          <a :href="studio+'&pair='+pair.id+'&variant='+v">Timeline</a>
+          <a :href="studio+'&pair='+pair.id+'&variant='+v+'&tool=chat'">Chat</a>
+        </div>
+      </article>
+      <div class="notes">
+        <small>{{pairNames[pair.mode]}} <template v-if="pair.revision"> · v{{pair.revision}}</template></small>
+        <h3>{{t('Two openings. One track.','Două deschideri. O piesă.')}}</h3>
+        <p v-if="pair.reason">{{pair.reason}}</p>
+        <details v-if="pair.prompt"><summary>{{t('AI creative brief','Regie generată de AI')}}</summary><p>{{pair.prompt}}</p></details>
+        <small v-if="pair.sync">{{pair.sync==='matched'?t('Audio matched · check opening B','Audio sincronizat · verifică începutul B'):t('Sync unconfirmed. Align the master in Studio.','Sincron neconfirmat. Aliniază masterul în Studio.')}}</small>
+        <a v-if="pair.transcription==='review'" :href="studio+'&pair='+pair.id+'&tool=text'">{{t('Review AI captions','Verifică subtitrările AI')}} · {{pair.draft.sequence?.captions.length}} ↗</a>
+        <small v-if="pair.transcription==='unavailable'">{{t('No usable transcript. Retry in Text.','Transcriere indisponibilă. Reîncearcă în Text.')}}</small>
+        <div v-for="v in ['a','b']" :key="v"><b>{{v.toUpperCase()}} · 0–3s</b> {{opening(v)}}</div>
+        <div><b>3–15s</b> {{t('Shared edit','Montaj comun')}}</div>
+        <small v-if="pair.draft.sequence?.cuts">{{t('Cut on beat','Tăieturi pe ritm')}} · {{pair.draft.sequence.cuts.map(frame=>(frame/30).toFixed(2)+'s').join(' / ')}}</small>
+        <small>{{Object.entries(pair.sources??{}).map(([id,role])=>name(role)+' #'+id).join(' · ')}}</small>
+        <a class="primary" :href="studio+'&pair='+pair.id+'&tool=export'">{{t('Review & export A/B','Verifică și exportă A/B')}} ↗</a>
+        <button @click="another=!another">{{another?t('Close','Închide'):t('Change direction or media','Schimbă regia sau materialele')}}</button>
+      </div>
+    </div>
+    <p v-else-if="stage" role="alert">{{stage}}</p>
+    <template v-if="result&&!preparing&&(!pair?.draft||another)">
+      <div v-if="!selection.master||!selection.cover" class="missing">
+        <p>{{t('Add your track and artwork to prepare the A/B pair.','Adaugă piesa și coperta pentru perechea A/B.')}}</p>
+        <button @click="emit('upload','master')"><AudioLines/> Master · ≥ 15 s <Check v-if="selection.master"/><Upload v-else/></button>
+        <button @click="emit('upload','cover')"><Image/> {{t('Cover','Copertă')}} · PNG / JPEG <Check v-if="selection.cover"/><Upload v-else/></button>
+      </div>
+      <div v-else class="setup">
+        <JackpotConsent :key="chosen.master+'-'+chosen.cover" v-model="consent" :modes="result.modes" :assets="assets" :disabled="disabled||busy"/>
+        <div class="notes">
+          <h3>{{t('Compare the first three seconds','Compară primele trei secunde')}}</h3>
+          <p>{{t('Start now or enable automatic creation when submitting the release. Both previews stay private until you review them.','Pornește acum sau activează generarea automată la trimiterea lansării. Ambele previzualizări rămân private până le verifici.')}}</p>
+          <small>Master #{{chosen.master}} · {{name('cover')}} #{{chosen.cover}}</small>
+          <button v-if="result.modes.length" class="primary" :disabled="!consent||busy||disabled" @click="create">{{t('Generate A/B','Generează A/B')}} ↗</button>
+        </div>
       </div>
     </template>
-    <div v-else class="missing">
-      <p>{{tr('Three 15s ads need a master and artwork.','Pentru trei reclame de 15 s ai nevoie de master și copertă.','Tres anuncios de 15 s requieren un máster y una portada.','Trois clips de 15 s nécessitent un master et une pochette.')}}</p>
-      <button @click="emit('upload','master')"><AudioLines/> Master · ≥ 15 s <Check v-if="selection.master"/><Upload v-else/></button>
-      <button @click="emit('upload','cover')"><Image/> {{roles.cover}} · PNG / JPEG <Check v-if="selection.cover"/><Upload v-else/></button>
-    </div>
     <div v-if="progress.length" class="progress">
       <ActivityPulse>{{tr('Rendering…','Se randează…','Renderizando…','Rendu…')}}</ActivityPulse>
       <label v-for="v in progress" :key="v.job_id">{{v.variant_id}} <progress max="100" :value="v.progress_percent"/> {{v.progress_percent}}%</label>
@@ -114,10 +165,9 @@ defineExpose({pause});
 progress { accent-color:var(--primary);max-width:120px;vertical-align:middle }
 article { animation:sleeve-rise .35s var(--sleeve-ease) backwards }
 article:nth-child(2) { animation-delay:.06s }
-article:nth-child(3) { animation-delay:.12s }
 section{grid-column:1/-1;min-width:0;container-type:inline-size;scroll-margin-top:18px;padding-bottom:20px;border-bottom:1px solid var(--border)}
-header,.idea-title,footer,.tools,.actions,.missing,a,button{display:flex;align-items:center;gap:8px}
-header,.idea-title{justify-content:space-between}
+header,footer,.tools,.actions,.missing,a,button{display:flex;align-items:center;gap:8px}
+header{justify-content:space-between}
 header,.missing,footer,.tools,.actions{flex-wrap:wrap}
 .identity{min-width:0;flex:1 1 250px}
 h2,h3{margin:0;letter-spacing:0;font-weight:850;overflow-wrap:anywhere;line-height:1.2}
@@ -125,21 +175,23 @@ h2{font-size:28px;margin:3px 0}
 h3{font-size:16px}
 .identity small,b{font-weight:800;color:var(--deep-blue);font-size:11px}
 p,small{font-size:13px;color:var(--muted-foreground);line-height:1.5;overflow-wrap:anywhere}
-.caption,.missing,footer{margin-top:10px}
+.missing,footer{margin-top:10px}
 .missing p{width:100%;margin-bottom:4px}
-button,a{background:var(--ice-blue);color:var(--deep-blue);font-weight:750;font-size:12px;padding:8px 12px;border-radius:7px;cursor:pointer;min-height:38px;justify-content:center}
+select,button,a{background:var(--ice-blue);color:var(--deep-blue);font-weight:750;font-size:12px;padding:8px 12px;border-radius:7px;cursor:pointer;min-height:38px;justify-content:center}
 button:hover,a:hover{box-shadow:inset 0 0 0 1px currentColor}
 .primary{background:var(--primary);color:var(--primary-foreground)}
 button:disabled{opacity:.5;cursor:default}
 svg{width:16px;height:16px;flex:none}
-.reels{margin-top:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-article{border-radius:8px;border:1px solid var(--border);background:var(--card);display:flex;flex-direction:column;min-width:0}
-.body{padding:14px;display:flex;flex-direction:column;gap:7px;flex:1}
-.body small{margin-top:auto;font-size:11px}
-.actions{margin-top:5px;gap:5px}
-.actions button{padding-inline:6px;gap:5px;flex:1}
+.setup,.comparison{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px;align-items:center;margin-top:18px}
+.comparison{grid-template-columns:repeat(2,minmax(0,280px)) minmax(210px,1fr);gap:16px}
+article{min-width:0;background:var(--card);border-radius:16px;overflow:hidden;border:1px solid var(--border)}
+video{width:100%;aspect-ratio:9/16;background:#0b1528;display:block}
+.actions{padding:10px;justify-content:space-between}.actions strong{margin-inline:6px auto}
+.notes,.processing{display:grid;gap:12px;padding:18px;min-width:0;font-size:13px}
+.notes h3{font-size:21px}.notes p{margin:0}.notes b{margin-right:8px}.notes small{line-height:1.75}
+.processing{margin-top:16px;background:var(--ice-blue);border-radius:16px}
+.processing>div{display:flex;align-items:center;gap:12px}.processing progress{flex:1;max-width:none}
 footer{font-size:12px}
-@container(max-width:884px){.actions button{font-size:11px}.actions svg{display:none}.body{padding:11px}.reels{gap:9px}}
-@container(max-width:704px){.reels{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}.reels article{flex:0 0 min(88%,320px);scroll-snap-align:start}.tools a{padding:7px 9px}.actions button{min-height:42px}.actions svg{display:block}}
-@container(max-width:310px){.actions svg{display:none}.tools a{font-size:11px}}
+@container(max-width:820px){.setup,.comparison{grid-template-columns:1fr 1fr}.notes{grid-column:1/-1;padding:2px}.setup{grid-template-columns:1fr}.actions{gap:4px;padding:6px}.actions a{padding:6px}.comparison{gap:8px}}
+@container(max-width:480px){.comparison{grid-template-columns:minmax(0,1fr)}article{max-width:290px;width:100%;justify-self:center}}
 </style>

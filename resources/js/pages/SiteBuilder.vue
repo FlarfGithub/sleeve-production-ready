@@ -10,23 +10,26 @@ import ActivityPulse from '@/components/ActivityPulse.vue';
 import ArtistCanvas from '@/components/ArtistCanvas.vue';
 import { request } from '@/lib/session';
 import { locale, tr } from '@/lib/i18n';
-import { arrange, moveBlock, type Builder, type Draft, type Kind, type SiteLayout, type Policy } from '@/lib/siteBuilder';
+import { applyAssistantSuggestion, arrange, moveBlock, type AssistantSuggestion, type Builder, type Draft, type Kind, type SiteLayout, type Policy } from '@/lib/siteBuilder';
 
 const api = '/api/v1/artist/site';
 const state = ref<Builder>();
 const busy = ref(false), error = ref(''), message = ref('');
-const panel = ref<'sections'|'theme'|'release'|'merch'|'history'>(location.hash==='#theme'?'theme':location.hash==='#releases'?'release':'sections');
+const panel = ref<'sections'|'theme'|'release'|'merch'|'assistant'|'history'>(location.hash==='#theme'?'theme':location.hash==='#releases'?'release':'sections');
 const selected = ref<Kind>('hero'), dragging = ref(-1);
 const phone = ref(false), preview = ref(false);
 const command = ref(''), release = ref(''), scheduling = ref(''), consent = ref(false);
 const publishModal = ref<HTMLDialogElement>(), aiModal = ref<HTMLDialogElement>();
 const baseline = ref(''), undo = ref<string[]>([]), redo = ref<string[]>([]);
+const assistantInstruction = ref(''), assistantConsent = ref(false);
+const assistantProposal = ref<(AssistantSuggestion & {version:number})|null>(null), assistantDraft = ref('');
 const t = (en:string,ro:string) => locale.value==='ro' ? ro : en;
 const controls = computed(()=>[
   {key:'sections',name:tr('Sections','Secțiuni','Secciones','Sections'),icon:PanelsTopLeft},
   {key:'theme',name:tr('Theme','Temă','Tema','Thème'),icon:Palette},
   {key:'release',name:tr('Releases','Lansări','Lanzamientos','Sorties'),icon:WandSparkles},
   {key:'merch',name:'Merch',icon:ShoppingBag},
+  {key:'assistant',name:t('AI assistant','Asistent AI'),icon:Sparkles},
   {key:'history',name:tr('History','Istoric','Historial','Historique'),icon:History},
 ] as const);
 const titles = computed(()=>({
@@ -44,6 +47,7 @@ const layout = computed(()=>state.value?.layout);
 const products = computed(()=>state.value?.products.filter(p=>layout.value?.products.includes(p.id)) ?? []);
 const draft = computed(() => state.value && JSON.stringify({blocks:state.value.blocks,layout:state.value.layout,policy:state.value.policy}));
 const dirty = computed(()=>!!draft.value && draft.value!==baseline.value);
+const assistantStale = computed(()=>!!assistantProposal.value && (assistantProposal.value.version!==state.value?.version || assistantDraft.value!==draft.value));
 const inspiration = computed(()=>state.value?.page.releases.find(r=>r.url===release.value));
 const frame = ref<'accent'|'opening'>('accent');
 const suggesting = ref(false);
@@ -163,6 +167,35 @@ async function suggest() {
     batch(()=>Object.assign(layout.value!,result,{themeLocked:true}));
     message.value=t('Gemini theme in draft','Tema Gemini este în schiță');
   } finally { suggesting.value=false; }
+}
+async function assist() {
+  if (!state.value || !draft.value) return;
+  const snapshot = draft.value;
+  const version = state.value.version;
+  assistantProposal.value = null;
+  assistantDraft.value = '';
+  const result = await request<AssistantSuggestion & {version:number}>(api+'/assist','POST',{
+    ...(JSON.parse(snapshot) as Draft), version, instruction:assistantInstruction.value.trim(), consent:assistantConsent.value,
+  });
+  if (!state.value || state.value.version!==result.version || draft.value!==snapshot) {
+    throw new Error(t('The draft changed while the suggestion was being prepared. Reload or generate a new suggestion.','Schița s-a schimbat în timpul pregătirii propunerii. Reîncarcă sau generează o propunere nouă.'));
+  }
+  assistantProposal.value=result;
+  assistantDraft.value=snapshot;
+  assistantConsent.value=false;
+  message.value=t('AI proposal ready for review','Propunerea AI este pregătită pentru verificare');
+}
+function applyAssistant() {
+  if (!assistantProposal.value || !state.value || !draft.value) return;
+  if (assistantStale.value) {
+    error.value=t('The draft changed after this suggestion. Generate a fresh proposal before applying it.','Schița s-a schimbat după această propunere. Generează una nouă înainte de aplicare.');
+    return;
+  }
+  const currentDraft=JSON.parse(draft.value) as Draft;
+  batch(()=>Object.assign(state.value!,applyAssistantSuggestion(currentDraft,assistantProposal.value!)));
+  assistantProposal.value=null;
+  assistantDraft.value='';
+  message.value=t('Proposal applied to the private draft. Save when ready.','Propunerea a fost aplicată în schița privată. Salvează când ești gata.');
 }
 const follows = computed(()=>policy.value?.preset==='full' || (policy.value?.preset==='custom' && policy.value.theme));
 const bannerOn = computed(()=>policy.value?.preset==='banner' || (['custom','full'].includes(policy.value?.preset ?? '') && policy.value?.banner));
@@ -442,6 +475,40 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
               <input type="checkbox" v-model="layout.products" :value="product.id">
               <img :src="product.image" alt="" /><span>{{ product.title }} · {{ product.kind==='shirt'?t('T-shirt','Tricou'):'Poster' }}<br>€{{ product.price }} {{ product.ppi ? ' · '+product.ppi+' PPI':'' }}</span>
             </label>
+          </div>
+        </template>
+        <template v-if="panel==='assistant'">
+          <div class="group assistant-panel">
+            <p>{{ t('Describe what the website should communicate and what visitors should do first. Gemini will prepare an editable proposal.','Descrie ce ar trebui să comunice site-ul și ce ar trebui să facă vizitatorii mai întâi. Gemini va pregăti o propunere editabilă.') }}</p>
+            <label>{{ t('Your direction','Instrucțiunea ta') }}
+              <textarea v-model="assistantInstruction" rows="5" maxlength="600" minlength="8"
+                :placeholder="t('Make the artist introduction clearer and guide listeners to the latest release.','Clarifică prezentarea artistului și îndrumă ascultătorii către cea mai nouă lansare.')" />
+            </label>
+            <label class="check assistant-consent">
+              <input v-model="assistantConsent" type="checkbox">
+              {{ t('I agree to send this instruction, my artist name and bio, release titles and formats, editable section text and theme settings to Gemini. This uses 1 AI credit.','Sunt de acord să trimit către Gemini instrucțiunea, numele și biografia artistului, titlurile și formatele lansărilor, textele secțiunilor editabile și setările temei. Se consumă 1 credit AI.') }}
+            </label>
+            <small>{{ t('Hidden or locked section text, audio, artwork, private asset paths and private IDs are excluded. The proposal stays in this draft and is never published automatically.','Textele secțiunilor ascunse sau protejate, fișierele audio, grafica, căile materialelor private și ID-urile private sunt excluse. Propunerea rămâne în schiță și nu este publicată automat.') }}</small>
+            <button class="action" :disabled="!state.gemini || !assistantConsent || assistantInstruction.trim().length<8 || busy" @click="run(assist)">
+              <Sparkles />{{ t('Prepare AI proposal','Pregătește propunerea AI') }} · 1 {{ t('credit','credit') }}
+            </button>
+            <p v-if="!state.gemini" class="muted">{{ t('Gemini is not enabled for this workspace.','Gemini nu este activat pentru acest workspace.') }}</p>
+          </div>
+          <div v-if="assistantProposal" class="group assistant-result">
+            <h3>{{ t('Proposal','Propunere') }}</h3>
+            <p>{{ assistantProposal.rationale }}</p>
+            <div v-if="assistantProposal.copy.length" class="assistant-copy">
+              <div v-for="item in assistantProposal.copy" :key="item.kind">
+                <strong>{{ titles[item.kind] }}</strong>
+                <p>{{ item.text }}</p>
+              </div>
+            </div>
+            <div class="row assistant-theme">
+              <i class="sample" :style="{background:assistantProposal.accent}" />
+              <span>{{ assistantProposal.template }} · {{ assistantProposal.font }} · {{ assistantProposal.action }}</span>
+            </div>
+            <p v-if="assistantStale" class="warning" role="status">{{ t('The draft has changed since this proposal was generated. Prepare a new one.','Schița s-a schimbat de când a fost generată propunerea. Pregătește una nouă.') }}</p>
+            <button class="action" :disabled="assistantStale || busy" @click="applyAssistant"><Check />{{ t('Apply to draft','Aplică în schiță') }}</button>
           </div>
         </template>
         <template v-if="panel==='history'">

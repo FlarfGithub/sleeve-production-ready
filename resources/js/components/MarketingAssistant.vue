@@ -106,7 +106,7 @@ const pitchAdvice = computed(() => ahead.value
       <p class="overline"><Sparkles /> Sleeve Marketing AI</p>
       <template v-if="question === 0">
         <h2>{{ observation }}</h2><p>{{ takeaway }}</p>
-        <a v-if="releaseId" class="tool-link" :href="studio + (clips ? '#release-hub' : '#release-jackpot')">{{ clips ? 'Hub' : 'Jackpot Studio' }} <ArrowUpRight /></a>
+        <a v-if="releaseId" class="tool-link" :href="clips ? studio+'#release-hub' : '/workspace/jackpot?release='+releaseId">{{ clips ? 'Hub' : 'Jackpot Studio' }} <ArrowUpRight /></a>
       </template>
       <template v-else-if="question === 1">
         <h2>{{ titles[nextDay] || tr('Week complete','Săptămână încheiată','Semana terminada','Semaine terminée') }}</h2>

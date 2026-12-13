@@ -18,11 +18,34 @@ class VideoRenderService
             throw new RuntimeException('Timeline not found');
         }
         $data = json_decode($timeline->timeline_data, true, flags: JSON_THROW_ON_ERROR);
+        $releaseId = DB::table('jackpot_projects')->where('id', $timeline->project_id)->value('release_id');
+        return $this->encode($releaseId, $data, $variantId, "exports/{$timeline->project_id}", $progressCallback);
+    }
+
+    /** Both openings reference the exact same encoded body within this private render. */
+    public function previews(int $releaseId, int $requestId, array $timeline, array $variants, callable $progress): \Generator
+    {
+        $timeline['captionCanvas'] = $timeline['canvas'];
+        $timeline['canvas']['width'] = 540;
+        $timeline['canvas']['height'] = 960;
+        $shared = sys_get_temp_dir().'/jackpot-pair-'.bin2hex(random_bytes(12));
+        File::makeDirectory($shared, 0700);
+        try {
+            foreach ($variants as $variant) {
+                yield $variant => $this->encode($releaseId, $timeline, $variant, "jackpot-preview/pairs/$requestId",
+                    fn (int $percent) => $progress($variant, $percent), $shared);
+            }
+        } finally {
+            File::deleteDirectory($shared);
+        }
+    }
+
+    private function encode(int $releaseId, array $data, string $variantId, string $directory, ?callable $progressCallback, ?string $shared = null): array
+    {
         $variant = collect($data['variants'])->firstWhere('id', $variantId);
         if (!$variant) {
             throw new RuntimeException('Unknown variant');
         }
-        $releaseId = DB::table('jackpot_projects')->where('id', $timeline->project_id)->value('release_id');
         $segments = [$variant['opening'], ...$data['sharedBody']['segments']];
         $audio = $data['audio'];
         $artistId = DB::table('releases')->where('id', $releaseId)->value('artist_id');
@@ -47,8 +70,8 @@ class VideoRenderService
             }
         }
         $token = bin2hex(random_bytes(12));
-        $temp = sys_get_temp_dir().'/jackpot-'.$token;
-        File::makeDirectory($temp, 0700);
+        $temp = $shared ?? sys_get_temp_dir().'/jackpot-'.$token;
+        if ($shared === null) File::makeDirectory($temp, 0700);
         try {
             // Separate encodes keep prediction and rate control from crossing the A/B boundary.
             $canvas = $data['canvas'] ?? ['width'=>1080,'height'=>1920];
@@ -62,8 +85,11 @@ class VideoRenderService
                     throw new RuntimeException('Non-contiguous Jackpot timeline');
                 }
                 $asset = $assets->get($segment['assetId']) ?? throw new RuntimeException('Visual asset unavailable');
-                $this->encodeSegment($asset, $segment, "$temp/$index.mp4", $data['design'] ?? [], $ass !== null, $canvas);
-                $list[] = "file $index.mp4";
+                $name = $index === 0 ? "opening-$token.mp4" : "body-$index.mp4";
+                if (!is_file("$temp/$name")) {
+                    $this->encodeSegment($asset, $segment, "$temp/$name", $data['design'] ?? [], $ass !== null, $canvas);
+                }
+                $list[] = "file $name";
                 // MP4 container durations round up to milliseconds. Concat must use the video timebase.
                 $list[] = sprintf('duration %.9F', round($segment['durationMs'] * 30 / 1000) / 30);
                 $cursor += $segment['durationMs'];
@@ -76,23 +102,19 @@ class VideoRenderService
             }
             File::put("$temp/list.txt", implode("\n", $list)."\n");
             $master = $assets->get($audio['assetId']) ?? throw new RuntimeException('Master unavailable');
-            $path = "$temp/final.mp4";
+            $path = "$temp/final-$token.mp4";
             $mix = ['-map', '0:v:0', '-map', '1:a:0'];
             if (isset($audio['intro'])) {
                 $intro = $audio['intro'];
                 $recording = $assets->get($intro['assetId']) ?? throw new RuntimeException('Intro unavailable');
-                $duck = $intro['role'] === 'voice_note' ? '0.18' : '0';
-                $gain = $intro['level'] / 100;
                 $mix = [
                     '-ss', (string) ($intro['sourceInMs']/1000), '-t', '3', '-protocol_whitelist', 'file',
                     '-i', $disk->path($recording->object_key), '-filter_complex',
-                    "[1:a]aresample=48000,asetnsamples=n=480:p=0,asetpts=PTS-STARTPTS,volume='if(lt(t,3),$duck,1)':eval=frame[m];"
-                    ."[2:a]asetpts=PTS-STARTPTS,volume=$gain,afade=t=out:st=2.94:d=0.06[v];"
-                    .'[m][v]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.97:level=0:latency=1[out]',
+                    AutoCaptions::mixFilter(1,$intro['role'],$intro['level']),
                     '-map', '0:v:0', '-map', '[out]',
                 ];
             }
-            $this->ffmpeg($loop ? ['-i',"$temp/0.mp4",'-an','-c:v','copy','-movflags','+faststart',$path] : [
+            $this->ffmpeg($loop ? ['-i',"$temp/opening-$token.mp4",'-an','-c:v','copy','-movflags','+faststart',$path] : [
                 '-f', 'concat', '-i', "$temp/list.txt",
                 '-ss', (string) ($audio['sourceInMs'] / 1000), '-protocol_whitelist', 'file', '-i', $disk->path($master->object_key),
                 ...$mix, '-t', '15', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
@@ -100,9 +122,9 @@ class VideoRenderService
             ]);
             $duration = $this->validateExport($path, $canvas, $loop);
             $poster = $loop ? 1.5 : ($data['edit']['sequence']['posterMs'] ?? 1500)/1000;
-            $this->ffmpeg(['-ss', (string)$poster, '-i', $path, '-frames:v', '1', '-q:v', '2', "$temp/poster.jpg"]);
-            $key = "exports/{$timeline->project_id}/variant_{$variantId}_{$token}";
-            if (!$disk->putFileAs(dirname($key), "$temp/poster.jpg", basename($key).'_poster.jpg', 'private') ||
+            $this->ffmpeg(['-ss', (string)$poster, '-i', $path, '-frames:v', '1', '-q:v', '2', "$temp/poster-$token.jpg"]);
+            $key = "$directory/variant_{$variantId}_{$token}";
+            if (!$disk->putFileAs(dirname($key), "$temp/poster-$token.jpg", basename($key).'_poster.jpg', 'private') ||
                 !$disk->putFileAs(dirname($key), $path, basename($key).'.mp4', 'private')) {
                 $disk->delete([$key.'_poster.jpg', $key.'.mp4']);
                 throw new RuntimeException('Could not save render');
@@ -112,7 +134,7 @@ class VideoRenderService
                 'duration_ms' => $duration, 'file_size' => filesize($path),
             ];
         } finally {
-            File::deleteDirectory($temp);
+            if ($shared === null) File::deleteDirectory($temp);
         }
     }
 
@@ -207,7 +229,7 @@ class VideoRenderService
         $process->run([config('media.ffmpeg'), '-nostdin', '-v', 'error', '-xerror', '-filter_threads', '2', ...$args])->throw();
     }
 
-    private function validateExport(string $path, array $canvas, bool $loop): int
+    public function validateExport(string $path, array $canvas, bool $loop): int
     {
         $probe = Process::timeout(30)->run([config('media.ffprobe'), '-v', 'error', '-show_streams', '-of', 'json', $path])->throw();
         $streams = array_column(json_decode($probe->output(), true, flags: JSON_THROW_ON_ERROR)['streams'], null, 'codec_type');

@@ -18,6 +18,10 @@ export type Policy = {
   placement: 'chest' | 'center'; pickup: boolean; bannerDays: number; repeatSponsor: boolean; influence: number;
 };
 export type Draft = { blocks: Block[]; layout: SiteLayout & { products: number[] }; policy: Policy };
+export type AssistantSuggestion = {
+  copy: { kind: Extract<Kind, 'hero' | 'bio' | 'cta'>; text: string }[];
+  template: SiteLayout['template']; accent: string; font: SiteLayout['font']; action: SiteLayout['action']; rationale: string;
+};
 export type Builder = Draft & {
   page: ArtistSite; url: string | null; version: number; published: number | null; scheduled: string | null;
   history: { version: number; status: string; date: string; release: boolean; issue: 'banner'|'release'|'merch'|null }[];
@@ -25,6 +29,28 @@ export type Builder = Draft & {
   promotions: {title:string; slot:'banner'|'hero'|'popup'; clicks:number; reservations:number}[];
   cities: {city: string; votes: number}[]; products: Product[]; gemini: boolean;
 };
+
+export function applyAssistantSuggestion(draft: Draft, suggestion: AssistantSuggestion): Draft {
+  const copy = new Map(suggestion.copy.map(item => [item.kind, item.text]));
+  const cta = draft.blocks.find(block => block.kind === 'cta');
+
+  return {
+    ...draft,
+    blocks: draft.blocks.map(block => {
+      const text = copy.get(block.kind as Extract<Kind, 'hero' | 'bio' | 'cta'>);
+      return text !== undefined && !block.locked && !block.hidden ? { ...block, text } : block;
+    }),
+    layout: {
+      ...draft.layout,
+      action: cta && !cta.hidden && !cta.locked ? suggestion.action : draft.layout.action,
+      ...(draft.layout.themeLocked ? {} : {
+        template: suggestion.template,
+        accent: suggestion.accent,
+        font: suggestion.font,
+      }),
+    },
+  };
+}
 
 export function moveBlock(blocks: Block[], from: number, to: number) {
   if (from < 0 || to < 0 || to >= blocks.length || from >= blocks.length || from === to) return;

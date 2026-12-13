@@ -69,6 +69,35 @@ final class StudioSequence
         ];
     }
 
+    /** Same frame bounds as snapCuts in Studio. Keep the 3s hooks and 12s end card locked. */
+    public static function beatCuts(array $shots, array $clips, array $beats): ?array
+    {
+        $media = collect($clips)->keyBy('id');
+        $body = collect($shots)->whereIn('slot', ['one', 'two', 'three']);
+        if (!$beats || $body->isEmpty() || $body->contains(fn ($shot) => $media->get($shot['assetId'])->role === 'music_video')) {
+            return null;
+        }
+        $cuts = [];
+        foreach ([180, 270] as $target) {
+            $nearest = $target;
+            foreach ($beats as $ms) {
+                $frame = (int) round($ms * .03);
+                if (abs($frame - $target) <= 12 && ($nearest === $target || abs($frame - $target) < abs($nearest - $target))) {
+                    $nearest = $frame;
+                    if ($nearest === $target) break;
+                }
+            }
+            $cuts[] = $nearest;
+        }
+        if ($cuts === [180, 270]) return null;
+        $intervals = self::body(['cuts' => $cuts]);
+        foreach ($body as $shot) {
+            $duration = max(3000, $intervals[$shot['slot']]['durationMs']);
+            if ($shot['sourceInMs'] + $duration > $media->get($shot['assetId'])->duration_ms) return null;
+        }
+        return $cuts;
+    }
+
     /** Common body boundaries in frames. Rounding the endpoints preserves 270 frames. */
     private static function body(array $seq): array
     {

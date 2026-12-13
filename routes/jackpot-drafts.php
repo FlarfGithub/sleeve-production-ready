@@ -13,6 +13,7 @@ Route::middleware(['auth', 'verified', 'throttle:60,1,jackpot-draft:', OwnsWorks
 Route::middleware(['auth', 'verified', OwnsWorkspaceResource::class])
     ->prefix('/api/v1/releases/{releaseId}/jackpot')->whereNumber('releaseId')
     ->controller(\App\Http\Controllers\JackpotStudioController::class)->group(function () {
+        Route::post('/story', 'story')->middleware('throttle:10,1,studio-story:');
         Route::post('/mockup','mockup')->middleware('throttle:12,1,studio-mockup:');
         Route::get('/requests','requests')->middleware('throttle:60,1,studio-history:');
         Route::post('/requests','generate')->middleware('throttle:10,10,studio-create:');
@@ -27,4 +28,13 @@ Route::middleware(['auth', 'verified', OwnsWorkspaceResource::class])
         Route::post('/plan', 'direction')->middleware('throttle:6,10,studio-plan:');
         Route::post('/lyric-timing','lyricTiming')->middleware('throttle:6,10,studio-lyrics:');
         Route::post('/speech', 'speech')->middleware('throttle:6,10,studio-speech:');
+    });
+
+Route::middleware(['auth', 'verified', OwnsWorkspaceResource::class])
+    ->prefix('/api/v1/releases/{releaseId}/jackpot/pairs')->whereNumber('releaseId')
+    ->controller(\App\Http\Controllers\JackpotPairController::class)->group(function () {
+        Route::get('/', 'index')->middleware('throttle:60,1,pair-status:');
+        Route::post('/', 'create')->middleware('throttle:8,10,pair-start:');
+        Route::get('/{attempt}/{variant}', 'media')->whereNumber('attempt')->whereIn('variant',['A','B'])
+            ->middleware('throttle:120,1,pair-media:');
     });

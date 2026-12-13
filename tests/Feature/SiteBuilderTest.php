@@ -558,4 +558,77 @@ final class SiteBuilderTest extends TestCase
         $this->hub('Third campaign', true);
         $this->page($site)->assertJsonPath('props.layout.sponsor', 'Recurring partner');
     }
+
+    public function test_ai_assistant_returns_a_private_proposal_and_excludes_locked_content(): void
+    {
+        config(['sleeve-ai.mode' => 'fal', 'sleeve-ai.workspace_providers' => ['gemini'], 'services.gemini.api_key' => 'test-key']);
+        $draft = $this->draft();
+        foreach ($draft['blocks'] as &$block) {
+            if ($block['kind'] === 'city') {
+                $block['text'] = 'HIDDEN-SECTION-SENTINEL';
+                $block['hidden'] = true;
+            }
+            if ($block['kind'] === 'events') {
+                $block['text'] = 'LOCKED-SECTION-SENTINEL';
+                $block['locked'] = true;
+            }
+            if ($block['kind'] === 'cta') {
+                $block['hidden'] = false;
+                $block['locked'] = true;
+            }
+        }
+        unset($block);
+        $draft['layout']['themeLocked'] = true;
+        $draft['layout']['template'] = 'vinyl';
+        $draft['layout']['accent'] = '#123456';
+        $draft['layout']['font'] = 'serif';
+        $choice = [
+            'copy' => [
+                ['kind' => 'hero', 'text' => 'A clearer artist introduction'],
+                ['kind' => 'bio', 'text' => 'A concise artist biography'],
+                ['kind' => 'cta', 'text' => 'Listen to the latest release'],
+            ],
+            'template' => 'minimal', 'accent' => '#abcdef', 'font' => 'mono', 'action' => 'merch',
+            'rationale' => 'Make the artist introduction easier to understand.',
+        ];
+        Http::fake(['*' => Http::response(['candidates' => [[
+            'finishReason' => 'STOP', 'content' => ['parts' => [['text' => json_encode($choice)]]],
+        ]]])]);
+
+        $this->postJson(self::API.'/assist', [...$draft, 'instruction' => 'Make this website easier to explore', 'consent' => true])
+            ->assertOk()->assertJsonPath('version', 0)->assertJsonCount(2, 'copy')
+            ->assertJsonPath('copy.0.text', 'A clearer artist introduction')
+            ->assertJsonPath('template', 'vinyl')->assertJsonPath('accent', '#123456')->assertJsonPath('font', 'serif')
+            ->assertJsonPath('action', 'listen');
+
+        Http::assertSent(fn ($request) => ! str_contains($request->body(), 'HIDDEN-SECTION-SENTINEL')
+            && ! str_contains($request->body(), 'LOCKED-SECTION-SENTINEL'));
+        $this->assertDatabaseCount('website_configs', 0);
+        $this->assertDatabaseHas('monthly_ai_usage', ['user_id' => auth()->id(), 'used' => 1, 'live_used' => 1]);
+    }
+
+    public function test_ai_assistant_requires_consent_and_rejects_stale_drafts(): void
+    {
+        $draft = $this->draft();
+        $payload = [...$draft, 'instruction' => 'Make this website easier to explore'];
+        $this->postJson(self::API.'/assist', $payload)->assertUnprocessable()->assertJsonValidationErrors('consent');
+        $this->assertDatabaseCount('monthly_ai_usage', 0);
+
+        $this->save($draft, false);
+        $this->postJson(self::API.'/assist', [...$payload, 'consent' => true])->assertStatus(409);
+        $this->assertDatabaseCount('monthly_ai_usage', 0);
+        $this->assertDatabaseCount('website_configs', 1);
+    }
+
+    public function test_ai_assistant_provider_failure_does_not_change_the_site(): void
+    {
+        config(['sleeve-ai.mode' => 'fal', 'sleeve-ai.workspace_providers' => ['gemini'], 'services.gemini.api_key' => 'test-key']);
+        Http::fake(['*' => Http::response(['error' => 'Unavailable'], 503)]);
+        $draft = $this->draft();
+
+        $this->postJson(self::API.'/assist', [...$draft, 'instruction' => 'Make this website easier to explore', 'consent' => true])
+            ->assertStatus(502);
+        $this->assertDatabaseCount('website_configs', 0);
+        $this->assertDatabaseHas('monthly_ai_usage', ['user_id' => auth()->id(), 'used' => 1, 'live_used' => 1]);
+    }
 }

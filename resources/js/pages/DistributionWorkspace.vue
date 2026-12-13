@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import JackpotConsent from '@/components/JackpotConsent.vue';
+import type {PairConsent,PairStatus} from '@/lib/jackpotPair';
 import LanguagePicker from '@/components/LanguagePicker.vue';
 import ReleaseReadiness from '@/components/ReleaseReadiness.vue';
 import { tr } from '@/lib/i18n';
@@ -20,12 +22,14 @@ type Snapshot = {
 };
 type Event = { platform: string; previous_status: string | null; status: string; note: string | null; created_at: string };
 type Detail = { distribution: Distribution; revisions: Snapshot[]; events: Event[]; terms: Terms };
-type Asset = { id: number; role: string; width: number | null; height: number | null };
+type Asset = { duration_ms:number|null; id: number; role: string; width: number | null; height: number | null };
 type MasteringState = { approvals: { source_asset_id: number; asset_id: number }[] };
 
 const releases = ref<Release[]>([]);
 const selectedReleaseId = ref<number | null>(null);
 const detail = ref<Detail | null>(null);
+const pair = ref<PairConsent>();
+const options = ref<PairStatus>();
 const assets = ref<Asset[]>([]);
 const mastering = ref<MasteringState>({ approvals: [] });
 const coverAssetId = ref<number | null>(null);
@@ -67,6 +71,11 @@ const platformLabel = (id: string) => catalog.value.find(p => p.platform === id)
 async function load(id: number) {
   const version = ++generation;
   detail.value = null;
+  pair.value = undefined;
+  options.value = undefined;
+  request<PairStatus>(`/api/v1/releases/${id}/jackpot/pairs`).then(data=>{
+    if(version===generation) options.value=data;
+  }).catch(()=>{if(version===generation) options.value={modes:[],pair:null}});
   try {
     const [result, assetResult, masteringResult] = await Promise.all([
       request<Detail>(`/api/v1/releases/${id}/distribution`),
@@ -124,9 +133,14 @@ async function act(task: (id: number) => Promise<Detail>) {
 const metadata = () => ({ title: title.value.trim(), release_date: releaseDate.value || null });
 function submit() {
   if (!title.value.trim() || platforms.value.length === 0 || !ready.value) return;
-  void act(id => request<Detail>(`/api/v1/releases/${id}/distribution`, 'POST', {
-      ...metadata(), platforms: platforms.value, cover_asset_id: coverAssetId.value, artwork_approved: coverApproved.value,
-  }));
+  const jackpot=pair.value;
+  void act(async id => {
+    const response=await request<Detail>(`/api/v1/releases/${id}/distribution`, 'POST', {
+      ...metadata(), platforms: platforms.value, cover_asset_id: coverAssetId.value, artwork_approved: coverApproved.value, jackpot,
+    });
+    if(jackpot) location.assign(`/workspace?release=${id}#release-ads`);
+    return response;
+  });
 }
 function advance(platform: string) {
   void act(id => request<Detail>(`/api/v1/releases/${id}/distribution/${platform}/advance`, 'POST'));
@@ -238,8 +252,7 @@ onBeforeUnmount(() => window.removeEventListener('popstate', restoreRelease));
             </div>
             <p v-if="status !== 'draft'" class="saved">✓ {{ tr('Snapshot saved', 'Versiune salvată', 'Versión guardada', 'Version enregistrée') }} · v{{ detail.distribution.revision }}</p>
             <div v-if="status !== 'draft'" class="jackpot-next">
-              <span>{{ tr('Create a separate A/B promo in Jackpot whenever you choose.', 'Poți crea separat o reclamă A/B în Jackpot, când dorești.', 'Crea una promoción A/B en Jackpot cuando quieras.', 'Créez une promotion A/B dans Jackpot à tout moment.') }}</span>
-              <a :href="`/workspace?release=${selectedReleaseId}#release-jackpot`">{{ tr('Open Jackpot', 'Deschide Jackpot', 'Abrir Jackpot', 'Ouvrir Jackpot') }} ↗</a>
+              <a :href="`/workspace?release=${selectedReleaseId}#release-ads`">Jackpot AI · A/B ↗</a>
             </div>
           </section>
 
@@ -254,6 +267,8 @@ onBeforeUnmount(() => window.removeEventListener('popstate', restoreRelease));
                   <input v-model="platforms" type="checkbox" :value="item.platform" :disabled="busy" /><span>{{ item.label }}</span>
                 </label>
               </div>
+              <JackpotConsent v-if="options" :key="selectedReleaseId+'-'+coverAssetId" :assets="assets" :modes="options.modes" :disabled="busy" distribution v-model="pair"/>
+              <a :href="`/workspace?release=${selectedReleaseId}#release-materials`" class="studio-link">+ {{tr('Jackpot footage & audio','Filmări și audio Jackpot','Vídeo y audio Jackpot','Vidéos et audio Jackpot')}}</a>
               <button type="button" class="button primary" :disabled="busy || !title.trim() || !platforms.length || !ready" @click="submit">
                 {{ tr('Submit simulated release', 'Trimite lansarea simulată', 'Enviar lanzamiento simulado', 'Envoyer la sortie simulée') }} ↗
               </button>

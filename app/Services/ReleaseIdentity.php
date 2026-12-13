@@ -25,6 +25,12 @@ final class ReleaseIdentity
         return json_encode(compact('accent', 'opening', 'energy'), JSON_THROW_ON_ERROR);
     }
 
+    public function artworkColor(string $objectKey): ?string
+    {
+        return $this->color([config('media.ffmpeg'), '-nostdin', '-v', 'error', '-threads', '1',
+            '-protocol_whitelist', 'file', '-i', Storage::disk('local')->path($objectKey)], '0');
+    }
+
     private function color(array $input, string $at): ?string
     {
         $rgb = $this->sample([...$input, '-ss', $at, '-frames:v', '1', '-an', '-vf',

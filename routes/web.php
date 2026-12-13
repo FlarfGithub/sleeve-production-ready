@@ -154,6 +154,7 @@ Route::middleware(['auth', 'verified'])->group(function () use ($authPage) {
     Route::get('/workspace/merch', fn () => Inertia::render('MerchWorkspace'));
     Route::get('/workspace/site/preview', [\App\Http\Controllers\ArtistController::class, 'preview']);
     Route::get('/workspace', [WorkspaceController::class, 'page']);
+    Route::get('/workspace/jackpot', [WorkspaceController::class, 'page']);
     Route::get('/workspace/distribution', fn () => Inertia::render('DistributionWorkspace'));
     Route::get('/workspace/albums', fn (Request $request) => Inertia::render('Albums', [
         'name' => $request->user()->name,
@@ -213,6 +214,7 @@ Route::middleware(['auth', 'verified'])->group(function () use ($authPage) {
         Route::post('/artist/site/publish', [ArtistSiteController::class, 'publish']);
         Route::post('/artist/site/propose', [ArtistSiteController::class, 'propose'])->middleware('throttle:10,10,site-propose:');
         Route::post('/artist/site/direction', [ArtistSiteController::class, 'direction'])->middleware('throttle:6,10,site-direction:');
+        Route::post('/artist/site/assist', [ArtistSiteController::class, 'assist'])->middleware('throttle:6,10,site-assist:');
         Route::get('/releases', [WorkspaceController::class, 'index']);
         Route::post('/releases/from-album/{album}', [WorkspaceController::class, 'fromAlbum'])
             ->whereNumber('album')->middleware('throttle:30,10,album-release:');

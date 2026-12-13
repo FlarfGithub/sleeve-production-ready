@@ -1,28 +1,27 @@
 <script setup lang="ts">
 import ActivityPulse from './ActivityPulse.vue';
 import {computed,ref,onMounted,onBeforeUnmount,watch} from 'vue';
-import {Check,Film,RefreshCw,Save,WandSparkles,Play} from '@lucide/vue';
+import {RefreshCw,Save,WandSparkles,Play} from '@lucide/vue';
 import {locale} from '@/lib/i18n';
 import {request} from '@/lib/session';
-import {freshMontage,respectPins,withShot,type Media,type Plan,type StudioEdit,type Shot} from '@/lib/jackpotStudio';
+import {freshMontage,respectPins,type Media,type Plan,type StudioEdit,type Shot} from '@/lib/jackpotStudio';
 type Idea=Omit<Plan,'shot'> & {shots:Shot[]};
-type Kind='insert'|'ideas';
-type Receipt={id:number;version:number;operation:Kind;state:string;model:string;estimate:number;result?:{ideas?:Idea[];assetId?:number}};
+type Kind='ideas';
+type Receipt={id:number;version:number;operation:Kind;state:string;model:string;estimate:number;result?:{ideas?:Idea[]}};
 type Ledger={credits?:{remaining:number;liveLimit:number;liveUsed:number;resets:string};creditCosts?:Record<Kind,number>;items:Receipt[];reserved:number;limit:number;cost:Record<Kind,number>};
-const props=defineProps<{api:string;sources:{planner:boolean;inserts:boolean;voice?:boolean};edit:StudioEdit;videos:Media[];version:number;dirty:boolean;allowed:boolean}>();
-const emit=defineEmits<{apply:[edit:StudioEdit,opening?:'A'|'B'];save:[];refresh:[]}>();
+const props=defineProps<{api:string;sources:{planner:boolean;voice?:boolean};edit:StudioEdit;videos:Media[];version:number;dirty:boolean;allowed:boolean}>();
+const emit=defineEmits<{apply:[edit:StudioEdit,opening?:'A'|'B'];save:[]}>();
 const t=(en:string,ro:string)=>locale.value==='ro'?ro:en;
-const kind=ref<Kind>(props.sources.planner?'ideas':'insert');
 const ledger=ref<Ledger>();
 const selected=ref<number[]>([]),brief=ref(''),frames=ref(false),consent=ref(false),busy=ref(false),error=ref('');
 const shareLines=ref(false);
 const approvedLines=computed(()=>props.edit.sequence.captions.filter(c=>c.endMs<=3000));
-const estimate=computed(()=>ledger.value?.cost[kind.value]??0);
+const estimate=computed(()=>ledger.value?.cost['ideas']??0);
 const credits=computed(()=>ledger.value?.credits);
 const available=computed(()=>credits.value?Math.max(0,Math.min(credits.value.remaining,credits.value.liveLimit-credits.value.liveUsed)):null);
-const charge=computed(()=>ledger.value?.creditCosts?.[kind.value]??0);
+const charge=computed(()=>ledger.value?.creditCosts?.['ideas']??0);
 const insufficient=computed(()=>available.value!==null&&charge.value>available.value);
-const records=computed(()=>ledger.value?.items.filter(i=>i.operation===kind.value)??[]);
+const records=computed(()=>ledger.value?.items.filter(i=>i.operation==='ideas')??[]);
 const url=props.api+'/requests';
 const ctl=new AbortController();
 let timer:ReturnType<typeof setTimeout>|undefined;
@@ -33,8 +32,8 @@ watch(()=>props.videos,files=>{
 });
 watch(selected,()=>frames.value=false);
 onMounted(()=>load());
-watch([()=>props.version,()=>props.edit,kind],()=>shareLines.value=false);
-watch([selected,shareLines,brief,frames,kind,()=>props.version,()=>props.edit,locale],()=>consent.value=false);
+watch([()=>props.version,()=>props.edit],()=>shareLines.value=false);
+watch([selected,shareLines,brief,frames,()=>props.version,()=>props.edit,locale],()=>consent.value=false);
 const previous=ref<StudioEdit>();
 const last=ref<StudioEdit>();
 const active=ref(0);
@@ -43,9 +42,7 @@ async function load(){
  try{
   const data=await request<Ledger>(url,'GET',undefined,ctl.signal);
   if(ctl.signal.aborted)return;
-  const open=ledger.value?.items.filter(row=>row.state==='pending')??[];
   ledger.value=data;
-  if(data.items.some(row=>row.result?.assetId&&open.some(p=>p.id===row.id)))emit('refresh');
   if(data.items.some(row=>['submitting','pending'].includes(row.state)))timer=setTimeout(load,12000);
  }
  catch(e){error.value=(e as Error).message}
@@ -54,12 +51,11 @@ async function submit(item?:Receipt){
  if(busy.value||(!item&&(!consent.value||props.dirty||!props.allowed)))return;
  busy.value=true;error.value='';
  try{
- const body={version:props.version,operation:kind.value,brief:brief.value.trim(),language:locale.value,consent:true,estimate:estimate.value,
- ...(kind.value==='ideas'&&shareLines.value?{shareLines:true}:{}),
- ...(kind.value==='ideas'&&selected.value.length?{videos:selected.value,frames:frames.value}:{})};
+ const body={version:props.version,operation:'ideas',brief:brief.value.trim(),language:locale.value,consent:true,estimate:estimate.value,
+ ...(shareLines.value?{shareLines:true}:{}),
+ ...(selected.value.length?{videos:selected.value,frames:frames.value}:{})};
  const row=await request<Receipt>(item?url+'/'+item.id+'/check':url,'POST',item?{}:body,ctl.signal);
  active.value=row.id;
- if(row.result?.assetId)emit('refresh');
  }catch(e){error.value=(e as Error).message}
  finally{consent.value=false;await load();busy.value=false}
 }
@@ -75,20 +71,12 @@ function choose(row:Receipt,idea:Idea){
  last.value={...original,palette,layout,cue:cue/1000,sequence};
  emit('apply',last.value);
 }
-function useClip(id:number){
- if(props.edit.sequence.pins?.includes('b'))return;
- emit('apply',{...props.edit,sequence:{...props.edit.sequence,shots:withShot(props.edit.sequence,'b',id)}},'B');
-}
 </script>
 <template>
  <div class="generation">
-  <div class="actions">
-   <button v-if="sources.planner" :aria-pressed="kind==='ideas'" @click="kind='ideas'"><WandSparkles/>Gemini</button>
-   <button v-if="sources.inserts" :aria-pressed="kind==='insert'" @click="kind='insert'"><Film/>B-roll</button>
-  </div>
   <template v-if="ledger">
-    <textarea v-model="brief" maxlength="800" :placeholder="kind==='ideas'?t('Optional direction','Direcție opțională'):t('Describe the atmosphere','Descrie atmosfera')" rows="2" aria-label="Jackpot AI brief"/>
-    <template v-if="kind==='ideas'&&videos.length">
+    <textarea v-model="brief" maxlength="800" :placeholder="t('Optional direction','Direcție opțională')" rows="2" aria-label="Jackpot AI brief"/>
+    <template v-if="videos.length">
      <details class="selection">
       <summary>{{selected.length?t('Selected footage','Filmări selectate')+' · '+selected.length+'/4':t('Artwork only','Doar coperta')}}</summary>
       <label v-for="file in videos" :key="file.id">
@@ -98,20 +86,19 @@ function useClip(id:number){
      </details>
      <label v-if="selected.length"><input type="checkbox" v-model="frames"/>{{t('Share up to eight stills','Trimite până la opt miniaturi')}}</label>
     </template>
-    <label v-if="kind==='ideas'&&approvedLines.length&&edit.sequence.intro&&sources.voice">
+    <label v-if="approvedLines.length&&edit.sequence.intro&&sources.voice">
       <input type="checkbox" v-model="shareLines"/><span>{{t('Include approved lines','Includ replicile aprobate')}} · {{approvedLines.map(c=>c.text).join(' / ')}}</span>
      </label>
      <small v-if="available!==null" :class="{low:insufficient}">{{charge}} {{t('credits','credite')}} · {{available}} {{t('available live','disponibile live')}}<span v-if="insufficient"> · {{t('Reset','Resetare')}} {{credits?.resets}} UTC</span></small>
-    <small v-if="kind==='insert'">{{t('Silent video estimate','Estimare video fără sunet')}} · 0.252 USD</small>
-    <small>{{kind==='insert'?t('Budget hold','Rezervă'):t('Estimated','Estimare')}} · {{(estimate/1000).toFixed(3)}} USD · {{t('24h reserved','Rezervat în 24 h')}} {{(ledger.reserved/1000).toFixed(3)}} / {{ledger.limit/1000}} USD</small>
+    <small>{{t('Estimated','Estimare')}} · {{(estimate/1000).toFixed(3)}} USD · {{t('24h reserved','Rezervat în 24 h')}} {{(ledger.reserved/1000).toFixed(3)}} / {{ledger.limit/1000}} USD</small>
     <a href="/workspace/subscription" target="_blank" rel="noopener">{{ t('AI credits and usage','Credite și consum AI') }}</a>
     <button v-if="dirty||!version" class="outline" :disabled="!allowed" @click="emit('save')"><Save/>{{t('Save revision','Salvează revizia')}}</button>
     <template v-else>
-     <label><input type="checkbox" v-model="consent" :disabled="busy||insufficient"/>{{kind==='ideas'?t('Send brief and timings to Gemini','Trimit brief și timpi la Gemini'):t('Send cover and brief to fal for 3s of motion','Trimit coperta și textul la fal pentru 3 s de mișcare')}} · v{{version}}</label>
-     <button class="primary" :disabled="!allowed||busy||insufficient||!consent||(kind==='insert'&&!brief.trim())||ledger.reserved+estimate>ledger.limit" @click="submit()"><WandSparkles/>{{busy?t('Waiting…','În așteptare…'):kind==='ideas'?t('Generate three edits','Generează trei montaje'):t('Generate B-roll','Generează insert')}}</button>
+     <label><input type="checkbox" v-model="consent" :disabled="busy||insufficient"/>{{t('Send brief and timings to Gemini','Trimit brief și timpi la Gemini')}} · v{{version}}</label>
+     <button class="primary" :disabled="!allowed||busy||insufficient||!consent||ledger.reserved+estimate>ledger.limit" @click="submit()"><WandSparkles/>{{busy?t('Waiting…','În așteptare…'):t('Generate three edits','Generează trei montaje')}}</button>
     </template>
     <ActivityPulse v-if="busy || records.some(row=>['pending','submitting'].includes(row.state))">
-      {{ kind==='ideas'?t('Waiting for edits…','Aștept montajele…'):t('Waiting for footage…','Aștept clipul…') }}
+      {{ t('Waiting for edits…','Aștept montajele…') }}
     </ActivityPulse>
     <details v-for="row in records" :key="row.id" :open="active===row.id||(!active&&records[0]?.id===row.id)">
      <summary>#{{row.id}} · v{{row.version}} · {{row.state}}</summary>
@@ -122,10 +109,6 @@ function useClip(id:number){
      <button v-if="row.state==='pending'" :disabled="busy" @click="submit(row)"><RefreshCw/>{{t('Check status','Verifică cererea')}}</button>
      <small v-if="row.state==='stale'">{{t('Revision changed','Revizia s-a schimbat')}}</small>
      <small v-if="['failed','uncertain','submitting'].includes(row.state)">{{t('Check provider history before another request.','Verifică istoricul furnizorului înaintea altei cereri.')}}</small>
-     <template v-if="row.result?.assetId&&videos.some(v=>v.id===row.result?.assetId)">
-       <video controls muted playsinline :src="api.replace('/jackpot','')+'/assets/'+row.result.assetId+'/preview'"/>
-       <button :disabled="edit.sequence.pins?.includes('b')" @click="useClip(row.result.assetId)"><Check/>{{t('Use in B','Aplică pe B')}}</button>
-     </template>
     </details>
   </template>
   <div v-if="error" role="alert">{{error}} <button @click="load()"><RefreshCw/></button></div>

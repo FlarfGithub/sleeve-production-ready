@@ -113,7 +113,7 @@ async function remove(asset: Asset) {
         <h2 id="materials-heading">{{ tr('Source library', 'Materiale Jackpot', 'Materiales', 'Médias') }} <span>{{ files.length }}</span></h2>
       </div>
       <a v-if="ready" href="#release-ads">{{tr('View ads','Vezi reclamele','Ver anuncios','Voir les annonces')}}</a>
-      <a :href="ready ? '#release-jackpot' : '#release-media'">
+      <a :href="ready ? '/workspace/jackpot?release='+releaseId : '#release-media'">
         {{ ready ? tr('Open editor', 'Deschide editorul', 'Abrir editor', 'Ouvrir le montage') : tr('Master & artwork', 'Master și copertă', 'Máster y portada', 'Master et pochette') }}
         <ArrowDown :size="16" />
       </a>

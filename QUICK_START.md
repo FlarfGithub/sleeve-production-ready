@@ -43,7 +43,7 @@ Pentru fișiere mari folosește în locul comenzii de mai sus `composer dev:medi
 | Demo de promovare cu Mira Vale, fără cont, local | `/demo/pitch`, `/demo/marketing` |
 | Profil artist și retragere site | `/workspace/artist` |
 | Album în browser | `/album-demo` |
-| [Jackpot Studio](docs/jackpot-studio.md) cu montaj și export privat | `/workspace#release-jackpot` |
+| [Jackpot Studio](docs/jackpot-studio.md) cu montaj și export privat | `/workspace/jackpot` pentru editor, `/workspace#release-ads` pentru perechile AI și Story instant |
 | Două clipuri MP4 montate local | `/jackpot-demo` |
 | Reclame cu filmări generate prin API fal, dacă au fost importate | `/demo` → Jackpot (vezi `docs/demo-ai-video.md`) |
 

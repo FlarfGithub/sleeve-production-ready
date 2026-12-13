@@ -49,8 +49,8 @@ Style: type,DejaVu Sans Mono,58,&H00FFFFFF,&H00FFFFFF,&H0018100A,&H80000000,-1,0
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 ASS;
-        $width = $data['canvas']['width'] ?? 1080;
-        $height = $data['canvas']['height'] ?? 1920;
+        $width = $data['captionCanvas']['width'] ?? $data['canvas']['width'] ?? 1080;
+        $height = $data['captionCanvas']['height'] ?? $data['canvas']['height'] ?? 1920;
         $file = str_replace(['PlayResX: 1080','PlayResY: 1920'],["PlayResX: $width","PlayResY: $height"],$file);
         $x = (int) ($width/2);
         $positions = ['top'=>(int)round($height*0.2),'middle'=>(int)($height/2),'bottom'=>(int)round($height*0.70)];

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\DistributionWorkflow;
+use App\Services\Jackpot\ReleasePair;
 use App\Services\DistributionAllowance;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,8 +40,13 @@ final class DistributionController extends Controller
             'artwork_approved' => 'required|accepted',
             'platforms' => 'required|array|min:1|max:40',
             'platforms.*' => ['required', 'string', 'distinct', Rule::in($catalog)],
-        ]);
-        DistributionWorkflow::submit($releaseId, $data, $request->user()->id);
+        ] + ReleasePair::rules());
+        DB::transaction(function () use ($releaseId, $data, $request) {
+            DistributionWorkflow::submit($releaseId, $data, $request->user()->id);
+            if (isset($data['jackpot'])) {
+                app(ReleasePair::class)->start($releaseId, $request->user()->id, $data['jackpot']);
+            }
+        });
         return $this->show($releaseId);
     }
 
