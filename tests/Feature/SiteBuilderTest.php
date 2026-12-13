@@ -620,6 +620,20 @@ final class SiteBuilderTest extends TestCase
         $this->assertDatabaseCount('website_configs', 1);
     }
 
+    public function test_ai_assistant_accepts_a_theme_proposal_without_copy(): void
+    {
+        config(['sleeve-ai.mode' => 'fal', 'sleeve-ai.workspace_providers' => ['gemini'], 'services.gemini.api_key' => 'test-key']);
+        $choice = ['copy' => [], 'template' => 'minimal', 'accent' => '#abcdef', 'font' => 'mono',
+            'action' => 'listen', 'rationale' => 'Use a lighter accent.'];
+        Http::fake(['*' => Http::response(['candidates' => [[
+            'finishReason' => 'STOP', 'content' => ['parts' => [['text' => json_encode($choice)]]],
+        ]]])]);
+
+        $this->postJson(self::API.'/assist', [...$this->draft(), 'instruction' => 'Use a lighter accent', 'consent' => true])
+            ->assertOk()->assertJsonPath('copy', [])->assertJsonPath('accent', '#abcdef');
+        $this->assertDatabaseCount('website_configs', 0);
+    }
+
     public function test_ai_assistant_provider_failure_does_not_change_the_site(): void
     {
         config(['sleeve-ai.mode' => 'fal', 'sleeve-ai.workspace_providers' => ['gemini'], 'services.gemini.api_key' => 'test-key']);

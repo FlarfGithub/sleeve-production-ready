@@ -17,12 +17,26 @@ final class Merch
         return (int) round($mm * self::DPI / 25.4);
     }
 
+    private static function ink(string $background): string
+    {
+        [$red, $green, $blue] = array_map(static function (string $channel): float {
+            $value = hexdec($channel) / 255;
+
+            return $value <= 0.04045 ? $value / 12.92 : (($value + 0.055) / 1.055) ** 2.4;
+        }, str_split(substr($background, 1), 2));
+        $luminance = 0.2126 * $red + 0.7152 * $green + 0.0722 * $blue;
+
+        return $luminance > 0.179 ? '#000000' : '#ffffff';
+    }
+
     public static function summary(object $product): array
     {
         return [
             'id' => $product->id,
             'kind' => $product->product_type,
             'price' => $product->price_eur,
+            'release_title' => $product->release_title,
+            'pickup' => (bool) $product->allow_concert_pickup,
             'mockup_url' => $product->mockup_url ? url('/api/v1/merch/'.$product->id.'/mockup') : null,
             'print_url' => $product->print_artwork_url ? url('/api/v1/merch/'.$product->id.'/print') : null,
             'dpi' => json_decode($product->site_recipe ?? '{}', true)['ppi'] ?? null,
@@ -58,8 +72,9 @@ final class Merch
             default => (int) round($printWidth / 2),
         };
         $y = $position === 'center' ? (int) round($printHeight / 2) : 160;
-        $artwork->text($text, $x, $y, function ($txt) use ($font, $size, $position, $printWidth) {
-            $txt->file($font)->size($size)->color('#ffffff')->wrap($printWidth - 320)
+        $ink = self::ink($design['color']);
+        $artwork->text($text, $x, $y, function ($txt) use ($font, $size, $position, $printWidth, $ink) {
+            $txt->file($font)->size($size)->color($ink)->wrap($printWidth - 320)
                 ->align(match ($position) {
                     'top-left' => 'left',
                     'top-right' => 'right',
@@ -67,17 +82,37 @@ final class Merch
                 }, $position === 'center' ? 'center' : 'top');
         });
 
+        $print = $artwork->core()->native();
+        imageresolution($print, self::DPI, self::DPI);
         $artworkData = (string) $artwork->encode(new PngEncoder());
-
-        $mockup = $manager->createImage(1200, 800)->fill('#f5f5f5');
-        $mockupArtwork = $manager->decodeBinary($artworkData)->scaleDown(400, 500);
-        $mockup->insert($mockupArtwork, alignment: 'center');
-        $mockupData = (string) $mockup->encode(new PngEncoder());
+        $mockupData = self::mockup($print, $kind === 'shirt');
 
         return [
             'artwork' => $artworkData,
             'mockup' => $mockupData,
             'print' => $artworkData,
         ];
+    }
+
+    public static function mockup(\GdImage $print, bool $shirt, bool $black = true): string
+    {
+        $preview = imagecreatetruecolor(900, 900);
+        imagefill($preview, 0, 0, 0xE6E6E3);
+        if ($shirt) {
+            $cloth = $black ? 0x222324 : 0xFDFDFD;
+            imagefilledpolygon($preview, [250, 100, 365, 68, 535, 68, 650, 100, 840, 310, 707, 430, 649, 380, 660, 820, 240, 820, 251, 380, 193, 430, 60, 310], $cloth);
+            imagefilledellipse($preview, 450, 68, 170, 95, 0xE6E6E3);
+            imagearc($preview, 450, 68, 192, 120, 0, 180, 0x888888);
+            imageline($preview, 240, 802, 660, 802, 0x888888);
+            imagecopyresampled($preview, $print, 296, 193, 0, 0, 308, 436, imagesx($print), imagesy($print));
+        } else {
+            imagefilledrectangle($preview, 178, 65, 722, 835, 0x222324);
+            imagecopyresampled($preview, $print, 186, 76, 0, 0, 528, 748, imagesx($print), imagesy($print));
+        }
+
+        ob_start();
+        imagepng($preview, null, 4);
+
+        return ob_get_clean();
     }
 }

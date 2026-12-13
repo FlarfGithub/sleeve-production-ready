@@ -4,6 +4,12 @@
 
 **Temă** include Stage, Vinyl și Minimal. „Urmărește lansările noi” aplică setarea de influență la publicarea unui Hub. Culoarea se amestecă proporțional cu accentul extras din clip, iar la cel puțin 50% se poate schimba și fontul în funcție de energia audio. O culoare sau un font selectat manual protejează tema. Retragerea Hub-ului care a inspirat tema automată restabilește culoarea și fontul de bază dacă tema a rămas deblocată. Gemini poate propune o combinație de șablon, font și accent, o singură dată la cerere, după acord, pentru un credit. Primește titlul public, formatul și identitatea vizuală. Automatizarea obișnuită este locală.
 
+## Asistent AI
+
+În [Asistent AI](/workspace/site#assistant), comenzile de aranjare funcționează local. Încearcă „Pune concertul înainte de muzică”. Când Gemini este configurat, poți cere o propunere pentru textul de prezentare, temă și acțiunea principală. Fiecare trimitere cere acord și consumă un credit AI. Sunt trimise instrucțiunea, numele artistului, textele editabile, titlul și formatul lansărilor publice și setările temei. Fișierele media, URL-urile private și textele secțiunilor ascunse sau protejate sunt excluse.
+
+Folosește **Previzualizează propunerea** și modul Telefon pentru a verifica schimbările. **Aplică în schiță** este reversibil prin Anulează. Salvarea și publicarea au controale separate. Pentru demonstrația locală fără furnizor, începe cu o comandă de aranjare și arată modificarea în previzualizare.
+
 ## Lansări
 
 Din Hub, „Adaptează site-ul la clip” deschide fila Temă cu lansarea respectivă selectată. Poți alege și alt Hub public al artistului. Pentru clipurile noi, culoarea provine din coperta de la 12,4 secunde sau din intro la 1,5 secunde. Variantele vechi pot avea doar culoarea copertei. Influența se aplică peste culoarea de bază. Actualizările automate folosesc în continuare coperta. Gemini primește la cerere doar titlul, formatul, culoarea aleasă și energia audio. Propunerea se verifică în editor înainte de publicarea site-ului.
@@ -34,6 +40,8 @@ Dacă un Hub sau un produs devine indisponibil înainte de termen, motivul oprir
 Raportul de promovare numără separat accesările GET de pe banner, copertă și anunțul de la intrare. Numără și rezervările atribuite, inclusiv dacă au fost anulate ulterior. Un click nu confirmă o ascultare sau un vizitator unic. Previzualizările și cererile HEAD nu adaugă vizite. Datele de pe site sunt excluse din comparația variantelor Jackpot.
 
 ## Merch
+
+În [Merch Studio](/workspace/merch) poți genera manual o machetă de tricou sau poster pentru o lansare proprie. Alege textul, fundalul, poziția, prețul de afișare și ridicarea la concert. Biblioteca arată macheta produsului și oferă separat PNG-ul de tipar. Produsele de pe lansări cu Hub public pot fi selectate în fila **Merch** din Website Builder.
 
 Regenerarea după o schimbare de preț sau de ridicare înlocuiește oferta selectată pentru aceeași lansare, grafică, poziție și culoare. Oferta anterioară rămâne în istoric. Selecția manuală permite afișarea simultană a două oferte. Dacă generarea eșuează, anularea tranzacției curăță fișierele nou create.
 

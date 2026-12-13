@@ -143,22 +143,9 @@ final class SiteMerch
         $center = $x + $width / 2;
         imagettftext($print, $size, 0, (int) ($center - $length / 2), $shirt ? $y + $width + 2 * $size : 2820, $ink, $font, $title);
         imageresolution($print, 300, 300);
-        $preview = imagecreatetruecolor(900, 900);
-        imagefill($preview, 0, 0, 0xE6E6E3);
-        if ($shirt) {
-            $cloth = $black ? 0x222324 : 0xFDFDFD;
-            imagefilledpolygon($preview, [250, 100, 365, 68, 535, 68, 650, 100, 840, 310, 707, 430, 649, 380, 660, 820, 240, 820, 251, 380, 193, 430, 60, 310], $cloth);
-            imagefilledellipse($preview, 450, 68, 170, 95, 0xE6E6E3);
-            imagearc($preview, 450, 68, 192, 120, 0, 180, 0x888888);
-            imageline($preview, 240, 802, 660, 802, 0x888888);
-            imagecopyresampled($preview, $print, 296, 193, 0, 0, 308, 436, 2480, 3508);
-        } else {
-            imagefilledrectangle($preview, 178, 65, 722, 835, 0x222324);
-            imagecopyresampled($preview, $print, 186, 76, 0, 0, 528, 748, 2480, 3508);
-        }
         $mm = $width * 25.4 / 300;
 
-        return ['print' => self::png($print), 'mockup' => self::png($preview), 'width' => round($mm, 1),
+        return ['print' => self::png($print), 'mockup' => Merch::mockup($print, $shirt, $black), 'width' => round($mm, 1),
             'ppi' => (int) round($width * 25.4 / $mm)];
     }
 
