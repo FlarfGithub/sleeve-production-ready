@@ -101,6 +101,14 @@ li .name { flex-basis:60% }
 <script>
 'use strict';
 const el = id => document.getElementById(id);
+function newId() {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
 const root = '/api/v1/albums';
 let album = null, token = null, db, artwork, sound, busy = false;
 const live = () => token !== null;
@@ -318,7 +326,7 @@ el('details').onsubmit = event => {
     task(async () => {
         const meta = {title:name(el('title').value),artist:name(el('artist').value),release_date:el('date').value || null};
         const a = live() ? await api(album ? '/'+album.id : '',album ? 'PATCH' : 'POST',meta) :
-            await saveLocal({...(album || {id:crypto.randomUUID(),tracks:[]}),...meta});
+            await saveLocal({...(album || {id:newId(),tracks:[]}),...meta});
         await library(a.id);
     });
 };
@@ -352,11 +360,11 @@ el('files').onchange = () => task(async () => {
         const title = name(file.name.replace(/\.[^.]+$/,''));
         if (live()) {
             await render(await api(`/${album.id}/tracks`,'PUT',file,false,{
-                'X-Upload-Id':crypto.randomUUID(),
+                'X-Upload-Id':newId(),
                 'X-Track-Title':encodeURIComponent(title)
             }));
         } else {
-            const track = {title,audio:file,id:crypto.randomUUID(),duration_ms:await trackDuration(file)};
+            const track = {title,audio:file,id:newId(),duration_ms:await trackDuration(file)};
             await render(await saveLocal({...album,tracks:[...album.tracks,track]}));
         }
     }

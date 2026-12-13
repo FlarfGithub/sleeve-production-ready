@@ -33,6 +33,25 @@ test("fresh account defaults and cleared dates are clean, but actual edits promp
   assert.equal(detailsChanged(saved, { ...saved, release_date: "2026-12-12" }), true);
 });
 
+test('without randomUUID each track has a valid, stable UUID across retries', async () => {
+  const original = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
+  Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });
+  try {
+    const file = new File(['audio'], 'demo.wav');
+    const queue = uploadBatch([file, file]);
+    const ids = queue.pending.map(item => item.id);
+    for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.notEqual(ids[0], ids[1]);
+    await assert.rejects(queue.run(async () => { throw new Error('Interrupted'); }));
+    const sent: string[] = [];
+    await queue.run(async ({id}) => { sent.push(id); });
+    assert.deepEqual(sent, ids);
+  } finally {
+    if (original) Object.defineProperty(crypto, 'randomUUID', original);
+    else Reflect.deleteProperty(crypto, 'randomUUID');
+  }
+});
+
 test('resume retains the failed request identity, skips confirmed files and preserves sequence', async () => {
   const files = ['A','B','C'].map(name => new File([], name));
   const queue = uploadBatch(files);

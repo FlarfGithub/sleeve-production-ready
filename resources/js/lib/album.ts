@@ -43,8 +43,18 @@ export async function uploadFiles(
   }
 }
 
+function uploadId() {
+  // randomUUID is restricted to secure contexts; getRandomValues also works on LAN HTTP.
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+
 export function uploadBatch(files: File[]) {
-  const pending = files.map(file => ({ file, id: crypto.randomUUID() }));
+  const pending = files.map(file => ({ file, id: uploadId() }));
   return {
     pending,
     async run(save: (item: (typeof pending)[number]) => Promise<void>) {

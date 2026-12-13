@@ -177,8 +177,7 @@ function upload(event: Event, kind: "cover" | "audio") {
       error.value = tr('An album can hold up to 50 tracks.', 'Un album poate avea cel mult 50 de piese.', 'Un álbum admite hasta 50 pistas.', 'Un album peut contenir 50 pistes au maximum.');
       return;
     }
-    retry.value = uploadBatch(files);
-    return resume();
+    return resume(files);
   }
   if (coverChanged.value && !confirm(tr('Replace the unsaved design?', 'Înlocuiești designul nesalvat?', '¿Reemplazar el diseño sin guardar?', 'Remplacer la création non enregistrée ?'))) return;
   return saveCover(files[0]);
@@ -202,11 +201,13 @@ function saveCover(cover: Blob, draft?: CoverDraft) {
   });
 }
 
-function resume() {
-  const queue = retry.value;
-  if (!queue || locked.value || !album.value) return;
+function resume(files?: File[]) {
+  if (locked.value || !album.value) return;
   const endpoint = url.value + '/tracks';
   return act(async () => {
+    if (files) retry.value = uploadBatch(files);
+    const queue = retry.value;
+    if (!queue) return;
     await queue.run(async ({file, id}) => {
       const remaining = queue.pending.length;
       message.value = () => `${tr('Remaining', 'Rămase', 'Pendientes', 'Restantes')}: ${remaining} · ${file.name}`;
@@ -401,7 +402,7 @@ async function play(track?: Track) {
             <small>{{ tr('MP3, WAV or FLAC · 200 MiB per track', 'MP3, WAV sau FLAC · 200 MiB pe piesă', 'MP3, WAV o FLAC · 200 MiB por pista', 'MP3, WAV ou FLAC · 200 MiB par piste') }}</small>
             <div class="retry" v-if="retry && !busy">
               <span>{{ retry.pending[0]?.file.name }} · {{ retry.pending.length }} {{ tr('pending','în așteptare','pendientes','en attente') }}</span>
-              <button :disabled="locked" @click="resume"><RotateCcw />{{ tr('Retry','Reia','Reintentar','Réessayer') }}</button>
+              <button :disabled="locked" @click="resume()"><RotateCcw />{{ tr('Retry','Reia','Reintentar','Réessayer') }}</button>
               <button class="quiet" @click="retry=undefined;error=''">{{ tr('Cancel queue','Anulează coada','Cancelar cola','Annuler la file') }}</button>
             </div>
             <div v-if="active" class="player">
