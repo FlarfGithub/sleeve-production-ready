@@ -123,8 +123,16 @@ class VideoRenderService
         $still = str_starts_with($asset->mime_type, 'image/');
         $input = $still ? ['-loop', '1', '-framerate', '30'] : ['-ss', (string) ($segment['sourceInMs'] / 1000)];
         $focus = (int) ($segment['focus'] ?? 50);
+        if (isset($segment['track']) && ($canvas['profile'] ?? 'vertical') === 'vertical') {
+            $points = array_map('intval', $segment['track']);
+            $focus = (string)$points[6];
+            for ($i=5; $i>=0; $i--) {
+                $delta = $points[$i+1] - $points[$i];
+                $focus = 'if(lt(t,'.(($i+1)/2).'),'.$points[$i].'+('.$delta.')*(2*t-'.$i.'),'.$focus.')';
+            }
+        }
         $filters = $segment['fit'] === 'cover'
-            ? "scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h:(iw-ow)*$focus/100:(ih-oh)/2"
+            ? "scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h:'(iw-ow)*($focus)/100':(ih-oh)/2"
             : "scale=$w:$h:force_original_aspect_ratio=decrease,pad=$w:$h:(ow-iw)/2:(oh-ih)/2";
         $filters .= ',setsar=1,fps=30,format=yuv420p';
         if ($design && $still) {

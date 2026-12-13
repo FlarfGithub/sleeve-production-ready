@@ -10,6 +10,7 @@ const props = defineProps<{
   releaseId: number; title: string; assets: Asset[]; maxBytes: number;
   disabled: boolean; editing: boolean; refresh: () => Promise<void>;
 }>();
+const emit=defineEmits<{change:[];editVideo:[number]}>();
 const base = `/api/v1/releases/${props.releaseId}/assets`;
 let disposed = false;
 onBeforeUnmount(() => { disposed = true; });
@@ -31,6 +32,7 @@ const accept = computed(() => role.value === 'mockup' ? '.png,.jpg,.jpeg'
 const selected = ref<File[]>([]);
 const consent = ref(false);
 const pending = ref(false);
+defineExpose({pending});
 const locked = computed(() => pending.value || props.disabled);
 const preview = ref<number>();
 const message = ref('');
@@ -65,7 +67,12 @@ async function upload() {
     message.value = '';
     error.value = e instanceof Error ? e.message : 'Upload failed';
   } finally {
-    try { if (!disposed) await props.refresh(); } catch { error.value = tr('Reload the library.', 'Reîncarcă biblioteca.', 'Recarga la biblioteca.', 'Rechargez la bibliothèque.'); }
+    try {
+      if (!disposed) {
+        await props.refresh();
+        if(!disposed&&ready.value&&!error.value)emit('change');
+      }
+    } catch { error.value = tr('Reload the library.', 'Reîncarcă biblioteca.', 'Recarga la biblioteca.', 'Rechargez la bibliothèque.'); }
     pending.value = false;
   }
 }
@@ -98,6 +105,7 @@ async function remove(asset: Asset) {
       <div><small>JACKPOT · {{ title }}</small>
         <h2 id="materials-heading">{{ tr('Source library', 'Materiale Jackpot', 'Materiales', 'Médias') }} <span>{{ files.length }}</span></h2>
       </div>
+      <a v-if="ready" href="#release-ads">{{tr('View ads','Vezi reclamele','Ver anuncios','Voir les annonces')}}</a>
       <a :href="ready ? '#release-jackpot' : '#release-media'">
         {{ ready ? tr('Open editor', 'Deschide editorul', 'Abrir editor', 'Ouvrir le montage') : tr('Master & artwork', 'Master și copertă', 'Máster y portada', 'Master et pochette') }}
         <ArrowDown :size="16" />
@@ -132,6 +140,9 @@ async function remove(asset: Asset) {
         </button>
         <button class="delete" :disabled="locked" :title="tr('Delete','Șterge','Eliminar','Supprimer')" @click="remove(a)"><Trash2 :size="17" /></button>
       </div>
+      <button v-if="a.role==='music_video'&&ready&&(a.duration_ms??0)>=12000" class="edit-video" :disabled="locked" @click="preview=undefined;emit('editVideo',a.id)">
+        <Clapperboard :size="16"/>{{tr('Edit music video','Editează videoclipul','Editar videoclip','Monter le clip')}}
+      </button>
       <template v-if="preview === a.id">
         <img v-if="a.role === 'mockup'" :src="`${base}/${a.id}/preview`" :alt="labels[a.role]" />
         <audio v-else-if="a.mime_type.startsWith('audio')" :src="`${base}/${a.id}/preview`" controls />

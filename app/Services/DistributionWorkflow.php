@@ -100,9 +100,9 @@ final class DistributionWorkflow
         ];
     }
 
-    public static function submit(int $releaseId, array $data): void
+    public static function submit(int $releaseId, array $data, int $userId): void
     {
-        DB::transaction(function () use ($releaseId, $data) {
+        DB::transaction(function () use ($releaseId, $data, $userId) {
             $release = DB::table('releases')->where('id', $releaseId)->lockForUpdate()->first();
             abort_unless($release, 404);
             $initial = DB::table('distribution_revisions')->where('release_id', $releaseId)
@@ -122,6 +122,7 @@ final class DistributionWorkflow
             }
             Validator::make($data, ['release_date' => 'nullable|after_or_equal:today'])->validate();
             $package = self::package($releaseId, $release, $data);
+            app(DistributionAllowance::class)->reserve($userId, $release->source_album_id, $releaseId);
             $revisionId = DB::table('distribution_revisions')->insertGetId([
                 'release_id' => $releaseId, 'revision' => 1,
                 'package' => json_encode($package, JSON_THROW_ON_ERROR), 'created_at' => now(),

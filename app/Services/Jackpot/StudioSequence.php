@@ -15,7 +15,7 @@ final class StudioSequence
     public const VIDEO = ['phone_clip', 'music_video', 'bts', 'ai_insert'];
     public const INTRO = ['voice_note', 'early_demo', 'stem', 'instrumental'];
     public const STILLS = ['cover', 'mockup'];
-    private const SHOT = 'array:slot,assetId,sourceInMs,fit,focus';
+    private const SHOT = 'array:slot,assetId,sourceInMs,fit,focus,track';
 
     public static function rules(): array
     {
@@ -47,13 +47,17 @@ final class StudioSequence
             'sequence.shots.*.assetId' => 'required|integer:strict|min:1',
             'sequence.shots.*.sourceInMs' => 'required|integer:strict|between:0,3600000',
             'sequence.shots.*.fit' => 'required|in:contain,cover',
+            'sequence.shots.*.track' => 'sometimes|array|list|size:7',
+            'sequence.shots.*.track.*' => 'required|integer:strict|between:0,100',
             'sequence.shots.*.focus' => 'required|integer:strict|between:0,100',
             'sequence.intro' => 'sometimes|array:assetId,sourceInMs,level',
             'sequence.intro.assetId' => 'required_with:sequence.intro|integer:strict|min:1',
             'sequence.intro.sourceInMs' => 'required_with:sequence.intro|integer:strict|between:0,3600000',
             'sequence.intro.level' => 'required_with:sequence.intro|integer:strict|between:10,100',
             'sequence.captions' => 'sometimes|array|list|max:16',
-            'sequence.captions.*' => 'array:text,startMs,endMs',
+            'sequence.captions.*' => 'array:text,startMs,endMs,wordOffsetsMs',
+            'sequence.captions.*.wordOffsetsMs' => 'sometimes|array|list|min:2|max:21',
+            'sequence.captions.*.wordOffsetsMs.*' => 'required|integer:strict|between:0,11999',
             'sequence.captions.*.text' => $text,
             'sequence.captions.*.startMs' => 'required|integer:strict|between:0,11800',
             'sequence.captions.*.endMs' => 'required|integer:strict|between:200,12000',
@@ -101,6 +105,20 @@ final class StudioSequence
             if ($caption['startMs'] < $end || $caption['endMs'] - $caption['startMs'] < 200) {
                 throw ValidationException::withMessages(['sequence' => 'Keep captions in order, at least 0.2s long, without overlaps.']);
             }
+            if (isset($caption['wordOffsetsMs'])) {
+                $offsets = $caption['wordOffsetsMs'];
+                $words = preg_split('/\s+/u', trim($caption['text']));
+                if (count($words) !== count($offsets) || $offsets[0] !== 0) {
+                    throw ValidationException::withMessages(['sequence'=>'Check the word count and the first timestamp.']);
+                }
+                $previous = -1;
+                foreach ($offsets as $offset) {
+                    if ($offset <= $previous || $offset >= $caption['endMs'] - $caption['startMs']) {
+                        throw ValidationException::withMessages(['sequence'=>'Keep word timings in order and inside their caption.']);
+                    }
+                    $previous = $offset;
+                }
+            }
             $end = $caption['endMs'];
         }
         $assets = [];
@@ -114,6 +132,9 @@ final class StudioSequence
             $id = $clip['assetId'];
             $roles = isset($clip['slot']) ? [...self::VIDEO,...self::STILLS] : self::INTRO;
             $media = $assets[$id] ??= self::asset($release, $artist, $id, $roles);
+            if (isset($clip['track']) && ($clip['fit'] !== 'cover' || !in_array($media->role,self::VIDEO,true))) {
+                throw ValidationException::withMessages(['sequence'=>'Tracking requires cropped video.']);
+            }
             if (!in_array($media->role, $roles, true)
                 || (in_array($media->role,self::STILLS,true) ? ($clip['sourceInMs']!==0 || $clip['fit']!=='contain')
                     : $clip['sourceInMs'] + max(3000,$body[$clip['slot']??'']['durationMs'] ?? 0) > $media->duration_ms)) {
@@ -217,11 +238,10 @@ final class StudioSequence
     {
         $event = NextHubEvent::forArtist($artist);
         if (!$event || ($event->kind==='proposed' && $event->funding_status!=='confirmed')) return null;
-        $tiers = DB::table('ticket_tiers')->where('event_id',$event->id)
-            ->whereColumn('sold_count','<','total_capacity')
-            ->where(fn($q)=>$q->whereNull('sale_ends_at')->orWhere('sale_ends_at','>',now()))
-            ->orderBy('position')->get(['name','price_eur','platform_fee_cents']);
-        $price = fn($tier) => $tier->name.' · '.number_format($tier->price_eur,2,'.','').' EUR';
+        $perks = DB::table('show_perks')->where('event_id', $event->id)->get()->keyBy('id');
+        $tiers = DB::table('ticket_tiers')->where('event_id',$event->id)->orderBy('position')->get()
+            ->filter(fn ($t) => \App\Services\Shows::onSale($t) && \App\Services\Shows::available($t, $perks));
+        $price = fn($tier) => $tier->name.' · '.number_format(\App\Services\Shows::price($tier)/100,2,'.','').' '.$event->currency;
         $vip = $tiers->first(fn($tier)=>str_contains(strtolower($tier->name),'vip'));
         $other = $tiers->first(fn($tier)=>!str_contains(strtolower($tier->name),'vip'));
         return ['id'=>$event->id,'city'=>$event->city,'venue'=>$event->venue_name,'date'=>$event->event_date,

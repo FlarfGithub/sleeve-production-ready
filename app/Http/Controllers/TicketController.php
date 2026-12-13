@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\ReleaseCampaign;
+use App\Services\Shows;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -13,7 +14,7 @@ final class TicketController extends Controller
     private function owned(Request $request)
     {
         return DB::table('events as e')->join('artists as a', 'a.id', '=', 'e.artist_id')
-            ->where('a.user_id', $request->user()->id)->where('e.is_crowdfunded', false)->whereIn('e.status', ['draft', 'published']);
+            ->where('a.user_id', $request->user()->id)->where('e.is_crowdfunded', false)->where('e.kind', 'free')->whereIn('e.status', ['draft', 'published']);
     }
 
     public function index(Request $request)
@@ -38,11 +39,9 @@ final class TicketController extends Controller
         $data = $request->validate(['title' => 'required|string|max:180', 'city' => 'required|string|max:100',
             'venue' => 'required|string|max:180', 'date' => 'required|date_format:Y-m-d|after_or_equal:today', 'capacity' => 'required|integer|min:1|max:10000']);
         $user = $request->user();
-        $id = DB::transaction(function () use ($data, $user) {
-            DB::table('users')->where('id', $user->id)->lockForUpdate()->first();
-            $artist = DB::table('artists')->where('user_id', $user->id)->first();
-            $artistId = $artist?->id ?? DB::table('artists')->insertGetId(['user_id' => $user->id, 'name' => $user->name,
-                'slug' => Str::slug($user->name).'-'.Str::lower(Str::random(12)), 'created_at' => now(), 'updated_at' => now()]);
+        $id = Shows::write(function () use ($data, $user) {
+            $artistId = DB::table('artists')->where('user_id', $user->id)->value('id');
+            abort_unless($artistId, 403, 'Create a Sleeve artist profile first.');
             abort_if(DB::table('events')->where('artist_id', $artistId)->count() >= 50, 422, 'Event limit reached.');
             $id = DB::table('events')->insertGetId(['artist_id' => $artistId, 'title' => $data['title'], 'city' => $data['city'],
                 'venue_name' => $data['venue'], 'event_date' => $data['date'], 'is_crowdfunded' => false, 'target_budget_eur' => 0,
@@ -57,13 +56,13 @@ final class TicketController extends Controller
     private function ownedEvent(Request $request, int $eventId)
     {
         abort_unless($this->owned($request)->where('e.id', $eventId)->exists(), 404);
-        return DB::table('events')->where('id', $eventId)->lockForUpdate()->firstOrFail();
+        return DB::table('events')->where('id', $eventId)->firstOrFail();
     }
 
     public function publish(Request $request, int $eventId)
     {
         $request->validate(['publication_consent' => 'required|accepted']);
-        return DB::transaction(function () use ($request, $eventId) {
+        return Shows::write(function () use ($request, $eventId) {
             $event = $this->ownedEvent($request, $eventId);
             abort_if($event->event_date < now()->toDateString(), 422, 'Choose an upcoming event.');
             $token = $event->public_token ?: Str::random(32);
@@ -74,7 +73,7 @@ final class TicketController extends Controller
 
     public function unpublish(Request $request, int $eventId)
     {
-        DB::transaction(function () use ($request, $eventId) {
+        Shows::write(function () use ($request, $eventId) {
             $this->ownedEvent($request, $eventId);
             abort_if(DB::table('free_ticket_reservations')->where('event_id', $eventId)->exists(), 409, 'Existing reservations must be honored.');
             DB::table('events')->where('id', $eventId)->update(['status' => 'draft', 'public_token' => null, 'updated_at' => now()]);
@@ -82,10 +81,9 @@ final class TicketController extends Controller
         return ['url' => null];
     }
 
-    private function publicEvent(string $token, bool $lock = false)
+    private function publicEvent(string $token)
     {
-        $query = DB::table('events')->where('public_token', $token)->where('status', 'published')->where('is_crowdfunded', false);
-        if ($lock) $query->lockForUpdate();
+        $query = DB::table('events')->where('public_token', $token)->where('status', 'published')->where('is_crowdfunded', false)->where('kind', 'free');
         $event = $query->first();
         abort_unless($event, 404);
         return $event;
@@ -122,8 +120,8 @@ final class TicketController extends Controller
 
     public function reserve(Request $request, string $token)
     {
-        return DB::transaction(function () use ($request, $token) {
-            $event = $this->publicEvent($token, true);
+        return Shows::write(function () use ($request, $token) {
+            $event = $this->publicEvent($token);
             $tier = $this->tier($event->id);
             $existing = DB::table('free_ticket_reservations')->where('event_id', $event->id)->where('user_id', $request->user()->id)->first();
             if ($existing) return ['reference' => $existing->reference, 'available' => $tier->total_capacity - $tier->sold_count];
@@ -146,8 +144,8 @@ final class TicketController extends Controller
 
     public function cancel(Request $request, string $token)
     {
-        return DB::transaction(function () use ($request, $token) {
-            $event = $this->publicEvent($token, true);
+        return Shows::write(function () use ($request, $token) {
+            $event = $this->publicEvent($token);
             abort_if($event->event_date < now()->toDateString(), 409, 'Reservations are closed.');
             $tier = $this->tier($event->id);
             if (DB::table('free_ticket_reservations')->where('event_id', $event->id)->where('user_id', $request->user()->id)->delete()) {

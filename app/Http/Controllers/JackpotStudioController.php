@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Services\Ai\WorkspaceAi;
 use App\Services\Jackpot\ApprovedReleaseInput;
 use App\Services\Jackpot\SceneDetectionService;
+use App\Services\Jackpot\MusicVideoSync;
+use App\Services\Jackpot\LocalAnalysis;
 use App\Services\Jackpot\StudioPlanner;
 use App\Services\Jackpot\StudioGeneration;
 use App\Services\Jackpot\StudioPreview;
@@ -36,6 +38,7 @@ final class JackpotStudioController extends Controller
             'event'=>StudioSequence::event($this->artist($releaseId)),
             'products'=>DB::table('merch_products')->where('release_id',$releaseId)->where('artist_id',$this->artist($releaseId))
                 ->whereNotNull('mockup_url')->orderByDesc('id')->limit(12)->get(['id','product_type']),
+            'analysis'=>LocalAnalysis::installed(),
             'inserts'=>$this->enabled('cover-draft'),
             'planner'=>$this->enabled('brief'),'speech'=>$this->enabled('transcribe'),
         ])->header('Cache-Control','private, no-store');
@@ -77,20 +80,21 @@ final class JackpotStudioController extends Controller
     public function generate(Request $request, int $releaseId, StudioGeneration $generation)
     {
         $input = $request->validate([
-            'operation'=>'required|in:ideas,insert',
+            'operation'=>'required|in:ideas,insert,director',
+            'shareVideo'=>'required_if:operation,director|prohibited_unless:operation,director|boolean:strict',
             'version'=>'required|integer:strict|min:1',
-            'video'=>'sometimes|integer:strict|min:1|prohibited_if:operation,insert|prohibits:videos',
-            'videos'=>'sometimes|array|list|min:1|max:4|prohibited_if:operation,insert',
+            'video'=>'required_if:operation,director|integer:strict|min:1|prohibited_if:operation,insert|prohibits:videos',
+            'videos'=>'sometimes|array|list|min:1|max:4|prohibited_if:operation,insert,director',
             'videos.*'=>'required|integer:strict|distinct:strict|min:1',
-            'shareLines'=>'sometimes|boolean:strict|prohibited_if:operation,insert',
-            'frames'=>'sometimes|boolean:strict|prohibited_if:operation,insert',
+            'shareLines'=>'sometimes|boolean:strict|prohibited_if:operation,insert,director',
+            'frames'=>'sometimes|boolean:strict|prohibited_if:operation,insert,director',
             'consent'=>'required|accepted',
-            'brief'=>'required_if:operation,insert|nullable|string|max:800',
+            'brief'=>'required_if:operation,insert|prohibited_if:operation,director|nullable|string|max:800',
             'language'=>'required|in:ro,en,es,fr',
             'estimate'=>'required|integer:strict|min:1',
         ]);
         $type = $input['operation'];
-        abort_unless($this->enabled($type==='ideas'?'brief':'cover-draft'),503);
+        abort_unless($this->enabled($type!=='insert'?'brief':'cover-draft'),503);
         abort_unless($input['estimate']===StudioGeneration::COST[$type],409,'Check the current estimate.');
         abort_if(!empty($input['frames']) && empty($input['video']) && empty($input['videos']),422);
         $head = JackpotDraftController::revisions($releaseId)[0] ?? null;
@@ -118,7 +122,7 @@ final class JackpotStudioController extends Controller
         abort_if($ms + 3000 > $asset->duration_ms, 422);
         if ($frame) {
             $scenes = app(SceneDetectionService::class)->detectScenes($asset->id);
-            abort_unless(in_array($ms, array_slice(array_column($scenes, 'time_ms'), 0, 32), true), 422);
+            abort_unless(in_array($ms, SceneDetectionService::storyboard($scenes, $asset->duration_ms), true), 422);
         }
         try {
             $path = $preview->path($asset, $ms, $frame);
@@ -148,11 +152,19 @@ final class JackpotStudioController extends Controller
         try {
             $data = $this->planner->energy($master);
             $data['shots'] = [];
-            if ($clip) {
-                foreach (app(SceneDetectionService::class)->detectScenes($clip->id) as $scene) {
-                    if ($scene['time_ms']+3000 <= $clip->duration_ms) $data['shots'][] = $scene['time_ms'];
-                    if (count($data['shots']) >= 32) break;
+            if (!$live && LocalAnalysis::installed()) {
+                try {
+                    $data['repeats'] = app(LocalAnalysis::class)->repeats($master);
+                } catch (\Throwable) {
+                    $data['repeats'] = [];
                 }
+            }
+            if ($clip) {
+                $scenes = app(SceneDetectionService::class)->detectScenes($clip->id);
+                if (!$live && $clip->role==='music_video') {
+                    $data['priorHook'] = \App\Services\Jackpot\VideoDirection::priorHook($releaseId,$clip->id);
+                }
+                $data['shots'] = SceneDetectionService::storyboard($scenes, $clip->duration_ms);
             }
             if ($live) {
                 $data['sourceKey'] = [$releaseId, $master->sha256, $clip?->sha256];
@@ -184,31 +196,81 @@ final class JackpotStudioController extends Controller
         return response()->json($this->planner->beats($asset,(int)$input['ms']))->header('Cache-Control','private, no-store');
     }
 
+    public function tracking(Request $request, int $releaseId, LocalAnalysis $analysis)
+    {
+        $input = $request->validate([
+            'video'=>'required|integer:strict|min:1',
+            'times'=>'required|array|list|min:1|max:5',
+            'times.*'=>'required|integer:strict|distinct:strict|between:0,3600000',
+        ]);
+        $clip = StudioSequence::asset($releaseId,$this->artist($releaseId),$input['video'],StudioSequence::VIDEO);
+        abort_if(max($input['times'])+3000>$clip->duration_ms,422);
+        try {
+            $data = array_map(fn($ms)=>['ms'=>$ms]+$analysis->track($clip,$ms),$input['times']);
+        } catch (\Throwable) {
+            abort(503,'Tracking unavailable. Use manual framing.');
+        }
+        return response()->json(['tracks'=>$data])->header('Cache-Control','private, no-store');
+    }
+
+    public function videoSync(Request $request, int $releaseId, MusicVideoSync $sync)
+    {
+        $input = $request->validate([
+            'master'=>'required|integer|min:1', 'video'=>'required|integer|min:1',
+            'ms'=>'required|integer|between:0,3600000',
+        ]);
+        $artist = $this->artist($releaseId);
+        $master = StudioSequence::asset($releaseId,$artist,$input['master'],['master','mastered']);
+        $video = StudioSequence::asset($releaseId,$artist,$input['video'],['music_video']);
+        abort_if($master->duration_ms<15000 || $input['ms']+12000>$video->duration_ms,422);
+        try {
+            $result = $sync->suggest($video,$master,(int)$input['ms']);
+        } catch (\Throwable) {
+            abort(503,'Audio comparison unavailable.');
+        }
+        return response()->json($result)->header('Cache-Control','private, no-store');
+    }
+
     public function lyricTiming(Request $request, int $releaseId)
     {
         abort_unless($this->enabled('transcribe'),503);
         $input = $request->validate([
             'version'=>'required|integer:strict|min:1','consent'=>'required|accepted',
-            'master'=>'required|integer:strict|min:1','ms'=>'required|integer:strict|between:0,3600000',
+            'vocals'=>'sometimes|boolean:strict',
+            'master'=>'required_without:video|prohibits:video|integer:strict|min:1',
+            'video'=>'required_without:master|integer:strict|min:1',
+            'ms'=>'required|integer:strict|between:0,3600000',
         ]);
         $head = JackpotDraftController::revisions($releaseId)[0] ?? null;
         $draft = $head['draft'] ?? [];
         abort_unless(($head['version'] ?? null)===$input['version']
-            && ($draft['asset_selections']['master']['id'] ?? null)===$input['master']
-            && ($draft['music_cues']['chorus_start_ms'] ?? null)===$input['ms']
             && ($draft['sequence']['profile'] ?? '')!=='canvas',409,'Save and review the selected excerpt.');
         $artist = $this->artist($releaseId);
-        $master = StudioSequence::asset($releaseId,$artist,$input['master'],['master','mastered']);
-        abort_if($input['ms']+15000>$master->duration_ms,422);
+        if (isset($input['video'])) {
+            $source = StudioSequence::asset($releaseId,$artist,$input['video'],['music_video']);
+            $shots = collect($draft['sequence']['shots'] ?? [])->keyBy('slot');
+            abort_if(isset($draft['sequence']['cuts']) || isset($draft['sequence']['intro']),409);
+            foreach (['a','one','two','three'] as $i => $slot) {
+                $shot = $shots->get($slot);
+                abort_unless(($shot['assetId'] ?? null)===$source->id
+                    && ($shot['sourceInMs'] ?? null)===$input['ms']+$i*3000,409,'Check the selected scene.');
+            }
+            abort_if($input['ms']+12000>$source->duration_ms,422);
+        } else {
+            abort_unless(($draft['asset_selections']['master']['id'] ?? null)===$input['master']
+                && ($draft['music_cues']['chorus_start_ms'] ?? null)===$input['ms'],409,'Review the saved master.');
+            $source = StudioSequence::asset($releaseId,$artist,$input['master'],['master','mastered']);
+            abort_if($input['ms']+15000>$source->duration_ms,422);
+        }
         try {
-            $result = $this->planner->transcript($master,$input['ms'],$request->user()->id,12000);
+            $result = $this->planner->transcript($source,$input['ms'],$request->user()->id,12000,$input['vocals']??false);
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (\Throwable) {
             abort(502,'No usable word timings. Use LRC or manual timing.');
         }
         abort_unless((JackpotDraftController::revisions($releaseId)[0]['version'] ?? null)===$input['version']
-            && StudioSequence::asset($releaseId,$artist,$master->id,[$master->role])->sha256===$master->sha256,409);
+            && StudioSequence::asset($releaseId,$artist,$source->id,[$source->role])->sha256===$source->sha256,409);
         return response()->json($result)->header('Cache-Control','private, no-store');
     }
 

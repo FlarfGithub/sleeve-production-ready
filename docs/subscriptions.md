@@ -1,6 +1,31 @@
-# Abonamente Sleeve și costuri AI
+# Abonamente Sleeve, distribuție și costuri AI
 
 Prețurile și încasările sunt simulate. Pe `/pricing` poți modifica volumele de lucru pentru a vedea cel mai ieftin plan care le acoperă. Calculatorul nu consumă credite. În `/workspace/subscription` alegi planul, testezi aprobarea sau refuzul plății și poți reveni la Free. Nu se colectează date bancare și nu există debitare recurentă.
+
+## Distribuție și venituri muzicale
+
+Album Engine și Release Studio împart o cotă lunară pe cont, resetată la începutul lunii UTC. O lansare este un proiect, indiferent de numărul pieselor sau destinațiilor. Se contorizează prima trimitere validă. Albumul și lansarea legată prin import folosesc același loc. Aprobarea privată, editarea, corecțiile, retrimiterile și schimbarea planului nu consumă încă un loc. Ștergerea unui proiect nu restituie locul consumat. Dacă limita noului plan este mai mică decât consumul curent, corecțiile rămân disponibile.
+
+Exemplu pentru un raport lunar de 500 € după deducerile platformei, fără TVA sau impozit pe venit.
+
+| Plan | Lansări noi pe lună | Comision Sleeve | Artist | Net din raport | După abonament |
+|---|---:|---:|---:|---:|---:|
+| Free | 1 | 20% | 80% | 400 € | 400 € |
+| Studio | 4 | 10% | 90% | 450 € | 438 € |
+| Pro | 12 | 5% | 95% | 475 € | 446 € |
+| Label | 40 | 2% | 98% | 490 € | 411 € |
+
+La 500 €, Pro lasă cea mai mare sumă artistului dacă volumul de lansări și consumul AI se încadrează. Pentru acest exemplu, pragurile aproximative la care economiile de comision acoperă prețul suplimentar al nivelului următor sunt 120 €, 340 € și 1.666,67 € pe lună. Calculatorul de la `/pricing` estimează un singur raport. În practică, rotunjirea la cent pentru fiecare platformă poate produce mici diferențe.
+
+În `/workspace/royalties`, sumele sunt introduse manual. Nu se presupune un tarif fix per ascultare. Doar destinațiile marcate live în Studio sau distribuite prin simularea Album Engine sunt eligibile. Un raport confirmat este definitiv pentru proiectul, platforma și luna UTC în curs. Planul activ la înregistrare fixează comisionul raportului. Schimbările ulterioare se aplică doar rapoartelor viitoare. Prețul abonamentului este separat de soldul de retragere.
+
+Soldul disponibil este suma netă a rapoartelor neretrase. Pragul pentru retragerea integrală simulată este 25 €. Ultimele 50 de rapoarte și 20 de retrageri sunt vizibile în pagină. Extrasul CSV include toate rapoartele contului și identificatorii retragerilor. Nu există conexiune cu platformele, colectare de informații bancare, rețineri fiscale sau transferuri reale.
+
+## Simulator și istoric
+
+În [Simulator](/workspace/subscription#usage), pornești de la consumul înregistrat în luna curentă. Poți adăuga sau elimina operații fără să trimiți date furnizorilor. La 20% din sold apare un avertisment. Dacă o acțiune depășește limita, soldul estimat rămâne neschimbat și vezi cel mai ieftin plan care acoperă întregul consum. Schimbarea planului cere confirmare separată. Reîncărcarea paginii sau resetarea șterge doar scenariul local.
+
+În [Istoric](/workspace/subscription#history) găsești ultimele 12 schimbări confirmate ale contului și poți descărca o confirmare de test în format text, fără valoare fiscală. Plățile refuzate nu schimbă istoricul. Tabelul de consum afișează cel mult șase luni cu activitate, inclusiv luna în curs dacă ai consumat credite. Media aritmetică a acestor luni include cererile înregistrate în modurile mock și live. Simularea locală rămâne în afara tabelului.
 
 ## Ipoteze lunare
 

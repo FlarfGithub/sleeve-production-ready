@@ -78,6 +78,7 @@ class Album extends Model
                 'has_logo' => isset($this->cover_design['logo']),
             ] : null,
             'distribution' => \App\Services\SimulatedDistribution::receipt($this->demo_distributed_at),
+            'terms' => $this->ready_at ? app(\App\Services\DistributionAllowance::class)->terms($this->user_id, $this->id) : null,
             'tracks' => $this->tracks->toArray(),
             'duration_ms' => $this->tracks->sum('duration_ms'),
             'issues' => $issues,

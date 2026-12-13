@@ -6,6 +6,7 @@ use App\Services\ReleaseCampaign;
 use App\Services\NextHubEvent;
 use App\Services\Jackpot\StudioSequence;
 use App\Services\ReleaseIdentity;
+use App\Services\SiteUpdates;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -86,7 +87,8 @@ final class HubController extends Controller
             ->where('render_job_id', $data['job_id'])->value('visual_identity');
         $identity = $cached ?? app(ReleaseIdentity::class)->extract($candidate);
         DB::transaction(function () use ($releaseId, $data, $identity, $candidate) {
-            DB::table('releases')->where('id', $releaseId)->lockForUpdate()->first();
+            $artist = DB::table('releases')->where('id', $releaseId)->lockForUpdate()->value('artist_id');
+            DB::table('artists')->where('id', $artist)->lockForUpdate()->firstOrFail();
             $export = $this->completedExports()->where('p.release_id', $releaseId)->where('j.id', $data['job_id'])->first(['e.export_url','t.timeline_data']);
             abort_unless($export && StudioSequence::canPublish($releaseId,$export->timeline_data) && $candidate === $export->export_url && $this->available($export->export_url), 422, 'Choose an available completed preview from this release.');
             $old = DB::table('release_hubs')->where('release_id', $releaseId)->first();
@@ -98,11 +100,17 @@ final class HubController extends Controller
                 }
                 return;
             }
-            $values = ['visual_identity' => $identity, 'render_job_id' => $data['job_id'], 'public_token' => Str::random(32), 'published_at' => now(),
+            $linksOnly = $old && (int) $old->render_job_id === (int) $data['job_id'];
+            $values = ['visual_identity' => $identity, 'render_job_id' => $data['job_id'], 'public_token' => Str::random(32),
+                'site_token' => $linksOnly ? ($old->site_token ?? $old->public_token) : null,
+                'published_at' => $linksOnly ? $old->published_at : now(),
                 'streaming_links' => json_encode((object) $links, JSON_THROW_ON_ERROR), 'updated_at' => now()];
             if ($old) DB::table('release_hubs')->where('id', $old->id)->update($values);
             else DB::table('release_hubs')->insert(['release_id' => $releaseId, 'created_at' => now(), ...$values]);
             DB::table('releases')->where('id', $releaseId)->update(['published' => true, 'updated_at' => now()]);
+            if (! $linksOnly) {
+                SiteUpdates::record($artist, $releaseId, $values['public_token']);
+            }
         });
         return $this->status($releaseId);
     }

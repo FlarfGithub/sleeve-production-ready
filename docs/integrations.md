@@ -8,12 +8,13 @@
 | --- | --- | --- |
 | Cont web | `/api/auth` folosește sesiunea Laravel și CSRF. Verificarea emailului deschide workspace-ul. | `WorkspaceSecurityTest`: notificări și hCaptcha simulate. Nu dovedește livrare externă. |
 | [Abonamente](subscriptions.md) | `/pricing` compară planurile. `/workspace/subscription` arată soldul și simulează schimbarea planului. | `SubscriptionTest` verifică plata fictivă, limitele lunare și plafonul separat pentru furnizori reali. |
+| Distribuție și venituri muzicale | `/workspace/royalties` înregistrează rapoarte simulate pe platformă, calculează comisioane și permite exportul CSV. | `RoyaltyTest` și `ReleaseIntakeTest` acoperă cota comună, rapoartele duplicate, schimbarea de plan și retragerea simulată. |
 | Cont API | `/api/token/auth` oferă Sanctum, verificare, resetare și 2FA. Linkurile cu fragment se deschid pe `/`. | `AuthenticationTest`: ciclul tokenului și codurile de recuperare. Sesiunea web nu sincronizează automat editorul de albume. |
 | Album | `/album-demo` stochează local în IndexedDB sau folosește `/api/v1/albums` cu tokenul din același browser și aceeași origine. Formatele sunt Single (1 piesă), EP (2–6) și Album (2–50). | `AlbumEngineTest`: ordine, proprietar, previzualizare, drepturi. Schimbarea modului nu copiază albumele; `ready` nu publică și nu importă în Jackpot. |
 | Lansare | `/workspace` salvează lansarea și fișierele private. | `DistributionSimulationTest`: distribuția este simulată. Nu se trimit fișiere la Spotify, Apple Music, Deezer sau YouTube. |
-| [Jackpot Studio](jackpot-studio.md) | Trei idei din sursele lansării, Chat, montaj pe timeline, schițe versionate și export privat individual sau A/B/C. MP4 vertical de 15 s, poster, descriere, SRT/VTT și link atribuit după publicarea Hub-ului. | `JackpotEditorTest` verifică exportul FFmpeg, diferența dintre deschideri, corpul comun și schimbarea finalului. `/jackpot-demo` și `/demo` rămân fluxuri separate. |
-| Hub și campanii | Publicarea este explicită, linkurile de streaming sunt introduse manual. Hub-ul trimite fanul la următorul eveniment gratuit publicat al artistului și păstrează varianta de campanie prin login și rezervare. Schimbarea publicării invalidează linkurile anterioare. | Hub-ul numără cererile GET și rezervările create, inclusiv cele anulate ulterior. Un retry al rezervării nu dublează atribuirea. `WorkspaceSecurityTest` verifică traseul conectat, iar `CampaignTest` acoperă rezervarea simulată din `/demo`. |
-| Tickets | Evenimente publice gratuite, rezervare, anulare și limite de capacitate. | `TicketSecurityTest`. Prețurile VIP și finanțarea din `DemoTest` sunt exerciții pe date fictive. Nu există decontare sau procesator de plăți. |
+| [Jackpot Studio](jackpot-studio.md) | Trei idei din sursele lansării, Chat, montaj automat din videoclip, urmărire locală, regie Gemini și transcriere Groq cu acord separat, schițe versionate și export privat individual sau A/B/C. MP4 vertical de 15 s, poster, descriere, SRT/VTT și link atribuit după publicarea Hub-ului. | `JackpotEditorTest` verifică exportul FFmpeg, diferența dintre deschideri, corpul comun și schimbarea finalului. `/jackpot-demo` și `/demo` rămân fluxuri separate. |
+| Hub și campanii | Publicarea este explicită, linkurile de streaming sunt introduse manual. Hub-ul trimite fanul la următorul concert eligibil publicat al artistului și păstrează varianta de campanie prin login și rezervare. Schimbarea publicării invalidează linkurile anterioare. | Hub-ul numără cererile GET și rezervările create, inclusiv cele anulate ulterior. Un retry al rezervării nu dublează atribuirea. `WorkspaceSecurityTest` verifică traseul conectat, iar `CampaignTest` acoperă rezervarea simulată din `/demo`. |
+| [Sleeve Tickets](tickets.md) | Hartă, evenimente gratuite, concerte propuse sau confirmate, rezervări cu categorii și QR individual. | `TicketSecurityTest`, `SleeveTicketsTest`, `ArtistWebsiteTest` și `php scripts/test-ticket-concurrency.php` folosesc SQLite. Plățile sunt simulate. |
 | AI | `FalGateway` expune `cover-draft`, `cover-fill`, `transcribe`, `plan`, `analyze-video`, `demo-video`. CLI-ul `sleeve:demo-video` importă separat rezultate reale cu request ID și SHA-256. | Testele simulate nu dovedesc generarea live. Clipurile locale FFmpeg nu sunt declarate AI, iar cererile plătite necesită configurare și `--live`. |
 
 ### Workspace integrat
@@ -22,7 +23,7 @@
 
 ## 1. Email local fără livrare externă
 
-Din rădăcina proiectului: `docker compose --profile mail up -d mailpit`. Interfața este la [127.0.0.1:8025](http://127.0.0.1:8025), SMTP pe `127.0.0.1:1025`. Profilul este opțional și nu schimbă PostgreSQL. Nu folosi date reale. Pentru Laravel rulat direct pe gazdă, adaptează local `backend/.env`:
+Din rădăcina proiectului: `docker compose --profile mail up -d mailpit`. Interfața este la [127.0.0.1:8025](http://127.0.0.1:8025), SMTP pe `127.0.0.1:1025`. Profilul este opțional și nu schimbă baza SQLite. Nu folosi date reale. Pentru Laravel rulat direct pe gazdă, adaptează local `.env`:
 
 ```dotenv
 MAIL_MAILER=smtp
@@ -34,7 +35,7 @@ MAIL_PASSWORD=null
 MAIL_FROM_ADDRESS=no-reply@sleeve.test
 ```
 
-Verifică să nu existe un `MAIL_URL` care să selecteze alt server. Folosește aceeași origine pentru linkuri și aplicație. Repornește Laravel și workerul; dacă ai configurarea memorată local, rulează mai întâi `php backend/artisan config:clear`. Solicită un mesaj pentru un cont fictiv și verifică destinatarul și originea linkului în Mailpit. Nu publica conținutul mesajului. Cu `MAIL_MAILER=log` mesajele ajung în jurnal, nu în Mailpit. Oprire: `docker compose --profile mail stop mailpit`. Revino la transportul anterior când oprești serviciul.
+Verifică să nu existe un `MAIL_URL` care să selecteze alt server. Folosește aceeași origine pentru linkuri și aplicație. Repornește Laravel și workerul; dacă ai configurarea memorată local, rulează mai întâi `php artisan config:clear`. Solicită un mesaj pentru un cont fictiv și verifică destinatarul și originea linkului în Mailpit. Nu publica conținutul mesajului. Cu `MAIL_MAILER=log` mesajele ajung în jurnal, nu în Mailpit. Oprire: `docker compose --profile mail stop mailpit`. Revino la transportul anterior când oprești serviciul.
 
 Pentru livrare externă sunt necesare un serviciu SMTP, un expeditor validat și URL-uri HTTPS accesibile. Verifică înregistrarea și resetarea separat. Un test local SMTP nu certifică livrarea la destinatar.
 Emailurile de verificare sunt trimise sincron; pentru ele nu este necesar un worker de coadă. Configurarea unui mailer de producție și a unui expeditor validat rămâne obligatorie.
@@ -71,11 +72,11 @@ Pentru materialele 9:16, prompturile editoriale, comenzile exacte de generare, i
 Rulează din rădăcină, fără configurare Laravel de producție memorată. Folosește doar SQLite în memorie pentru testele de mai jos.
 
 ```sh
-test ! -f backend/bootstrap/cache/config.php && APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= CACHE_STORE=array SESSION_DRIVER=array MAIL_MAILER=array QUEUE_CONNECTION=sync backend/vendor/bin/phpunit -c backend/phpunit.xml --do-not-cache-result
-pnpm --dir frontend test
-pnpm --dir frontend build
-pnpm --dir frontend build:inertia
+test ! -f bootstrap/cache/config.php && APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= CACHE_STORE=array SESSION_DRIVER=array MAIL_MAILER=array QUEUE_CONNECTION=sync vendor/bin/phpunit --do-not-cache-result
+pnpm test
+pnpm build
+pnpm build:inertia
 docker compose --profile mail config --services
 ```
 
-Verifică explicit dacă există teste media omise. Buildul Inertia generează manifestul Laravel; buildul static nu îl înlocuiește. Pentru instalări existente, verifică separat `php backend/artisan migrate:status`: testele SQLite nu actualizează schema PostgreSQL.
+Verifică explicit dacă există teste media omise. Buildul Inertia generează manifestul Laravel; buildul static nu îl înlocuiește. Pentru instalări existente, verifică separat `php artisan migrate:status`: testele în memorie lasă baza SQLite locală neschimbată.

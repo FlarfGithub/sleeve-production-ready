@@ -11,6 +11,7 @@ import HubPanel from './HubPanel.vue';
 import ReleaseOverview from './ReleaseOverview.vue';
 import JackpotEditor from './JackpotEditor.vue';
 import AlbumImport from './AlbumImport.vue';
+import JackpotGallery from '@/components/JackpotGallery.vue';
 import JackpotMaterials from '@/components/JackpotMaterials.vue';
 import type { Summary } from '@/lib/album';
 import MasteringPanel from './MasteringPanel.vue';
@@ -68,6 +69,9 @@ const title = ref(''),
   loading = ref(true),
   fileInput = ref<HTMLInputElement | null>(null);
 const uploadNotice = ref<'saved' | 'reused' | null>(null);
+const materials=ref<InstanceType<typeof JackpotMaterials>>();
+const gallery=ref<InstanceType<typeof JackpotGallery>>();
+const jackpot=ref<InstanceType<typeof JackpotEditor>>();
 const readinessRevision = ref(0);
 const draftTitle = ref('');
 const draftType = ref('single');
@@ -79,15 +83,15 @@ const draftDirty = computed(() => !!release.value && (
   || draftDate.value !== (release.value.release_date?.slice(0, 10) ?? '')
 ));
 function guardUnsaved(event: BeforeUnloadEvent) {
-  if (!draftDirty.value && !jackpot.value?.isDirty()) return;
+  if (!draftDirty.value && !jackpot.value?.isDirty() && !materials.value?.pending && !tracklistEditor.value?.isDirty()) return;
   event.preventDefault();
   event.returnValue = '';
 }
 function canLeaveDraft() {
-  return (!draftDirty.value && !tracklistEditor.value?.isDirty() && !jackpot.value?.isDirty()) || window.confirm(tr(
-    'Discard unsaved release or track changes?', 'Renunți la modificările nesalvate ale lansării sau pieselor?',
+  return !materials.value?.pending && ((!draftDirty.value && !tracklistEditor.value?.isDirty() && !jackpot.value?.isDirty()) || window.confirm(tr(
+    'Discard unsaved release, track or Jackpot changes?', 'Renunți la modificările nesalvate ale lansării, pieselor sau montajului Jackpot?',
     '¿Descartar los cambios sin guardar?', 'Abandonner les modifications non enregistrées ?',
-  ));
+  )));
 }
 async function saveDraft() {
   if (!release.value || !draftDirty.value) return;
@@ -221,12 +225,18 @@ function openAlbum(album: Summary) {
     document.getElementById('release-import')?.scrollIntoView({ block: 'center' });
   });
 }
-async function refreshAssets(id: number, version: number) {
-  const result = await request<{ assets: Asset[] }>(`/api/v1/releases/${id}/assets`);
-  if (version !== epoch) return;
-  assets.value = result.assets;
-  if (!masters.value.some((a) => a.id === master.value)) master.value = masters.value[0]?.id ?? null;
-  if (!covers.value.some((a) => a.id === cover.value)) cover.value = covers.value[0]?.id ?? null;
+let assetRequest=0;
+async function refreshAssets(id:number, version:number) {
+  const seq=++assetRequest;
+  const result=await request<{assets:Asset[]; approvedMasterId?:number}>(`/api/v1/releases/${id}/assets`);
+  if (version!==epoch || seq!==assetRequest || stopped) return;
+  assets.value=result.assets;
+  master.value=masters.value.find(a=>a.id===result.approvedMasterId)?.id ?? originalMasters.value[0]?.id ?? null;
+  cover.value=covers.value[0]?.id ?? null;
+}
+async function materialsChanged() {
+  if (!release.value) return;
+  await refreshAssets(release.value.id,epoch);
 }
 async function refreshProjects(id: number, version: number) {
   const result = await request<{ projects: Project[] }>(`/api/v1/releases/${id}/projects`);
@@ -260,7 +270,11 @@ function writeSelection(id: number, push: boolean) {
   else history.replaceState(history.state, '', url);
 }
 async function select(item: Release, push = false, confirmed = false) {
-  if (!confirmed && release.value?.id !== item.id && !canLeaveDraft()) return;
+  if (release.value?.id === item.id) return focusRelease();
+  if (!confirmed && !canLeaveDraft()) {
+    if (release.value) writeSelection(release.value.id,false);
+    return;
+  }
   if (push) selectionNotice.value = false;
   writeSelection(item.id, push);
   clearTimeout(timer);
@@ -270,6 +284,7 @@ async function select(item: Release, push = false, confirmed = false) {
   draftType.value = item.release_type;
   draftDate.value = item.release_date?.slice(0, 10) ?? '';
   draftNotice.value = '';
+  role.value = 'master';
   assets.value = [];
   projects.value = [];
   master.value = null;
@@ -279,7 +294,10 @@ async function select(item: Release, push = false, confirmed = false) {
   uploadNotice.value = null;
   if (fileInput.value) fileInput.value.value = '';
   await Promise.all([refreshAssets(item.id, version), refreshProjects(item.id, version)]);
-  if (version === epoch) schedule();
+  if (version === epoch) {
+    schedule();
+    if (push) await focusRelease();
+  }
 }
 function requestedRelease(): Release | undefined {
   const search = new URLSearchParams(location.search);
@@ -309,6 +327,7 @@ async function imported(id: number, masterId: number, coverId: number, draftVers
     if (listed) listed.draft_version = draftVersion;
     master.value = masterId;
     cover.value = coverId;
+    await focusRelease();
   });
 }
 async function masterApproved(assetId: number) {
@@ -322,9 +341,11 @@ async function masterApproved(assetId: number) {
 }
 async function focusRelease() {
   await nextTick();
-  document.getElementById('release-heading')?.focus({ preventScroll: false });
+  document.getElementById('release-heading')?.focus({preventScroll:true});
+  document.getElementById('release-ads')?.scrollIntoView({block:'start'});
 }
 async function create() {
+  if(!canLeaveDraft())return;
   await perform(async () => {
     const name = title.value.trim();
     if (!name) return;
@@ -334,18 +355,22 @@ async function create() {
     const result = await request<{ id: number; distribution: Distribution }>('/api/v1/releases', 'POST', intent);
     rememberCreation(null);
     title.value = '';
-    writeSelection(result.id, true);
     await loadReleases();
     const item = releases.value.find((r) => r.id === result.id);
     if (item) {
-      await select(item);
-      await focusRelease();
+      await select(item, true, true);
     }
   });
 }
 async function distribute() {
   if (!release.value) return;
   location.assign(`/workspace/distribution?release=${release.value.id}`);
+}
+function chooseUpload(kind:'master'|'cover'){
+  if(busy.value)return;
+  if(role.value!==kind){role.value=kind;changeRole()}
+  document.getElementById('release-media')?.scrollIntoView({block:'start'});
+  fileInput.value?.focus({preventScroll:true});
 }
 function chooseFile(e: Event) {
   consent.value = false;
@@ -375,7 +400,10 @@ async function upload() {
     consent.value = false;
     if (fileInput.value) fileInput.value.value = '';
     await refreshAssets(id, version);
+    if (version!==epoch) return;
     readinessRevision.value++;
+    if(master.value && cover.value)await focusRelease();
+    else role.value=master.value?'cover':'master';
   });
 }
 async function refreshRenders() {
@@ -383,7 +411,6 @@ async function refreshRenders() {
   await refreshProjects(release.value.id,epoch);
   schedule();
 }
-const jackpot = ref<{isDirty:()=>boolean}|null>(null);
 onMounted(async () => {
   window.addEventListener('beforeunload', guardUnsaved);
   try {
@@ -436,7 +463,7 @@ onBeforeUnmount(() => {
           <AudioLines :size="18" aria-hidden="true" />
           Release Studio
         </a>
-        <a class="rail-link" href="#release-materials">
+        <a class="rail-link" href="#release-ads">
           <Clapperboard :size="18" aria-hidden="true" />
           Jackpot
         </a>
@@ -444,6 +471,8 @@ onBeforeUnmount(() => {
           <Globe :size="18" aria-hidden="true" />
           Artist Hub
         </a>
+        <a class="rail-link" :href="'/workspace/pitch?release=' + release.id">Playlist Pitcher</a>
+        <a class="rail-link" :href="'/workspace/marketing?release=' + release.id">Sleeve Marketing AI</a>
       </template>
       <a class="rail-link" href="/workspace/albums">Album Engine</a>
       <a class="rail-link" href="/workspace/distribution">↗ &nbsp; {{ tr('Distribution', 'Distribuție', 'Distribución', 'Distribution') }}</a>
@@ -480,7 +509,7 @@ onBeforeUnmount(() => {
       </div>
     </aside>
     <main>
-      <header>
+      <header :class="{compact:release}">
         <div>
           <div class="eyebrow">
             {{
@@ -496,7 +525,7 @@ onBeforeUnmount(() => {
             {{ tr('Good to see you,', 'Bine ai revenit,', 'Qué gusto verte,', 'Bonjour,') }}
             <em>{{ props.name }}.</em>
           </h1>
-          <p>
+          <p v-if="!release">
             {{
               tr(
                 'Your release is just the beginning. Manage its media, visuals, campaigns and live events in one place.',
@@ -507,7 +536,8 @@ onBeforeUnmount(() => {
             }}
           </p>
         </div>
-        <a class="outline" href="/workspace/albums"
+        <a v-if="release" class="outline" href="#release-library">{{tr('Your releases','Lansările tale','Tus lanzamientos','Vos sorties')}} ↘</a>
+        <a v-else class="outline" href="/workspace/albums"
           >{{
             tr('Open Album Engine', 'Deschide Album Engine', 'Abrir Album Engine', 'Ouvrir Album Engine')
           }}
@@ -532,7 +562,12 @@ onBeforeUnmount(() => {
         }}
       </div>
       <div v-else class="grid">
-        <section class="card library">
+        <JackpotGallery v-if="release" ref="gallery" :key="'ads-'+release.id" :release-id="release.id"
+          :title="release.title" :assets="assets" :projects="projects"
+          :selection="jackpot?.approval ?? {master:master??0,cover:cover??0}" :peak="jackpot?.peak??0"
+          :status="jackpot?.status??'loading'" :disabled="!jackpot?.available || !!materials?.pending"
+          @edit-video="jackpot?.openVideo()" @open="(idea,target)=>jackpot?.openIdea(idea,target)" @play="jackpot?.pause()" @upload="chooseUpload" />
+        <section id="release-library" class="card library">
           <div class="eyebrow">
             {{ tr('01 / RELEASES', '01 / LANSĂRI', '01 / LANZAMIENTOS', '01 / SORTIES') }}
           </div>
@@ -606,7 +641,7 @@ onBeforeUnmount(() => {
               :key="r.id"
               class="release"
               :class="{ selected: release?.id === r.id }"
-              :disabled="busy"
+              :disabled="busy || materials?.pending"
               @click="perform(() => select(r, true))"
             >
               <img v-if="r.source_album_id && approvedAlbums.some(a => a.id === r.source_album_id)" :src="`/api/workspace/albums/${r.source_album_id}/cover`" alt="" loading="lazy" />
@@ -709,19 +744,13 @@ onBeforeUnmount(() => {
                       )
                     }}
                   </option>
-                  <option value="stem">Stem · MP3 / WAV</option><option value="instrumental">Instrumental · MP3 / WAV</option>
-                  <option value="voice_note">Voice note · MP3 / WAV</option>
-                  <option value="early_demo">Early demo · MP3 / WAV</option>
-                  <option value="music_video">Music video · MP4 / MOV</option>
-                  <option value="bts">Behind the scenes · MP4 / MOV</option>
-                  <option value="phone_clip">{{ tr('Opening clip (MP4 / MOV)', 'Clip de început (MP4 / MOV)', 'Clip de apertura (MP4 / MOV)', 'Clip d’ouverture (MP4 / MOV)') }}</option>
                 </select></label
               ><label
                 >{{ tr('Choose file', 'Alege fișierul', 'Elegir archivo', 'Choisir un fichier')
                 }}<input
                   ref="fileInput"
                   type="file"
-                  :accept="['master','voice_note','early_demo','stem','instrumental'].includes(role) ? 'audio/mpeg,audio/wav,.wav,.mp3' : role !== 'cover' ? 'video/mp4,video/quicktime,.mp4,.mov' : 'image/png,image/jpeg'"
+                  :accept="role==='master' ? 'audio/mpeg,audio/wav,.wav,.mp3' : 'image/png,image/jpeg'"
                   :disabled="busy"
                   @change="chooseFile"
                   required /></label
@@ -761,6 +790,9 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </section>
+          <JackpotMaterials ref="materials" :key="'materials-' + release.id" :release-id="release.id" :title="release.title"
+            :assets="assets" :max-bytes="uploadMaxBytes" :disabled="busy" :editing="!!jackpot?.isDirty()"
+            :refresh="materialsChanged" @edit-video="gallery?.pause();jackpot?.openVideo($event)" @change="focusRelease" />
           <ReleaseTracklist :key="release.id" ref="tracklistEditor" :release-id="release.id" :source-ids="originalMasters.map(a => a.id)" :release-title="release.title" :artist-name="props.name" :draft-version="release.draft_version" :disabled="busy || draftDirty" @saved="version => { if (release) release.draft_version = version; readinessRevision++ }" />
           <MasteringPanel :key="'mastering-' + release.id" :release-id="release.id" :sources="originalMasters" :disabled="busy" @approved="masterApproved" />
           <WorkspaceAi :key="'ai-' + release.id" :release-id="release.id" />
@@ -797,12 +829,9 @@ onBeforeUnmount(() => {
           </p>
         </section>
         <div v-if="release" class="promotion">
-          <JackpotMaterials :key="'materials-' + release.id" :release-id="release.id" :title="release.title"
-            :assets="assets" :max-bytes="uploadMaxBytes" :disabled="busy" :editing="!!jackpot?.isDirty()"
-            :refresh="() => refreshAssets(release!.id, epoch)" />
-          <JackpotEditor ref="jackpot" id="release-jackpot" :key="'jackpot-'+release.id"
+          <JackpotEditor ref="jackpot" @play="gallery?.pause()" id="release-jackpot" :key="'jackpot-'+release.id"
             :release-id="release.id" :title="release.title" :master-id="master" :cover-id="cover"
-            :assets="assets" @refresh-assets="refreshAssets(release.id,epoch)" :projects="projects" :disabled="busy" :rendering="rendering" :refresh="refreshRenders" />
+            :assets="assets" @refresh-assets="refreshAssets(release.id,epoch)" :projects="projects" :disabled="busy || !!materials?.pending" :rendering="rendering" :refresh="refreshRenders" />
           <HubPanel
             :request-error="requestError"
             id="release-hub"
@@ -816,6 +845,11 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped>
+header.compact{align-items:center;padding-bottom:14px;margin-bottom:20px;border-bottom:1px solid var(--border)}
+header.compact h1{font-size:26px;margin:0}
+header.compact .eyebrow{display:none}
+header.compact a{font-size:13px}
+#release-library{scroll-margin-top:16px}
 .promotion {grid-column:1/-1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
 .workspace .content {
   min-width: 0;
@@ -1101,17 +1135,20 @@ button:disabled {
 }
 @media (max-width: 900px) {
   .workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0,1fr);
   }
   aside {
     height: auto;
     position: static;
     flex-direction: row;
     align-items: center;
-    flex-wrap: wrap;
-    padding: 16px;
+    flex-wrap: nowrap;
+    overflow-x:auto;
+    white-space:nowrap;
+    padding: 10px 16px;
   }
   .brand {
+    font-size:30px;
     margin: 0 auto 0 0;
   }
   .rail-label,
@@ -1123,10 +1160,13 @@ button:disabled {
     margin: 0;
   }
   .grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0,1fr);
   }
 }
 @media (max-width: 500px) {
+  header.compact{justify-content:flex-end;margin-bottom:10px;padding-bottom:10px}
+  header.compact>div{display:none}
+  header.compact a{padding:6px 10px}
   header {
     flex-wrap: wrap;
   }

@@ -8,7 +8,10 @@ import Artist from './Artist.vue';
 import { defaults, colors, mainRelease, storeLink, theme, type ArtistSite } from '../lib/artist';
 import { request } from '../lib/session';
 
-const props = defineProps<ArtistSite & { url: string | null }>();
+import type { SiteLayout, Block, Product } from '@/lib/siteBuilder';
+const props = defineProps<ArtistSite & { url: string | null; site?: ArtistSite & {
+  layout: SiteLayout; blocks: Block[]; products: Product[];
+} }>();
 const saved = ref(props.profile);
 const savedDesign = ref({ ...defaults, ...props.design });
 const design = ref({ ...savedDesign.value });
@@ -97,6 +100,7 @@ async function change(action: 'save' | 'publish' | 'unpublish') {
   <main class="editor">
     <header>
       <a href="/workspace"><ArrowLeft :size="18" /> {{ tr('Workspace', 'Spațiu de lucru', 'Espacio de trabajo', 'Espace de travail') }}</a>
+      <a href="/workspace/site"><Globe :size="18" /> Site builder</a>
       <LanguagePicker v-if="!showing" />
       <button class="secondary" :disabled="!profile.name || busy" @click="openPreview"><Eye :size="18" /> {{ tr('Preview', 'Previzualizare', 'Vista previa', 'Aperçu') }}</button>
     </header>
@@ -114,6 +118,8 @@ async function change(action: 'save' | 'publish' | 'unpublish') {
         <p class="counter">{{ bio.length }} / 1200</p>
         <fieldset :disabled="busy">
           <legend>{{ tr('Art direction','Direcție vizuală','Dirección visual','Direction artistique') }}</legend>
+          <a v-if="site" href="/workspace/site">Site builder <ArrowUpRight :size="16" /></a>
+          <template v-else>
           <div class="sample" :style="theme(selected?.identity,design)">
             <b>{{ profile.name || 'Sleeve' }}</b><span>{{ selected?.title }}</span>
           </div>
@@ -136,6 +142,7 @@ async function change(action: 'save' | 'publish' | 'unpublish') {
             <select v-model="design.layout"><option value="music">{{ tr('Music','Muzică','Música','Musique') }}</option><option value="tour">{{ tr('Shows','Concerte','Conciertos','Concerts') }}</option><option value="bio">{{ tr('Bio','Biografie','Biografía','Biographie') }}</option></select>
           </label>
           <label class="consent"><input type="checkbox" v-model="design.popup" />{{ tr('Release pop-up · once per session','Anunț lansare · o dată pe sesiune','Anuncio de lanzamiento · una vez por sesión','Annonce de sortie · une fois par session') }}</label>
+          </template>
           <label>{{ tr('Merch link','Link magazin','Enlace de tienda','Lien boutique') }}
             <input type="url" v-model.trim="design.shop" placeholder="https://artist.bandcamp.com/merch" maxlength="300" :aria-invalid="shopError" />
           </label>
@@ -174,7 +181,8 @@ async function change(action: 'save' | 'publish' | 'unpublish') {
           : tr('Website preview', 'Previzualizarea site-ului', 'Vista previa del sitio web', 'Aperçu du site') }}</b>
         <button autofocus class="secondary" @click="preview?.close()"><X :size="18" /> {{ tr('Close', 'Închide', 'Cerrar', 'Fermer') }}</button>
       </div>
-      <Artist v-if="showing" :design="design" preview :profile="profile" :releases="releases" :events="events" />
+      <Artist v-if="showing && site" v-bind="site" :design="design" preview :profile="profile" :city-url="null" />
+      <Artist v-else-if="showing" :design="design" preview :profile="profile" :releases="releases" :events="events" />
     </dialog>
   </main>
 </template>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\MockSubscription;
+use App\Services\DistributionAllowance;
 use App\Services\SubscriptionPlans;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -16,6 +17,7 @@ final class SubscriptionController extends Controller
             'catalog' => SubscriptionPlans::catalog(),
             'subscription' => $subscription->summary($request->user()->id),
             'history' => $subscription->history($request->user()->id),
+            'distribution' => app(DistributionAllowance::class)->terms($request->user()->id),
         ])->toResponse($request)->header('Cache-Control', 'private, no-store');
     }
 

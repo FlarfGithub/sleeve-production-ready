@@ -59,10 +59,12 @@ ASS;
                 // Keep fast phrases intact. Sidecars always contain the complete cue.
                 $words = preg_split('/\s+/u', trim($row['text']));
                 $duration = $row['endMs'] - $row['startMs'];
-                if ($duration >= count($words) * 200) {
+                $offsets = $row['wordOffsetsMs'] ?? null;
+                if ($offsets || $duration >= count($words) * 200) {
+                    if ($offsets) $offsets[] = $duration;
                     foreach ($words as $index => $word) {
-                        $start = self::clock($row['startMs'] + intdiv($index * $duration, count($words)), 'ass');
-                        $end = self::clock($row['startMs'] + intdiv(($index+1) * $duration, count($words)), 'ass');
+                        $start = self::clock($row['startMs'] + ($offsets[$index] ?? intdiv($index * $duration, count($words))), 'ass');
+                        $end = self::clock($row['startMs'] + ($offsets[$index+1] ?? intdiv(($index+1) * $duration, count($words))), 'ass');
                         $y = $positions[$seq['position']];
                         $phrase = implode(' ', array_slice($words, 0, $index + 1));
                         $file .= "Dialogue: 0,$start,$end,clean,,0,0,0,,{\\pos($x,$y)}$phrase\n";

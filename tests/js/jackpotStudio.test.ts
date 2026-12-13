@@ -1,11 +1,48 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { moveCaption } from '../../resources/js/lib/jackpotStudio.ts';
+import { socialIdeas, moveCaption } from '../../resources/js/lib/jackpotStudio.ts';
 import { asDraft, asEdit, automaticEdit, concepts, defaultSequence, diaryShots, displayCaption, filmShots, proposalEdit, type StudioEdit } from '../../resources/js/lib/jackpotStudio.ts';
 
 const base:StudioEdit={master:1,cover:2,zoom:100,layout:'inset',palette:'ink',cue:0,sequence:defaultSequence()};
 const music={id:3,role:'music_video',duration_ms:13000};
 const bts={id:4,role:'bts',duration_ms:4100};
+
+const sources=[{id:1,role:'master',duration_ms:22000},{id:2,role:'cover',duration_ms:null}];
+const labels={cta:'Ascultă acum',early_demo:'Prima înregistrare',stem:'Pistă',instrumental:'Instrumental',master:'Master'};
+const selected={master:1,cover:2,revision:8};
+
+test('the landing waits for the exact approved media and never silently substitutes other assets',()=>{
+ const ideas=(items:typeof sources)=>socialIdeas(items,selected,'Titlu',labels,5000);
+ assert.deepEqual(ideas([]),[]);
+ assert.deepEqual(ideas([sources[0]]),[]);
+ assert.deepEqual(ideas([sources[1],{...sources[0],id:51}]),[]);
+ assert.deepEqual(ideas([sources[1],{...sources[0],duration_ms:14999}]),[]);
+ const cards=ideas(sources);
+ assert.deepEqual(cards.map(i=>i.edit.sequence.placement),['Reels','TikTok','Shorts']);
+ assert.deepEqual(cards.map(i=>i.edit.cue),[0,0,5]);
+ assert.deepEqual(cards.map(i=>i.kind),['cover','title','story']);
+ assert.equal(cards[1].edit.sequence.captions[0].text,'Titlu');
+ for(const {edit,variant} of cards){
+   assert.equal(edit.sequence.revision,8);
+   assert.deepEqual(asEdit(asDraft(edit,variant)),edit);
+   assert.equal(edit.sequence.copy,'Titlu · Ascultă acum');
+ }
+ assert.equal(socialIdeas(sources,selected,'Bad{title}',labels,8000)[2].variant,'C');
+ assert.equal(socialIdeas(sources,selected,'Title',labels,8000)[2].edit.cue,0);
+});
+
+test('personal material changes the opening without borrowing speech or shots from another idea',()=>{
+ const demo={id:5,role:'early_demo',duration_ms:3400};
+ const media=[...sources,demo,bts,{...music,duration_ms:6100}];
+ const ideas=socialIdeas(media,selected,'Title',labels);
+ assert.deepEqual(ideas.map(i=>i.kind),['montage','video','early_demo']);
+ assert.deepEqual(ideas.map(i=>i.sources.map(a=>a.id)),[[1,2,4],[1,2,3],[1,2,5]]);
+ assert.deepEqual(ideas[1].edit.sequence.shots.map(s=>s.sourceInMs),[0,3000]);
+ assert.deepEqual(ideas[2].edit.sequence.captions.map(c=>c.text),['Prima înregistrare','Master']);
+ assert.equal(ideas[2].edit.sequence.intro?.assetId,5);
+ assert.deepEqual(socialIdeas(media.slice(0,3),selected,'Title',labels).map(i=>i.kind),['cover','title','early_demo']);
+ assert.deepEqual(concepts([{...demo,duration_ms:2999}],'Title'),['cover','title','story']);
+});
 
 test('dragging keeps duration and respects both neighbors and the fixed end card',()=>{
  const cues=[
@@ -23,7 +60,7 @@ test('dragging keeps duration and respects both neighbors and the fixed end card
 test('three local directions use distinct eligible sources, with complete artwork fallback',()=>{
  assert.deepEqual(concepts([],'Ora de aur'),['cover','title','story']);
  assert.deepEqual(concepts([],'a'.repeat(43)),['cover','story','framed']);
- assert.deepEqual(concepts([music,bts,{id:5,role:'voice_note',duration_ms:3500}],'Track'),['cover','voice_note','montage']);
+ assert.deepEqual(concepts([music,bts,{id:5,role:'voice_note',duration_ms:3500}],'Track'),['voice_note','montage','video']);
  assert.deepEqual(diaryShots([bts,{...bts,id:6,duration_ms:6500}]).map(s=>[s.assetId,s.sourceInMs]),[[4,0],[6,0],[6,3000]]);
  const take=automaticEdit(base,'video',[music],'');
  assert.deepEqual(take.sequence.shots.map(s=>s.sourceInMs),[0,3000,6000,9000]);

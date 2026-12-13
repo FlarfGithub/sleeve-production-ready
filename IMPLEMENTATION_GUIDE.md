@@ -15,7 +15,7 @@ Acest document descrie implementarea completă a platformei Sleeve, integrând:
 
 ### Backend Stack
 - **Framework**: Laravel 13.17 (PHP 8.3+)
-- **Database**: PostgreSQL 17 / SQLite (dev)
+- **Database**: SQLite
 - **Queue**: Redis + Laravel Queue
 - **Storage**: MinIO (S3-compatible)
 - **Authentication**: Laravel Sanctum + 2FA
@@ -603,7 +603,7 @@ cp .env.example .env
 php artisan key:generate
 
 # 4. Configure .env
-# - Database (PostgreSQL)
+# - Database (SQLite)
 # - Redis (queue + cache)
 # - MinIO / S3 (storage)
 # - Mail (SMTP)
@@ -655,7 +655,7 @@ pnpm build
 - Ubuntu 22.04 LTS / 24.04 LTS
 - PHP 8.3-FPM
 - Nginx 1.24+
-- PostgreSQL 17
+- SQLite
 - Redis 7.2+
 - Supervisor (queue workers)
 

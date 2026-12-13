@@ -2,7 +2,7 @@
 
 > Product and provider research, not a list of released features. Model names, costs and proposed routes are not runtime configuration. See the [current feature and integration guide](../docs/integrations.md) and [setup](../QUICK_START.md).
 
-The current Hackstage master plan (Laravel, Inertia, Vue 3, PostgreSQL, local storage, FFmpeg) governs the build. The earlier Studio plan supplies product detail where compatible. Both apps share the artist identity and approved release; they have distinct workflows for artists and fans.
+The current Hackstage master plan (Laravel, Inertia, Vue 3, SQLite, local storage, FFmpeg) governs the build. The earlier Studio plan supplies product detail where compatible. Both apps share the artist identity and approved release; they have distinct workflows for artists and fans.
 
 ## Product map
 
@@ -16,7 +16,7 @@ The current Hackstage master plan (Laravel, Inertia, Vue 3, PostgreSQL, local st
 ## Master-plan stack and shared domain
 
 - **Frontend:** Vue 3 + TypeScript + Tailwind, Vite, Inertia; WaveSurfer.js for audio and planned vue-konva for layered artwork/merch. A fixture-backed demo and Laravel API adapter use one shared contract. No server dependency for the standalone frontend.
-- **Backend:** Laravel + Inertia, PostgreSQL 17 with JSONB for structured creative data, local filesystem storage for source media and exports, native FFmpeg/ffprobe and Laravel queue workers. SQLite is the local lightweight development and test fallback, with PostgreSQL the integration target. Docker Compose manages PostgreSQL only.
+- **Backend:** Laravel and Inertia, SQLite, private local media, FFmpeg/ffprobe and queue workers. Docker Compose is optional for email tests with Mailpit.
 - **AI adapters:** text/hooks, audio transcription (e.g. Whisper), and mask-aware image editing. Provider credentials stay server-side; use local fixtures/cached results when offline. Protect source media and approved revisions; render candidates without replacing originals.
 - **Domain records:** `artists`, `releases`, `tracks`, `cover_designs`, `website_configs`, `merch_products`, `jackpot_videos`, `playlist_pitches`, `show_demands`, `events`, `ticket_tiers`, `tickets`. Extend with versioned release manifests, delivery histories, editable render timelines/jobs, attributed campaign events and reservation idempotency as features mature. `contracts/demo.json` is the current shared prototype fixture, not the complete production schema.
 - **Boundaries:** Studio owns release/media/campaign/site/merch workflows. Tickets owns event inventory, reservations and payouts. Artist and release identifiers, published assets, event availability and campaign attribution connect them. Private uploads, drafts, credentials and budgets must never leak into public routes. Keep validated public projections separate from private artist data as the API grows.
@@ -35,14 +35,14 @@ Preserve the two-variant A/B demonstration from the current master; a third inde
 
 ### Ticket funding semantics
 
-The master PDF defines confirmation against gross reserved revenue. The current fixture therefore starts at €940 of a €1,000 target and confirms after one €60 VIP reservation. The illustrative 5% platform fee makes net artist receipts €950 and the balance after €1,000 costs −€50. Display gross funding, fees, net proceeds and actual cost coverage separately. The older plan's net contribution break-even model (including processing and perk costs) is a production refinement: configure a sufficient gross target or implement a net threshold explicitly before claiming the concert covers its costs. Never present the demo's €1,000 gross as €1,000 net or call simulated reservations paid tickets. A recommended next seed adjustment is fixed venue costs of €950 with the existing €1,000 gross target if the 5% fee is the only deduction; before VIP, €940 gross gives €893 net, and the €60 VIP adds €57 net to reach €950. This requires a coordinated backend/mock/fixture/UI/test change and has not been implemented.
+[Sleeve Tickets](tickets.md) applies the net contribution formula from pages 29 and 30. The local `/tickets/demo` example adds 110 RON after deductions to 900 RON in prior contributions against 1,000 RON in costs. The historical `/demo` fixture is a separate EUR scenario.
 
 ## Two-developer workflow and acceptance
 
 | Developer | Owns | Independent acceptance |
 | --- | --- | --- |
-| Frontend | `frontend/` | Four screens open in mock mode offline; use representative data, playable local sample media, loading/error states and a responsive fan journey. Build a static preview with no Laravel/PostgreSQL dependency. |
-| Backend | `backend/`, `compose.yaml` | Validate API and persistence via HTTP/feature tests with no Vue build. Manage storage, media jobs, AI adapters, release revisions, attribution, event inventory and transactions. Integrate with PostgreSQL and local filesystem storage; keep SQLite test fallback. |
+| Frontend | `frontend/` | Four screens open in mock mode offline; use representative data, playable local sample media, loading/error states and a responsive fan journey. Build a static preview with no Laravel/SQLite dependency. |
+| Backend | `backend/`, `compose.yaml` | Validate API and persistence via HTTP/feature tests with no Vue build. Manage storage, media jobs, AI adapters, release revisions, attribution, event inventory and transactions. Use SQLite and local storage. |
 | Shared | `contracts/` | Agree field names, IDs, money semantics, status transitions and errors before implementing changes. Extend fixture, frontend adapter and backend tests together. Never silently change a field's meaning. |
 
 Integration checkpoint: approve both cover routes → publish demo release → show playable A/B clips → change an opening and export MP4 → follow a tagged link to the public Hub → request a city or reserve the final VIP place → verify attribution, capacity, fees, confirmed status and persistence after refresh. Test failed render recovery, repeated publish/reservation and concurrent checkout; frontend mock should match actual API behavior for completed features.

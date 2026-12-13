@@ -6,8 +6,10 @@ import { normalize, stopsFor, type Concert, type Point, type Stop } from '@/lib/
 import { createCamera, jumpDuration } from '@/lib/ticketCamera';
 import type { createTerrain } from '@/lib/ticketTerrain';
 
-const props = defineProps<{ concerts: Concert[] }>();
+const props = defineProps<{ concerts: Concert[]; preview?: boolean }>();
+const emit = defineEmits<{ preview: [] }>();
 const stops = stopsFor(props.concerts);
+const byPoint = new Map(stops.map(stop => [stop.point.join(), stop]));
 const canvas = ref<HTMLCanvasElement>();
 const detail = ref<HTMLElement>();
 const panel = ref<HTMLElement>();
@@ -26,7 +28,8 @@ const selected = shallowRef<Stop | null>(null);
 const here = shallowRef<Stop | null>(null);
 const visited = ref(new Set<string>());
 const query = computed(() => normalize(search.value.trim()));
-const matches = computed(() => (selected.value?.concerts ?? props.concerts).filter(c =>
+const matches = computed(() => props.concerts.filter(c =>
+  (!selected.value || (c.point && byPoint.get(c.point.join()) === selected.value)) &&
   (!availableOnly.value || c.available>0) && normalize([c.title,c.venue,c.artist,c.city].join(' ')).includes(query.value)));
 const cities = computed(() => stops.filter(s => normalize(s.name).includes(query.value)));
 const dates = computed(() => new Intl.DateTimeFormat(locale.value, {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}));
@@ -34,9 +37,12 @@ let globe: ReturnType<typeof createCamera> | undefined;
 let terrain: ReturnType<typeof createTerrain> | undefined;
 let generation = 0;
 let lastPoint = stops[0].point;
+let previousOverview: 'world' | 'flat' = 'world';
+const zoomLevels = { world: 1, flat: 1 };
 function center() { return terrain?.center() ?? globe?.center() ?? lastPoint; }
 function reset() {
   generation++;
+  if (globe && (mode.value === 'world' || mode.value === 'flat')) zoomLevels[mode.value] = globe.zoom();
   globe?.dispose(); globe = undefined;
   terrain?.dispose(); terrain = undefined;
   panel.value?.classList.remove('walking');
@@ -53,8 +59,11 @@ async function show(view: typeof mode.value, point = center()) {
   loading.value = true;
   function unavailable() {
     if (generation !== id) return;
-    if (view !== 'flat') {
-      void show('flat',point);
+    if (view === 'region' || view === 'city') {
+      void show(previousOverview, lastPoint);
+      offline.value = true;
+    } else if (view === 'world') {
+      void show('flat',center());
       offline.value = true;
     } else {
       failed.value = true;
@@ -66,9 +75,10 @@ async function show(view: typeof mode.value, point = center()) {
     if (id !== generation || !panel.value) return;
     const pins = Array.from(panel.value.querySelectorAll<HTMLElement>('.pin'));
     if (view === 'world' || view === 'flat') {
+      previousOverview = view;
       const { createRenderer } = view==='flat' ? await import('@/lib/ticketFlat') : await import('@/lib/ticketSphere');
       if (generation !== id || !canvas.value) return;
-      globe = createCamera(canvas.value, stops, pins, arrive, unavailable, lite, p => void show('region',p), point, view==='flat', createRenderer);
+      globe = createCamera(canvas.value, stops, pins, arrive, unavailable, lite, point, view==='flat', createRenderer, zoomLevels[view]);
       loading.value = false;
     } else {
       const { createTerrain } = await import('@/lib/ticketTerrain');
@@ -87,7 +97,9 @@ function zoom(delta:number) {
 watch([selected, search, availableOnly], () => results.value?.scrollTo(0,0));
 
 function switchView(view: typeof mode.value) {
-  try { localStorage.setItem('sleeve.tickets.flat',String(view==='flat')); } catch { /* optional preference */ }
+  if (view==='flat' || view==='world') {
+    try { localStorage.setItem('sleeve.tickets.flat',String(view==='flat')); } catch { /* optional preference */ }
+  }
   void show(view, view==='city' ? here.value?.point ?? center() : center());
 }
 let tap: PointerEvent | null = null;
@@ -190,7 +202,7 @@ onBeforeUnmount(reset);
       <button v-if="here" class="location" @click="visit(here)"><LocateFixed :size="17"/>{{ here.name }} <span v-if="here.concerts.length">{{ here.concerts.length }} ♫</span></button>
     </section>
     <section class="directory">
-      <div class="eyeline"><Music2 :size="16"/> SLEEVE TICKETS</div>
+      <div class="eyeline"><Music2 :size="16"/> SLEEVE TICKETS{{ preview?' / DEMO':'' }}</div>
       <h1>{{ tr('Concert map','Harta concertelor','Mapa de conciertos','Carte des concerts') }}</h1>
       <div class="lookup"><Search :size="18"/><input type="search" v-model="search" @input="selected = null"
         :placeholder="tr('Artist, city or venue','Artist, oraș sau sală','Artista, ciudad o sala','Artiste, ville ou salle')" />
@@ -204,11 +216,16 @@ onBeforeUnmount(reset);
       <div class="results" ref="results">
         <article v-for="concert in matches" :key="concert.url">
           <time :datetime="concert.date">{{ dates.format(new Date(concert.date)) }}</time>
-          <a :href="concert.url">{{ concert.title }} <ArrowUpRight :size="18"/></a>
+          <a :href="concert.url" @click="preview && ($event.preventDefault(), emit('preview'))">{{ concert.title }} <ArrowUpRight :size="18"/></a>
           <p>{{ concert.artist }} · {{ concert.venue }}</p>
-          <button v-if="concert.point && !failed" @click="visit(stops.find(s=>s.concerts.includes(concert))!)"><MapPin :size="15"/>{{ concert.city }}</button>
+          <button v-if="concert.point && !failed" @click="visit(byPoint.get(concert.point.join())!)"><MapPin :size="15"/>{{ concert.city }}</button>
           <p v-else>{{ concert.city }}</p>
-          <small>{{ concert.available ? `${concert.available} ${tr('places left','locuri disponibile','plazas libres','places disponibles')}` : tr('Full','Locuri epuizate','Completo','Complet') }}</small>
+          <small>
+            {{ concert.free ? tr('Free','Gratuit','Gratis','Gratuit') : concert.proposed ? tr('Proposed','Propus','Propuesto','Proposé') : tr('Confirmed','Confirmat','Confirmado','Confirmé') }}
+            <template v-if="concert.from_minor"> · {{ tr('from','de la','desde','dès') }} {{ (concert.from_minor / 100).toLocaleString(locale) }} {{ concert.currency }}</template>
+            · {{ concert.available ? concert.available + ' ' + (concert.available===1 ? tr('place left','loc disponibil','plaza disponible','place disponible') : tr('places left','locuri disponibile','plazas disponibles','places disponibles')) : tr('Unavailable','Indisponibil','No disponible','Indisponible') }}
+          </small>
+          <button v-if="preview" class="vip" @click="emit('preview')"><Ticket :size="18"/> {{ !concert.available ? tr('My demo pass','Biletul meu demo','Mi entrada demo','Mon billet démo') : tr('Last VIP ticket','Ultimul bilet VIP','Última entrada VIP','Dernière place VIP') }} <ArrowUpRight :size="16"/></button>
         </article>
         <p v-if="!matches.length" role="status">{{ query || availableOnly ? tr('No matching concerts.','Niciun concert găsit.','Sin resultados.','Aucun résultat.') : tr('No concerts announced yet.','Încă nu sunt concerte anunțate.','Todavía no hay conciertos anunciados.','Aucun concert annoncé pour le moment.') }}</p>
         <template v-if="cities.length && !failed">
@@ -226,7 +243,9 @@ onBeforeUnmount(reset);
 </template>
 
 <style scoped>
-.atlas {display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,32%);min-height:640px;height:calc(100svh - 81px);background:#050d20;letter-spacing:0;--gold:#ffd36f}
+.vip {background:#ffda76;color:#151e2b;padding:11px 18px;border-radius:6px;font-weight:800;margin-top:12px}
+button.vip:hover {background:#ffe4a1;color:#131922}
+.atlas {display:grid;color:#f5f9ff;grid-template-columns:minmax(0,1fr) minmax(340px,32%);min-height:640px;height:calc(100svh - 68px);background:#050d20;letter-spacing:0;--gold:#ffd36f}
 .space {position:relative;isolation:isolate;overflow:hidden;background-image:radial-gradient(circle at 15px 35px,#ffffff82 .7px,transparent 1px),radial-gradient(circle at 70px 51px,#96caff70 1px,transparent 1.3px);background-size:97px 135px,167px 93px}
 canvas {width:100%;height:100%;display:block;touch-action:none;cursor:grab;position:absolute;inset:0;filter:drop-shadow(0 0 17px #418dff66)}
 canvas:active {cursor:grabbing}
@@ -297,6 +316,6 @@ button:hover,article a:hover {color:var(--gold)}
 .credit a {text-decoration:underline}
 .fallback {display:block;height:auto}
 .fallback .directory {max-width:900px;margin:auto}
-@media(max-width:820px){.atlas{display:block;height:auto;min-height:0}.space{height:clamp(360px,52svh,530px)}.directory{padding:22px 20px;min-height:420px}.results{max-height:450px;flex:auto}.tools{right:8px;bottom:8px}.score{left:8px;top:8px;font-size:11px;padding:7px 9px}.location{bottom:8px;font-size:12px}h1{font-size:26px;margin:6px 0 14px}}
+@media(max-width:820px){.atlas{display:block;height:auto;min-height:0}.space{height:clamp(325px,44svh,530px)}.directory{padding:22px 20px;min-height:420px}.results{max-height:450px;flex:auto}.tools{right:8px;bottom:8px}.score{left:8px;top:8px;font-size:11px;padding:7px 9px}.location{bottom:8px;font-size:12px}h1{font-size:26px;margin:6px 0 14px}}
 @media(max-width:820px){.tools.scales{top:8px}.tools button{width:42px;height:42px}.score span{display:none}.score{height:44px}.location {max-width:calc(100% - 124px)}.directory{padding-top:18px}}
 </style>

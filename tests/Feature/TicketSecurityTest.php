@@ -17,6 +17,7 @@ final class TicketSecurityTest extends TestCase
     public function test_map_only_lists_upcoming_public_tickets_and_keeps_unknown_cities_searchable(): void
     {
         $this->actingAs(User::factory()->create());
+        $this->putJson('/api/v1/artist', ['name' => 'Sleeve Artist', 'bio' => null])->assertOk();
         $payload = ['title' => 'Live', 'venue' => 'The Stage', 'date' => today()->toDateString(), 'capacity' => 2];
         foreach (['București', 'Unlisted Place', 'Paris', 'Madrid', 'Berlin'] as $city) {
             $id = $this->postJson('/api/v1/events', $payload + ['city' => $city])->assertCreated()->json('id');
@@ -42,7 +43,9 @@ final class TicketSecurityTest extends TestCase
         $payload = ['title' => 'A live show', 'city' => 'Bucharest', 'venue' => 'The Stage',
             'date' => now()->addWeek()->toDateString(), 'capacity' => 1];
         $this->postJson('/api/v1/events', $payload)->assertUnauthorized();
-        $id = $this->actingAs($owner)->postJson('/api/v1/events', $payload)->assertCreated()->json('id');
+        $this->actingAs($owner)->postJson('/api/v1/events', $payload)->assertForbidden();
+        $this->putJson('/api/v1/artist', ['name' => 'Sleeve Artist', 'bio' => null])->assertOk();
+        $id = $this->postJson('/api/v1/events', $payload)->assertCreated()->json('id');
         $this->getJson('/api/v1/events')->assertJsonCount(1, 'events')->assertJsonPath('events.0.status', 'draft');
         // RefreshDatabase may retain the fixture seeded by DemoTest in the suite.
         DB::table('artists')->whereNull('user_id')->where('slug', 'mira-vale')->update(['slug' => 'hidden-demo-fixture']);

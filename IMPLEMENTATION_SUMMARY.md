@@ -9,7 +9,7 @@
 ### ✅ What's Complete (100% Ready)
 
 **Core Backend (Full Stack):**
-- ✅ 9 database tables (all migrated on PostgreSQL)
+- ✅ 9 database tables
 - ✅ 9 services (Asset, Audio, Scene, Recipe, Timeline, Video, Gemini, Groq, Editorial)
 - ✅ 1 queue job (RenderVariantJob for async rendering)
 - ✅ 4 controllers (Asset, Jackpot, Job, Attribution)
@@ -17,7 +17,7 @@
 - ✅ Local filesystem storage (no external dependencies!)
 
 **Simplified Architecture:**
-- ✅ PostgreSQL only (via Docker - single service)
+- ✅ SQLite with private local storage
 - ✅ Local storage (storage/app/private/ - no MinIO!)
 - ✅ FFmpeg local rendering (fast, no cloud costs)
 - ✅ Provider integration (Gemini, Groq, fal with mock fallback)
@@ -31,12 +31,9 @@
 
 ## 🚀 QUICK START (10 Minutes Setup)
 
-### 1. Start PostgreSQL (1 min)
-```bash
-cd /home/flofy/sleeve
-docker compose up -d
-# Only PostgreSQL - MinIO removed!
-```
+### 1. Check SQLite
+
+Follow [Quick start](QUICK_START.md) from the project root. On an existing installation, run `php artisan migrate:status` before `php artisan migrate`.
 
 ### 2. Configure API Keys (5 min - Optional)
 ```bash
@@ -57,7 +54,7 @@ SLEEVE_AI_MODE=mock
 cd backend
 
 # Run migrations and seed demo data
-php artisan migrate:fresh --seed
+php artisan migrate
 
 # Fix storage permissions
 chmod -R 755 storage/
@@ -107,13 +104,11 @@ backend/storage/app/private/
 
 ### Morning Setup (09:00)
 ```bash
-# 1. Start PostgreSQL
-cd /home/flofy/sleeve
-docker compose up -d
+# 1. Check SQLite
+php artisan migrate:status
 
-# 2. Fresh database
-cd backend
-php artisan migrate:fresh --seed
+# 2. Apply outstanding migrations
+php artisan migrate
 
 # 3. Start services
 php artisan serve &
@@ -156,7 +151,7 @@ curl http://127.0.0.1:8000/api/v1/jackpot/1
 ```
 
 ### Pre-Demo Checks (09:50)
-- [ ] PostgreSQL running: `docker compose ps`
+- [ ] SQLite migrations checked with `php artisan migrate:status`
 - [ ] Backend API: `curl http://127.0.0.1:8000/api/demo`
 - [ ] Queue worker: `ps aux | grep queue:work`
 - [ ] Test videos rendered and playable
@@ -167,7 +162,7 @@ curl http://127.0.0.1:8000/api/v1/jackpot/1
 ## 🔧 Technical Stack (Simplified)
 
 **Infrastructure:**
-- PostgreSQL 17 (Docker)
+- PDO SQLite
 - Laravel 13 (PHP 8.3+)
 - Local filesystem (storage/app/private/)
 - FFmpeg 8.0+ (native, local)
@@ -203,7 +198,7 @@ curl http://127.0.0.1:8000/api/v1/jackpot/1
 - ❌ Network storage configuration
 
 **SIMPLIFIED:**
-- ✅ Single Docker service (PostgreSQL only)
+- ✅ SQLite, no database container
 - ✅ Local filesystem storage
 - ✅ Faster setup (10 min vs 30 min)
 - ✅ No external storage dependencies
@@ -235,9 +230,7 @@ curl http://127.0.0.1:8000/api/v1/jackpot/1
 - **Improvement: 66% faster!**
 
 **Dependencies:**
-- Before: PostgreSQL + MinIO (2 Docker services)
-- Now: PostgreSQL only (1 Docker service)
-- **Reduction: 50% fewer services!**
+- SQLite with optional Mailpit.
 
 ---
 
@@ -311,8 +304,8 @@ ls -lh storage/app/private/assets/1/master/
 - [ ] Test end-to-end once
 
 ### Morning (13 Dec, 09:00)
-- [ ] `docker compose up -d`
-- [ ] `php artisan migrate:fresh --seed`
+- [ ] `php artisan migrate:status`
+- [ ] `php artisan migrate`
 - [ ] `php artisan serve &`
 - [ ] `php artisan queue:work &`
 - [ ] Upload test assets
@@ -333,7 +326,7 @@ ls -lh storage/app/private/assets/1/master/
 
 **Status:** ✅ COMPLETE & SIMPLIFIED  
 **Setup Time:** 10 minutes  
-**Dependencies:** PostgreSQL only  
+**Database** SQLite
 **Storage:** Local filesystem  
 **Complexity:** Minimal  
 **Reliability:** High  

@@ -1,3 +1,8 @@
+export type DistributionTerms = {
+  plan: string; month: string; resets: string; used: number; limit: number;
+  commissionBps: number; slot: number | null; allowed: boolean;
+};
+
 export type Distribution = {
   mode: 'simulated';
   status: 'draft' | 'queued' | 'needs_correction' | 'distributed';

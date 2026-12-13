@@ -2,11 +2,11 @@
 import {computed,ref,watch,onBeforeUnmount,nextTick} from 'vue';
 import {Pause, Play, Volume2,VolumeX, SkipBack, ShieldCheck, Music2,Clapperboard, Captions, Image as ImageIcon} from '@lucide/vue';
 import {frameAt,palettes} from '@/lib/jackpotEditor';
-import {boundaries,startAt,profiles,displayCaption,sampleLevels,shotAt,type Media,type StudioEdit,type Slot} from '@/lib/jackpotStudio';
+import {focusAt,boundaries,startAt,profiles,displayCaption,sampleLevels,shotAt,type Media,type StudioEdit,type Slot} from '@/lib/jackpotStudio';
 import {tr} from '@/lib/i18n';
-const props=defineProps<{edit:StudioEdit;assets:Media[];base:string;beats:number[];bins:number[];busy:string;title:string}>();
+const props=defineProps<{edit:StudioEdit;assets:Media[];base:string;beats:number[];bins:number[];busy:string;title:string;compact?:boolean}>();
 const variant=defineModel<'A'|'B'|'C'>('variant',{required:true});
-const emit=defineEmits<{select:[Slot|'end'];caption:[number];audio:[];move:[number,number,boolean]}>();
+const emit=defineEmits<{start:[];select:[Slot|'end'];caption:[number];audio:[];move:[number,number,boolean]}>();
 const seq=computed(()=>props.edit.sequence);
 const profile=computed(()=>profiles[seq.value.profile??'vertical']);
 const canvas=computed(()=>seq.value.profile==='canvas');
@@ -73,6 +73,7 @@ function tick(){
 }
 function toggle(){
  if(playing.value)return pause();
+ emit('start');
  if(!audio.value)return;
  issue.value='';playing.value=true;waiting.value=false;
  seek(elapsed.value>=14.99?0:elapsed.value);
@@ -118,36 +119,38 @@ defineExpose({seek,pause,toggle,elapsed});
 </script>
 
 <template>
- <div class="monitor">
+ <div class="monitor" :class="{compact}">
   <div class="stage">
-    <div class="overlayTools">
+    <div v-if="!compact" class="overlayTools">
       <strong v-if="canvas" class="safe">Spotify Canvas</strong><div v-else class="selector"><button v-for="name in (seq.batch?['A','B','C']:['A','B'])" :key="name" :aria-pressed="variant===name" :aria-label="'Preview '+name" @click="variant=name as 'A'|'B'|'C'">{{name}}</button></div>
       <label class="safe" v-if="profile.label==='9:16'"><ShieldCheck/><select v-model="guides" aria-label="Safe areas"><option value="off">{{tr('Guides','Ghidaje','Guías','Guides')}}</option><option>Reels</option><option>Shorts</option><option>TikTok</option></select></label>
     </div>
     <div class="screen" :class="seq.profile" :style="{'--ratio':profile.size[0]/profile.size[1],background:shot&&!still?'#000':palettes[edit.palette]}" @click="toggle">
       <img v-if="edit.cover && !shot" :key="edit.cover" :src="src(edit.cover)" :alt="title" @error="fail" :style="{objectFit:!canvas&&edit.layout==='fill'?'cover':'contain',transform:'scale('+motion.scale*(canvas?.8:edit.zoom/100*(edit.layout==='inset'?.8:1))+')'}"/>
       <img v-if="still" :src="src(still.id)" alt="" :style="{objectFit:'contain',transform:'scale('+(motion.scale*.8)+')'}"/>
-      <video v-else-if="shot" ref="movie" :key="movieSrc" :src="movieSrc" muted playsinline preload="auto" @loadedmetadata="layers(true)" @error="videoError" :style="{objectFit:shot.fit,objectPosition:shot.focus+'% center'}"/>
+      <video v-else-if="shot" ref="movie" :key="movieSrc" :src="movieSrc" muted playsinline :preload="compact?'metadata':'auto'" @loadedmetadata="layers(true)" @error="videoError" :style="{objectFit:shot.fit,objectPosition:focusAt(shot,localTime,profile.label==='9:16')+'% center'}"/>
       <div v-if="!edit.cover&&!shot" class="empty"><ImageIcon/>{{tr('Add artwork','Adaugă coperta','Añadir portada','Ajouter la pochette')}}</div>
       <div v-if="!canvas&&variant!=='A'&&elapsed<3" :class="['border-frame',{framed:variant==='C',footage:!!shot}]"></div>
       <div v-if="caption" :key="seq.style==='words'?'words':caption" :class="['subtitle',seq.style]" :style="{top:elapsed>=12?'70%':{top:'20%',middle:'50%',bottom:'70%'}[seq.position]}">{{caption}}</div>
-      <div v-if="guides!=='off'" :class="['guide',guides]"><span>{{guides}} · ~</span></div>
+      <div v-if="!compact&&guides!=='off'" :class="['guide',guides]"><span>{{guides}} · ~</span></div>
       <div v-if="busy" class="shimmer"><Clapperboard/>{{busy}}</div>
     </div>
-    <div class="source" v-if="edit.cover">{{still?still.role+' #'+still.id:shot?'Video #'+shot.assetId+' · '+offset.toFixed(2)+'s':'Cover #'+edit.cover}}<br/>{{elapsed<3?'Hook '+variant:elapsed<12?'Shared':'Outro'}}</div>
+    <div class="source" v-if="!compact&&edit.cover">{{still?still.role+' #'+still.id:shot?'Video #'+shot.assetId+' · '+offset.toFixed(2)+'s':'Cover #'+edit.cover}}<br/>{{elapsed<3?'Hook '+variant:elapsed<12?'Shared':'Outro'}}</div>
     <p v-if="issue" role="alert">{{issue}}</p>
-    <audio v-if="edit.master" :key="edit.master" ref="audio" :src="src(edit.master)" :muted="muted||canvas" preload="metadata" @error="fail" @loadedmetadata="seek(elapsed)" @waiting="waiting=true" @playing="waiting=false"/>
-    <audio v-if="!canvas&&seq.intro" :key="'i'+seq.intro.assetId" ref="intro" :src="src(seq.intro.assetId)" :muted="muted" preload="metadata" @error="fail"/>
+    <audio v-if="edit.master" :key="edit.master" ref="audio" :src="src(edit.master)" :muted="muted||canvas" :preload="compact?'none':'metadata'" @error="fail" @loadedmetadata="seek(elapsed)" @waiting="waiting=true" @playing="waiting=false"/>
+    <audio v-if="!canvas&&seq.intro" :key="'i'+seq.intro.assetId" ref="intro" :src="src(seq.intro.assetId)" :muted="muted" :preload="compact?'none':'metadata'" @error="fail"/>
   </div>
   <div class="transport">
-    <button title="Restart" aria-label="Restart" @click="seek(0)"><SkipBack/></button>
+    <button v-if="!compact" title="Restart" aria-label="Restart" @click="seek(0)"><SkipBack/></button>
     <button class="play" :title="playing?'Pause':'Play'" :disabled="!edit.master" :aria-label="playing?'Pause':'Play'" @click="toggle"><Pause v-if="playing"/><Play v-else/></button>
     <button v-if="!canvas" :title="muted?'Unmute':'Mute'" :aria-label="muted?'Unmute':'Mute'" @click="muted=!muted"><VolumeX v-if="muted"/><Volume2 v-else/></button>
-    <b>{{elapsed.toFixed(2)}} <span>/ {{canvas?'06.00':'15.00'}}</span></b>
-    <small>{{profile.label}} · 30 fps</small>
+    <input v-if="compact" type="range" min="0" max="15" step=".01" :aria-label="tr('Position','Poziție','Posición','Position')" :value="elapsed" @input="seek(($event.target as HTMLInputElement).valueAsNumber)"/>
+    <b v-if="compact">{{Math.floor(elapsed)}} / 15s</b>
+    <b v-else>{{elapsed.toFixed(2)}} <span>/ {{canvas?'06.00':'15.00'}}</span></b>
+    <small v-if="!compact">{{profile.label}} · 30 fps</small>
   </div>
   <input v-if="canvas" type="range" min="0" max="6" step=".01" aria-label="Canvas" :value="elapsed" @input="seek(($event.target as HTMLInputElement).valueAsNumber)"/>
-  <div v-else class="timeline">
+  <div v-else-if="!compact" class="timeline">
     <div class="row"><Clapperboard/><div class="tracks">
       <i class="beat" v-for="ms in beats" :key="ms" :style="{left:ms/150+'%'}"></i><div class="scale" :style="columns"><span v-for="i in times.slice(0,5)" :key="i">{{+i.toFixed(2)}}s</span></div>
       <input type="range" min="0" max="15" step=".01" aria-label="Scrub timeline" :value="elapsed" @input="seek(($event.target as HTMLInputElement).valueAsNumber)"/>
@@ -216,4 +219,13 @@ button.wave{gap:1px;height:34px;background:color-mix(in srgb,#14af98 20%,var(--c
 .wave i{flex:1;background:#14af98;opacity:.6}
 .wave b{position:absolute;left:5px;font-size:10px;background:color-mix(in srgb,var(--card) 86%,transparent);padding:2px 6px;border-radius:4px}
 @container(max-width:515px){.overlayTools{inset:6px 7px auto}.screen{height:min(calc(100cqh - 62px),calc(87cqw / var(--ratio)));margin-top:37px}.source{display:none}.transport small,.cuts small{display:none}.cuts button{font-size:10px;white-space:nowrap}.timeline{padding-inline:9px}}
+.monitor.compact{display:flex;flex-direction:column}
+.compact .stage{height:254px;border-radius:8px 8px 0 0}
+.compact .screen{height:min(100cqh,177.77cqw);margin:0;box-shadow:0 2px 12px #0f172a1a}
+.compact .transport{padding:7px 12px;gap:8px;background:var(--card);border:0;border-bottom:1px solid var(--border)}
+.compact .transport button{display:grid;place-items:center;cursor:pointer;width:35px;height:35px;flex:none}
+.compact .transport input{width:0;min-width:0;flex:1;accent-color:var(--primary);cursor:pointer}
+.compact .transport b{font-size:11px;min-width:44px;text-align:right;margin:0}
+.compact .transport svg{width:17px;height:17px}
+.compact .stage p{margin:6px;max-width:95%;color:var(--foreground)}
 </style>

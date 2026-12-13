@@ -122,5 +122,16 @@ final class ReleaseIntakeTest extends TestCase
         $this->postJson($path, $body + ['title' => 'Different title'])->assertConflict();
         $this->assertDatabaseCount('distribution_revisions', 1);
         $this->assertDatabaseCount('distribution_destinations', 2);
+        $this->assertDatabaseCount('mock_distribution_slots', 1);
+        $this->getJson($path)->assertJsonPath('terms.used', 1)->assertJsonPath('terms.limit', 1);
+        $this->postJson("$path/apple_music/resubmit", ['title' => 'Corrected', 'artwork_approved' => true])->assertOk();
+        $this->assertDatabaseCount('mock_distribution_slots', 1);
+        $slot = DB::table('mock_distribution_slots')->value('id');
+        $report = ['slot' => $slot, 'platform' => 'spotify', 'grossCents' => 10000, 'plan' => 'Free',
+            'month' => now('UTC')->startOfMonth()->toDateString(), 'confirm' => true];
+        $this->postJson('/api/workspace/royalties/reports', $report)->assertNotFound();
+        $this->postJson("$path/spotify/advance")->assertOk();
+        $this->postJson('/api/workspace/royalties/reports', $report)->assertCreated()->assertJsonPath('balance.available', 8000);
+        $this->postJson('/api/workspace/royalties/reports', ['platform' => 'apple_music'] + $report)->assertNotFound();
     }
 }

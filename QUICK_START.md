@@ -4,7 +4,7 @@ Pentru o instalare existentă, păstrează `.env` și `APP_KEY`. Nu rula `compos
 
 ## 1. Pregătire
 
-Ai nevoie de PHP 8.3+, Composer, PDO pentru baza aleasă, GD, fileinfo, Node 24+, pnpm 12, FFmpeg și FFprobe. Pentru un checkout nou fără `.env`, folosește `composer setup` o singură dată pentru SQLite și datele demo. Nu folosi comanda pentru a actualiza PostgreSQL.
+Ai nevoie de PHP 8.3+, Composer, PDO SQLite, GD, fileinfo, Node 24+, pnpm 12, FFmpeg și FFprobe. Pentru un checkout nou fără `.env`, folosește `composer setup` o singură dată pentru SQLite și datele demo.
 
 ```sh
 composer install
@@ -14,7 +14,7 @@ php artisan migrate:status
 php artisan migrate --pretend
 ```
 
-Verifică baza selectată și fă backup înainte de modificări. Pentru PostgreSQL local, `docker compose up -d postgres` pornește doar serverul, nu schimbă conexiunea Laravel. După verificare, aplică migrările cu `php artisan migrate`. Pe o bază locală destinată demonstrației, `php artisan db:seed` adaugă datele Mira Vale. Nu reseta o bază existentă.
+Verifică baza selectată și fă backup înainte de modificări. Folosește `DB_CONNECTION=sqlite` cu fișierul implicit `database/database.sqlite`. După verificare, aplică migrările cu `php artisan migrate`. Pe o bază locală destinată demonstrației, `php artisan db:seed` adaugă datele Mira Vale. Nu reseta o bază existentă.
 
 ## 2. Pornire
 
@@ -30,12 +30,18 @@ Pentru fișiere mari folosește în locul comenzii de mai sus `composer dev:medi
 | --- | --- |
 | Site și cont web | `/`, `/register`, `/login`, `/workspace` |
 | [Abonamente simulate](docs/subscriptions.md), calculator AI și plată de test | `/pricing`, apoi `/workspace/subscription` |
-| Sleeve Tickets: glob 3D, săli și concerte publicate | `/tickets` |
+| Venituri muzicale, comisioane, extras CSV și retrageri simulate | `/workspace/royalties` |
+| [Sleeve Tickets](docs/tickets.md) cu glob 3D și concerte publicate | `/tickets` |
+| Concerte, buget, categorii de bilete și check-in | `/tickets/artist` |
+| Demo local cu Mira Vale, clipuri A/B și ultimul VIP | `/tickets/demo` |
 | Prezentare distribuție simulată | `/distribution`, apoi `/workspace/distribution` pentru utilizatorul conectat |
-| Evenimente gratuite | `/workspace/tickets` |
+| Evenimente gratuite | `/tickets/artist/free` |
 | Test local cu API și date fictive | `/demo` |
 | Album privat în cont | `/workspace/albums` |
-| Site-ul artistului | `/workspace/artist` |
+| [Site builder și merch](docs/site-builder.md) | `/workspace/site`, `/workspace/merch` |
+| [Playlist Pitcher și Sleeve Marketing AI](docs/promotion.md) | `/workspace/pitch`, `/workspace/marketing` |
+| Demo de promovare cu Mira Vale, fără cont, local | `/demo/pitch`, `/demo/marketing` |
+| Profil artist și retragere site | `/workspace/artist` |
 | Album în browser | `/album-demo` |
 | [Jackpot Studio](docs/jackpot-studio.md) cu montaj și export privat | `/workspace#release-jackpot` |
 | Două clipuri MP4 montate local | `/jackpot-demo` |
@@ -44,6 +50,8 @@ Pentru fișiere mari folosește în locul comenzii de mai sus `composer dev:medi
 Paginile `/demo`, `/album-demo` și `/jackpot-demo` sunt pentru mediul local sau de test. Separat, `pnpm dev` pornește numai interfața demonstrativă cu date în memorie, nu workspace-ul Laravel.
 
 Vezi [integrările și verificarea funcțiilor](docs/integrations.md) pentru email, hCaptcha, AI, fișiere și teste. [Ghidul de dezvoltare](docs/development.md) explică modurile frontend și contractul demonstrativ.
+
+Pentru expirarea automată a rezervărilor pornește `php artisan schedule:work` într-un terminal separat. Comanda `php artisan sleeve:shows-expire` face o singură verificare.
 
 Pe `/tickets`, trage de glob sau deplasează personajul cu săgețile ori WASD. Folosește rotița, două degete sau butoanele de zoom. Selectează globul, regiunea sau orașul din dreapta sus. Notele aurii indică orașe cu concerte. Alege un oraș pentru program și străzi 3D, apoi titlul concertului pentru rezervare. Pozițiile sunt centre de oraș, nu adresele sălilor. Detaliile regionale și urbane necesită conexiune la OpenFreeMap și AWS Terrain Tiles.
 

@@ -27,7 +27,7 @@ class SceneDetectionService
         $identity = ['asset_id' => $assetId, 'analysis_version' => $version];
         $read = function () use ($identity) {
             $raw = DB::table('asset_analyses')->where($identity)->value('shot_boundaries');
-            // PostgreSQL jsonb may reorder keys. Return the same shape as a fresh analysis.
+            // Return the same shape as a fresh analysis.
             return $raw === null ? null : array_map(
                 fn ($point) => ['time_ms'=>$point['time_ms'], 'score'=>$point['score']],
                 json_decode($raw, true, flags: JSON_THROW_ON_ERROR)
@@ -57,6 +57,22 @@ class SceneDetectionService
 
             return $scenes;
         });
+    }
+
+    /** Return the same bounded set for the storyboard and frame requests. */
+    public static function storyboard(array $scenes, int $durationMs, int $limit = 32): array
+    {
+        $points = [];
+        foreach ($scenes as $scene) {
+            $ms = $scene['time_ms'];
+            if ($ms + 3000 > $durationMs) break;
+            if (!$points || $ms - end($points) >= 650) $points[] = $ms;
+        }
+        $last = count($points) - 1;
+        if ($last < $limit) return $points;
+        if ($limit <= 1) return array_slice($points, 0, max(0,$limit));
+
+        return array_map(fn ($i) => $points[(int) round($last * $i / ($limit - 1))], range(0,$limit - 1));
     }
 
     /**

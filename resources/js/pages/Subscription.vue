@@ -7,9 +7,11 @@ import type { Catalog, Plan, Subscription, SubscriptionHistory } from '@/lib/sub
 import PlanPicker from '@/components/PlanPicker.vue';
 import UsageSandbox from '@/components/UsageSandbox.vue';
 import PlanHistory from '@/components/PlanHistory.vue';
+import type { DistributionTerms } from '@/lib/distribution';
 
-const props = defineProps<{ catalog: Catalog; subscription: Subscription; history: SubscriptionHistory }>();
+const props = defineProps<{ catalog: Catalog; subscription: Subscription; history: SubscriptionHistory; distribution: DistributionTerms }>();
 const account = ref(props.subscription);
+const activePlan = computed(() => props.catalog.plans.find(item => item.name === account.value.plan)!);
 const records = ref(props.history);
 const views = computed(() => [
   { key: 'plans', icon: Layers, label: tr('Plans', 'Planuri', 'Planes', 'Offres') },
@@ -86,6 +88,11 @@ async function confirm() {
         <label for="used">{{ tr('Used this month', 'Consum lunar', 'Consumo mensual', 'Consommation mensuelle') }} <b>{{ account.used }} / {{ account.limit }}</b></label>
         <progress id="used" :value="Math.min(account.used, account.limit)" :max="account.limit" />
       </div>
+      <a href="/workspace/royalties" class="royalties">
+        {{ tr('Distribution', 'Distribuție', 'Distribución', 'Distribution') }} · {{ distribution.used }} / {{ activePlan.releases }}
+        · {{ tr('Commission', 'Comision', 'Comisión', 'Commission') }} {{ activePlan.commissionBps / 100 }}%
+        · {{ tr('Royalties', 'Venituri muzicale', 'Regalías', 'Redevances') }} ↗
+      </a>
       <p v-if="account.liveMode" class="live">
         {{ tr('Live provider usage has a separate ceiling on every plan', 'Furnizorii reali au un plafon suplimentar pe toate planurile', 'Los proveedores reales tienen otro límite en todos los planes', 'Les fournisseurs réels ont un plafond supplémentaire pour chaque offre') }} · {{ account.liveUsed }} / {{ account.liveLimit }}
       </p>
@@ -106,6 +113,8 @@ async function confirm() {
         <div class="checkout-summary">
           <div class="checkout-line"><b>{{ account.plan }} → {{ selected.name }}</b><b>€{{ selected.price / 100 }} / {{ tr('month', 'lună', 'mes', 'mois') }}</b></div>
           <p>{{ Math.max(0, selected.credits - account.used) }} / {{ selected.credits }} {{ tr('AI credits left', 'credite AI rămase', 'créditos IA restantes', 'crédits IA restants') }}</p>
+          <p>{{ tr('Releases left this month', 'Lansări rămase luna aceasta', 'Lanzamientos restantes', 'Sorties restantes') }} · {{ Math.max(0, selected.releases - distribution.used) }} / {{ selected.releases }}</p>
+          <p>{{ tr('Commission on new reports', 'Comision pentru rapoarte noi', 'Comisión en informes nuevos', 'Commission sur les nouveaux relevés') }} · {{ selected.commissionBps / 100 }}%</p>
         </div>
         <p>{{ tr('The change takes effect now. This month’s usage stays. No money changes hands.', 'Schimbarea se aplică imediat. Consumul lunii se păstrează. Nu se retrag bani.', 'Cambio inmediato. Se conserva el uso del mes. Sin cobro real.', 'Effet immédiat. La consommation du mois reste comptabilisée. Aucun débit réel.') }}</p>
         <label v-if="selected.price">
@@ -148,6 +157,7 @@ progress::-webkit-progress-value { background:var(--chart-5) }
 progress::-moz-progress-bar { background:var(--chart-5) }
 p,.meter label { font-size:13px; color:var(--muted-foreground) }
 .live { flex-basis:100% }
+.royalties { flex-basis:100%; font-size:13px; font-weight:750; color:var(--deep-blue) }
 dialog { width:min(420px,94vw); margin:auto; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--foreground) }
 dialog::backdrop { background:#060d20a6 }
 form { display:grid; gap:18px; padding:20px }

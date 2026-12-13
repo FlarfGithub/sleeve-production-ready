@@ -20,6 +20,8 @@ Route::middleware(['auth', 'verified', OwnsWorkspaceResource::class])
         Route::get('/sources', 'sources')->middleware('throttle:30,1,studio-sources:');
         Route::get('/frame', 'preview')->middleware('throttle:90,1,studio-preview:');
         Route::get('/focus','focus')->middleware('throttle:20,1,studio-focus:');
+        Route::post('/tracking','tracking')->middleware('throttle:12,1,studio-tracking:');
+        Route::get('/video-sync','videoSync')->middleware('throttle:16,1,studio-sync:');
         Route::get('/beats','beats')->middleware('throttle:20,1,studio-beats:');
         Route::get('/evidence', 'direction')->middleware('throttle:20,1,studio-media:');
         Route::post('/plan', 'direction')->middleware('throttle:6,10,studio-plan:');

@@ -1,162 +1,470 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
-import { locale, tr } from '@/lib/i18n';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { Head } from '@inertiajs/vue3';
+import {
+  ArrowDown, ArrowUp, ArrowUpRight, Check, Eye, EyeOff, Globe, GripVertical, History, Image, Lock, LockOpen,
+  MapPin, Monitor, Music2, Palette, PanelsTopLeft, RotateCcw, Save, Settings2, ShoppingBag, Smartphone, Sparkles,
+  Ticket, UserRound, WandSparkles, X, Redo2, Undo2, MousePointerClick, Send, Pencil, Clock, Plus,
+} from '@lucide/vue';
+import ArtistCanvas from '@/components/ArtistCanvas.vue';
 import { request } from '@/lib/session';
-import LanguagePicker from '@/components/LanguagePicker.vue';
+import { locale, tr } from '@/lib/i18n';
+import { arrange, moveBlock, type Builder, type Draft, type Kind, type SiteLayout, type Policy } from '@/lib/siteBuilder';
 
-type BlockType = 'hero' | 'bio' | 'events' | 'merch' | 'cta';
-type Block = { kind: BlockType; order: number; text?: string; color?: string; hidden?: boolean };
-
-const blocks = ref<Block[]>([
-  { kind: 'hero', order: 0 },
-  { kind: 'bio', order: 1, text: 'Independent artist creating stories through sound.' },
-  { kind: 'events', order: 2 },
-  { kind: 'merch', order: 3 },
-  { kind: 'cta', order: 4, text: 'Follow', color: '#1a1a1a' },
-]);
-
-const busy = ref(false), saved = ref(false);
-const version = ref(0), url = ref<string | null>(null), error = ref(''), consent = ref(false), command = ref('');
-
-function applyCommand() {
-  const value = command.value.trim().toLowerCase();
-  const match = /^(?:move|put) (hero|bio|events|merch|cta) (before|after) (hero|bio|events|merch|cta)$/.exec(value);
-  const nextShow = /^(put the next show above merch|pune concertul inainte de merch)$/.test(value);
-  const from = blocks.value.findIndex(b => b.kind === (nextShow ? 'events' : match?.[1]));
-  const target = blocks.value.findIndex(b => b.kind === (nextShow ? 'merch' : match?.[3]));
-  if (from < 0 || target < 0 || from === target) { error.value = 'Use: put the next show above merch, or move bio before events.'; return; }
-  const [block] = blocks.value.splice(from, 1);
-  const destination = blocks.value.findIndex(b => b.kind === (nextShow ? 'merch' : match?.[3]));
-  blocks.value.splice(destination + (!nextShow && match?.[2] === 'after' ? 1 : 0), 0, block);
-  blocks.value.forEach((b, i) => b.order = i);
-  command.value = ''; error.value = ''; saved.value = false;
+const api = '/api/v1/artist/site';
+const state = ref<Builder>();
+const busy = ref(false), error = ref(''), message = ref('');
+const panel = ref<'sections'|'theme'|'release'|'merch'|'history'>(location.hash==='#releases'?'release':'sections');
+const selected = ref<Kind>('hero'), dragging = ref(-1);
+const phone = ref(false), preview = ref(false);
+const command = ref(''), release = ref(''), scheduling = ref(''), consent = ref(false);
+const publishModal = ref<HTMLDialogElement>(), aiModal = ref<HTMLDialogElement>();
+const baseline = ref(''), undo = ref<string[]>([]), redo = ref<string[]>([]);
+const t = (en:string,ro:string) => locale.value==='ro' ? ro : en;
+const controls = computed(()=>[
+  {key:'sections',name:tr('Sections','Secțiuni','Secciones','Sections'),icon:PanelsTopLeft},
+  {key:'theme',name:tr('Theme','Temă','Tema','Thème'),icon:Palette},
+  {key:'release',name:tr('Releases','Lansări','Lanzamientos','Sorties'),icon:WandSparkles},
+  {key:'merch',name:'Merch',icon:ShoppingBag},
+  {key:'history',name:tr('History','Istoric','Historial','Historique'),icon:History},
+] as const);
+const titles = computed(()=>({
+  hero:t('Cover','Copertă'),music:t('Music','Muzică'),events:t('Shows','Concerte'),bio:t('Biography','Biografie'),
+  merch:'Merch',city:t('City requests','Cereri de oraș'),cta:t('Listen button','Buton de ascultare'),
+}));
+const icons = {hero:Image,music:Music2,events:Ticket,bio:UserRound,merch:ShoppingBag,city:MapPin,cta:MousePointerClick};
+const presets = computed(() => ({
+  manual:t('Manual','Manual'),shop:t('Shop only','Doar magazin'),banner:t('Banner only','Doar banner'),
+  catalog:t('Catalog update','Actualizare catalog'),full:t('Full site refresh','Actualizare completă'),custom:t('Custom','Personalizat'),
+}));
+const current = computed(()=>state.value?.blocks.find(b=>b.kind===selected.value));
+const policy = computed(()=>state.value?.policy);
+const layout = computed(()=>state.value?.layout);
+const products = computed(()=>state.value?.products.filter(p=>layout.value?.products.includes(p.id)) ?? []);
+const draft = computed(() => state.value && JSON.stringify({blocks:state.value.blocks,layout:state.value.layout,policy:state.value.policy}));
+const dirty = computed(()=>!!draft.value && draft.value!==baseline.value);
+const newest = computed(()=>state.value?.page.releases[0]);
+const withShop = computed(()=>policy.value && (policy.value.preset==='shop' || (['full','custom'].includes(policy.value.preset) && policy.value.shop)));
+const custom = computed(()=>({promote:titles.value.hero,catalog:titles.value.music,theme:t('Theme','Temă'),shop:'Merch',banner:'Banner'}));
+const difference = computed(()=>{
+  if(!dirty.value || !baseline.value || !state.value) return [];
+  const base = JSON.parse(baseline.value) as Draft;
+  const names = state.value.blocks.filter(b=>JSON.stringify(b)!==JSON.stringify(base.blocks.find(a=>a.kind===b.kind))).map(b=>titles.value[b.kind]);
+  if(JSON.stringify(base.layout)!==JSON.stringify(layout.value)) names.push(t('Design and content','Design și conținut'));
+  if(JSON.stringify(base.policy)!==JSON.stringify(policy.value)) names.push(t('Release rules','Reguli de lansare'));
+  return names;
+});
+let replay = false;
+watch(draft,(next,previous)=>{
+  if (replay || !previous || !next) return;
+  undo.value = [...undo.value.slice(-49),previous];
+  redo.value = [];
+  message.value = '';
+},{flush:'sync'});
+function travel(back:boolean) {
+  const target = (back ? undo : redo).value.pop();
+  if (!target || !state.value || !draft.value) return;
+  (back ? redo : undo).value.push(draft.value);
+  replay=true;
+  Object.assign(state.value,JSON.parse(target));
+  replay=false;
 }
-
-function reorder(from: number, to: number) {
-  const [item] = blocks.value.splice(from, 1);
-  blocks.value.splice(to, 0, item);
-  blocks.value.forEach((b, i) => b.order = i);
-  saved.value = false;
-}
-
-async function save() {
-  busy.value = true;
-  error.value = '';
-  try {
-    const result = await request<{version: number}>('/api/v1/artist/site', 'POST', { blocks: blocks.value, version: version.value });
-    version.value = result.version;
-    saved.value = true;
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Save failed.';
-  } finally {
-    busy.value = false;
+function batch(action:()=>void) {
+  const before = draft.value;
+  replay=true;
+  try { action(); } finally { replay=false; }
+  if (before && draft.value!==before) {
+    undo.value=[...undo.value.slice(-49),before];
+    redo.value=[];
+    message.value='';
   }
 }
-
-async function publish() {
-  await save();
-  if (error.value || !consent.value) return;
-  busy.value = true;
-  try {
-    url.value = (await request<{url: string}>('/api/v1/artist/site/publish', 'POST', { version: version.value, publication_consent: true })).url;
-    consent.value = false;
-  } catch (e) { error.value = e instanceof Error ? e.message : 'Publish failed.'; }
-  finally { busy.value = false; }
+function move(from:number,to:number) {
+  if (state.value) batch(()=>moveBlock(state.value!.blocks,from,to));
+  dragging.value=-1;
 }
-
-onMounted(async () => {
-  try {
-    const site = await request<{ blocks: Block[]; version: number; url: string | null }>('/api/v1/artist/site');
-    if (site.blocks?.length) blocks.value = site.blocks;
-    version.value = site.version; url.value = site.url;
-  } catch (e) { error.value = e instanceof Error ? e.message : 'Load failed.'; }
-});
+function apply() {
+  error.value='';
+  batch(()=>{
+    if (!state.value || !arrange(state.value.blocks,command.value)) {
+      error.value=t('Try “move bio before events”.','Încearcă „mută bio înainte de concerte”.');
+    } else command.value='';
+  });
+}
+function select(kind:Kind) {
+  selected.value=kind;
+  panel.value='sections';
+}
+async function run(action:()=>Promise<void>) {
+  if(busy.value) return;
+  busy.value=true;
+  error.value=message.value='';
+  try { await action(); } catch(e) { error.value=(e as Error).message; }
+  finally { busy.value=false; }
+}
+async function load() {
+  receive(await request<Builder>(api));
+}
+function receive(result: Builder) {
+  replay=true;
+  state.value=result;
+  incoming.value=false;
+  baseline.value=draft.value!;
+  undo.value=[]; redo.value=[];
+  replay=false;
+  release.value=newest.value?.url ?? '';
+}
+async function restore(version:number) {
+  const old=await request<Builder>(api+'?revision='+version);
+  batch(()=>Object.assign(state.value!,{blocks:old.blocks,layout:old.layout,policy:old.policy}));
+  message.value=t('Restored in editor','Restaurat în editor')+' · v'+version;
+}
+async function save(publish=false) {
+  if(!state.value || !draft.value) return;
+  const data=JSON.parse(draft.value) as Draft;
+  if (dirty.value || !state.value.version || state.value.scheduled || (publish && scheduling.value)) {
+    const result=await request<{version:number}>(api,'POST',{version:state.value.version,...data});
+    state.value.version=result.version;
+    state.value.scheduled=null;
+    baseline.value=draft.value;
+  }
+  if (publish) {
+    await request(api+'/publish','POST',{version:state.value.version,publication_consent:true,
+      automation_consent:consent.value,publish_at:scheduling.value ? new Date(scheduling.value).toISOString():null});
+  }
+  await load();
+  message.value=publish ? (state.value.scheduled ? t('Publication scheduled','Publicare programată') : t('Website published','Site publicat')) : t('Draft saved','Schiță salvată');
+}
+function openPublish() {
+  scheduling.value=''; consent.value=false; publishModal.value?.showModal();
+}
+async function propose(overrides: Partial<Policy>={}) {
+  if (!state.value || !draft.value || !release.value) return;
+  const data=JSON.parse(draft.value) as Draft;
+  const result=await request<Pick<Builder,'layout'|'products'>>(api+'/propose','POST',{
+    ...data,policy:{...data.policy,...overrides},release:release.value,
+  });
+  const changed=JSON.stringify(result.layout)!==JSON.stringify(data.layout);
+  batch(()=>Object.assign(state.value!,result));
+  message.value=changed ? t('Proposal ready for review','Propunerea poate fi verificată') : t('No changes. Check locked sections.','Nicio schimbare. Verifică secțiunile blocate.');
+}
+async function suggest() {
+  if(!layout.value || !policy.value || !newest.value) return;
+  const result=await request<Pick<SiteLayout,'accent'|'font'|'template'>>(api+'/direction','POST',{
+    release:newest.value.url,accent:layout.value.accent,influence:policy.value.influence,consent:true,
+  });
+  batch(()=>Object.assign(layout.value!,result,{themeLocked:true}));
+}
+const follows = computed(()=>policy.value?.preset==='full' || (policy.value?.preset==='custom' && policy.value.theme));
+const bannerOn = computed(()=>policy.value?.preset==='banner' || (['custom','full'].includes(policy.value?.preset ?? '') && policy.value?.banner));
+const states = computed(()=>({
+  queued:t('Queued','În coadă'), scheduled:t('Waiting for scheduled revision','După publicarea programată'),
+  draft:t('Draft ready','Schiță pregătită'),published:t('Published','Publicat'),partial:t('Merch pending','Merch în așteptare'),
+  failed:t('Failed','Eroare'),skipped:t('No changes','Fără modificări'),withdrawn:t('Withdrawn','Retras'),
+}));
+const slots = computed(()=>({hero:titles.value.hero,banner:'Banner',popup:t('Pop-up','Anunț')}));
+const scheduleIssues = computed(()=>({
+  banner:t('Publication paused. The banner expired or its release was withdrawn.','Publicare oprită. Bannerul a expirat sau lansarea a fost retrasă.'),
+  release:t('Publication paused. A release is unavailable.','Publicare oprită. O lansare nu mai este disponibilă.'),
+  merch:t('Publication paused. A product is unavailable.','Publicare oprită. Un produs nu mai este disponibil.'),
+}));
+function removeBanner() {
+  const active=layout.value;
+  if(!active) return;
+  batch(()=>{
+    active.banner=null;
+    active.expires=null;
+    delete active.bannerDuration;
+    if(!policy.value?.repeatSponsor) active.sponsor=null;
+  });
+}
+const blocked = computed(()=>state.value?.blocks.filter(b=>{
+  const preset=policy.value?.preset;
+  const enabled=b.kind==='merch'?withShop.value:b.kind==='hero'?(preset==='full'||preset==='custom'&&policy.value?.promote)
+    :b.kind==='music'&&(preset==='full'||preset==='catalog'||preset==='custom'&&policy.value?.catalog);
+  return enabled && (b.locked||b.hidden);
+}) ?? []);
+const incoming = ref(false);
+async function checkActivity() {
+  if(busy.value || !state.value || document.hidden || incoming.value) return;
+  const version=state.value.version;
+  const result = await request<Builder>(api);
+  if (busy.value || state.value.version!==version) return;
+  state.value.updates=result.updates;
+  state.value.promotions=result.promotions;
+  if(result.version!==version || result.scheduled!==state.value.scheduled ||
+    result.page.releases.length!==state.value.page.releases.length ||
+    result.page.releases.some((r,index)=>r.url!==state.value?.page.releases[index]?.url)) {
+    if(dirty.value) incoming.value=true;
+    else receive(result);
+  }
+}
+let timer: ReturnType<typeof setInterval>;
+function openReleases(){
+  if(location.hash==='#releases') {
+    panel.value='release';
+    void checkActivity().catch(()=>{});
+  }
+}
+onMounted(()=>{window.addEventListener('hashchange',openReleases);timer=setInterval(()=>{
+  if (panel.value==='release' || state.value?.scheduled || state.value?.updates.some(u=>u.status==='queued')) void checkActivity().catch(()=>{});
+},12000);});
+onUnmounted(()=>{window.removeEventListener('hashchange',openReleases);clearInterval(timer);});
+async function retry(id:number) {
+  if(!state.value || dirty.value) return;
+  await request(api+'/updates/'+id+'/retry','POST');
+  await load();
+}
+function resetTheme(){
+  if(!layout.value) return;
+  batch(()=>Object.assign(layout.value!,{accent:layout.value!.baseAccent,font:layout.value!.baseFont,themeLocked:true}));
+}
+function setBase(){
+  if(!layout.value) return;
+  const {accent,font}=layout.value;
+  Object.assign(layout.value,{baseAccent:accent,baseFont:font,themeLocked:true});
+}
+function toggleRule(key:'theme'|'shop') {
+  const p=policy.value;
+  if(!p) return;
+  const enabled=!(key==='shop'?withShop.value:follows.value);
+  batch(()=>{
+    if (p.preset!=='custom') {
+      p.catalog=p.preset==='catalog' || p.preset==='full';
+      p.banner=!!bannerOn.value;
+      p.promote=p.preset==='full';
+      p.theme=p.preset==='full';
+      p.shop=!!withShop.value;
+    }
+    p[key]=enabled;
+    const active = (Object.keys(custom.value) as (keyof typeof custom.value)[]).filter(k=>p[k]);
+    p.preset=active.length===0?'manual':active.length===1 && p.shop?'shop':'custom';
+    if(key==='theme' && enabled && layout.value) layout.value.themeLocked=false;
+    if(p.preset==='manual') p.automatic=false;
+  });
+}
+function beforeLeave(e:BeforeUnloadEvent) {
+  if (dirty.value) e.preventDefault();
+}
+onMounted(()=>{ void run(load); window.addEventListener('beforeunload',beforeLeave); });
+onUnmounted(()=>window.removeEventListener('beforeunload',beforeLeave));
 </script>
 
 <template>
-  <main class="workspace">
-    <aside>
-      <a class="brand" href="/">sleeve<span>.</span></a>
-      <div class="rail-label">{{ tr('BUILDER', 'CONSTRUCTOR', 'CONSTRUCTOR', 'CONSTRUCTEUR') }}</div>
-      <a href="/workspace">◉ &nbsp; Studio</a>
-      <a href="/workspace/site" class="active">◉ &nbsp; {{ tr('Site', 'Site', 'Sitio', 'Site') }}</a>
-      <a href="/workspace/merch">Merch studio</a>
-      <a href="/workspace/shows">Shows</a>
-      <a href="/account">◎ &nbsp; Account</a>
-    </aside>
-    <div class="main">
-      <header>
-        <div class="top">
-          <div class="eyebrow">{{ tr('SITE BUILDER', 'CONSTRUCTOR DE SITE', 'CONSTRUCTOR DE SITIO', 'CONSTRUCTEUR DE SITE') }}</div>
-          <LanguagePicker />
-        </div>
-        <h1>{{ tr('Build your', 'Construiește-ți', 'Construye tu', 'Construisez votre') }} <em>{{ tr('artist page.', 'pagină de artist.', 'página de artista.', "page d'artiste.") }}</em></h1>
-      </header>
-      <div v-if="saved" role="status" class="notice">{{ tr('Site saved.', 'Site salvat.', 'Sitio guardado.', 'Site enregistré.') }}</div>
-      <section class="card">
-        <p v-if="error" role="alert">{{ error }}</p>
-        <form @submit.prevent="applyCommand">
-          <label>Layout command<input v-model="command" placeholder="put the next show above merch" maxlength="160"></label>
-          <button :disabled="busy">Apply command</button>
-        </form>
-        <h2>{{ tr('Sections', 'Secțiuni', 'Secciones', 'Sections') }}</h2>
-        <div class="blocks">
-          <div v-for="(block, i) in blocks" :key="block.kind" class="block">
-            <div class="handle">
-              <button v-if="i > 0" @click="reorder(i, i - 1)" :disabled="busy">↑</button>
-              <button v-if="i < blocks.length - 1" @click="reorder(i, i + 1)" :disabled="busy">↓</button>
-            </div>
-            <div class="content">
-              <strong>{{ block.kind }}</strong>
-              <input v-if="block.text !== undefined" v-model="block.text" type="text" maxlength="200" :placeholder="tr('Text', 'Text', 'Texto', 'Texte')">
-              <label v-if="block.color" class="color">
-                {{ tr('Color', 'Culoare', 'Color', 'Couleur') }}
-                <input v-model="block.color" type="color">
-              </label>
-              <label class="check">
-                <input v-model="block.hidden" type="checkbox">
-                {{ tr('Hidden', 'Ascuns', 'Oculto', 'Caché') }}
-              </label>
+  <Head title="Site builder" />
+  <main class="builder" :class="{preview}">
+    <header class="tools">
+      <div class="identity"><Globe :size="23" /><h1>Site builder</h1>
+        <small v-if="state">{{ dirty ? t('Unsaved','Nesalvat') : state.version ? 'v'+state.version : t('New','Nou') }}</small>
+      </div>
+      <div class="segment">
+        <button :title="t('Undo','Anulează')" :disabled="!undo.length || busy" @click="travel(true)"><Undo2 /></button>
+        <button :title="t('Redo','Refă')" :disabled="!redo.length || busy" @click="travel(false)"><Redo2 /></button>
+      </div>
+      <div class="segment">
+        <button :aria-pressed="!phone" title="Desktop" @click="phone=false"><Monitor /></button>
+        <button :aria-pressed="phone" :title="t('Phone','Telefon')" @click="phone=true"><Smartphone /></button>
+      </div>
+      <button class="tool" @click="preview=!preview"><component :is="preview?Pencil:Eye"/>{{ preview?t('Edit','Editează'):t('Preview','Preview') }}</button>
+      <button class="tool save" :disabled="busy || !state || (!dirty && !!state.version)" @click="run(()=>save())"><Save /> {{ tr('Save draft','Salvează','Guardar','Enregistrer') }}</button>
+      <button class="tool primary" :disabled="busy || !state" @click="openPublish"><Globe />{{ tr('Publish','Publică','Publicar','Publier') }}</button>
+    </header>
+    <div v-if="incoming" class="notice" role="status">
+      {{ t('New site data. Local edits are still open.','A apărut o actualizare. Editările locale sunt păstrate.') }}
+      <button @click="run(load)"><RotateCcw />{{ t('Discard edits and reload','Renunță la editări și reîncarcă') }}</button>
+    </div>
+    <div v-if="state?.history[0]?.issue" class="notice bad" role="alert">
+      {{ scheduleIssues[state.history[0].issue] }}
+      <button @click="panel='history'"><History />{{ t('History','Istoric') }}</button>
+    </div>
+    <div v-if="error || message || busy" class="notice" :class="{bad:error}" role="status">
+      {{ error || message || t('Working…','Se procesează…') }}
+      <button v-if="!busy" :title="t('Close','Închide')" @click="error=message=''"><X /></button>
+    </div>
+    <div v-if="state && layout && policy" class="work">
+      <nav v-if="!preview" class="rail">
+        <button v-for="tab in controls" :key="tab.key" :aria-pressed="panel===tab.key" @click="panel=tab.key">
+          <component :is="tab.icon" :size="21"/>{{ tab.name }}
+        </button>
+      </nav>
+      <fieldset v-if="!preview" class="inspector" :disabled="busy">
+        <h2>{{ controls.find(c=>c.key===panel)?.name }}</h2>
+        <template v-if="panel==='sections'">
+          <div class="layers">
+            <div v-for="(b,i) in state.blocks" :key="b.kind" class="layer" :class="{active:selected===b.kind,muted:b.hidden}"
+              draggable="true" @dragstart="dragging=i" @dragover.prevent @drop.prevent="move(dragging,i)" @dragend="dragging=-1">
+              <button class="pick" @click="select(b.kind)"><GripVertical class="grip"/><component :is="icons[b.kind]" />{{ titles[b.kind] }}</button>
+              <button :title="b.locked?t('Follow releases','Urmărește lansările'):t('Lock section','Protejează secțiunea')" @click="b.locked=!b.locked"><component :is="b.locked ? Lock : LockOpen"/></button>
+              <button :title="b.hidden?t('Show','Arată'):t('Hide','Ascunde')" @click="b.hidden=!b.hidden"><component :is="b.hidden ? EyeOff : Eye"/></button>
             </div>
           </div>
+          <div v-if="current" class="group">
+            <div class="row"><h3>{{ titles[selected] }}</h3>
+              <button :disabled="!current.order" :title="t('Move up','Mută sus')" @click="move(current.order,current.order-1)"><ArrowUp /></button>
+              <button :disabled="current.order===state.blocks.length-1" :title="t('Move down','Mută jos')" @click="move(current.order,current.order+1)"><ArrowDown /></button>
+            </div>
+            <textarea v-if="selected==='bio'" v-model="current.text" :placeholder="state.page.profile.bio || titles.bio" rows="4" maxlength="1200" @input="current.locked=true" />
+            <input v-else v-model="current.text" :aria-label="titles[selected]" :placeholder="selected==='hero'?state.page.profile.name:titles[selected]" maxlength="90">
+            <template v-if="selected==='hero'">
+              <label>{{ t('Featured release','Lansare principală') }}
+                <select v-model="layout.featured" @change="current.locked=true"><option :value="null">{{ t('Artist only','Doar artistul') }}</option>
+                  <option v-for="r in state.page.releases" :key="r.url" :value="r.url">{{ r.title }}</option></select>
+              </label>
+              <label>{{ t('First action','Acțiune principală') }}<select v-model="layout.action">
+                <option value="listen">{{ t('Listen','Ascultă') }}</option><option value="watch">{{ t('Watch','Vezi clipul') }}</option>
+                <option value="events">{{ titles.events }}</option><option value="merch">Merch</option>
+              </select></label>
+              <label class="check"><input v-model="layout.popup" type="checkbox">{{ t('Release pop-up','Anunț la intrare') }}</label>
+            </template>
+            <template v-if="selected==='music'">
+              <label class="check" v-for="r in state.page.releases" :key="r.url"><input v-model="layout.catalog" type="checkbox" :value="r.url">{{ r.title }}</label>
+              <a href="/workspace">{{ t('Release Studio','Studio de lansări') }} <ArrowUpRight /></a>
+            </template>
+            <a v-if="selected==='events'" href="/workspace/shows">{{ t('Manage shows','Gestionează concertele') }} <ArrowUpRight /></a>
+            <a v-if="selected==='hero' || selected==='bio'" href="/workspace/artist">{{ t('Artist profile','Profil artist') }} <ArrowUpRight /></a>
+            <button class="action" v-if="selected==='merch'" @click="panel='merch'"><ShoppingBag />{{ t('Choose products','Alege produse') }}</button>
+            <p v-if="selected==='city'" v-for="v in state.cities" :key="v.city">{{ v.city }} · {{ v.votes }}</p>
+          </div>
+          <form class="row" @submit.prevent="apply">
+            <input v-model="command" :placeholder="t('Move bio before events','Mută bio înainte de concerte')" maxlength="160" />
+            <button :title="t('Apply command','Aplică comanda')"><Send /></button>
+          </form>
+        </template>
+        <template v-if="panel==='theme'">
+          <div class="templates">
+            <button v-for="style in (['stage','vinyl','minimal'] as const)" :key="style" :class="style" :aria-pressed="layout.template===style"
+              :style="{'--swatch':layout.accent}" @click="layout.template=style">{{ style }} <Check v-if="layout.template===style" /></button>
+          </div>
+          <label>{{ t('Typeface','Font') }}<select v-model="layout.font" @change="setBase"><option value="display">Manrope</option><option value="serif">Georgia Italic</option><option value="mono">Mono</option></select></label>
+          <div class="row colors"><button v-for="color in ['#9bdebe','#a7caff','#f4cf6b','#ff775b','#debbf8']" :key="color"
+            :style="{background:color}" :title="color" @click="layout.accent=color;setBase()" /><input type="color" v-model="layout.accent" title="Accent" @change="setBase"></div>
+          <button v-if="layout.accent!==layout.baseAccent || layout.font!==layout.baseFont" @click="resetTheme"><RotateCcw />{{ t('Restore base theme','Revino la tema de bază') }}</button>
+          <label class="check"><input type="checkbox" v-model="layout.themeLocked">{{ t('Lock colors and font','Protejează culorile și fontul') }}</label>
+          <div class="group">
+            <h3>{{ t('Latest release','Ultima lansare') }}</h3>
+            <strong>{{ newest?.title || t('No public Hub yet','Niciun Hub public') }}</strong>
+            <label class="check"><input type="checkbox" :checked="follows" @change="toggleRule('theme')">{{ t('Follow new releases','Urmărește lansările noi') }}</label>
+            <label>{{ t('Theme influence','Influență asupra temei') }} · {{ policy.influence }}%<input type="range" min="0" max="100" v-model.number="policy.influence"></label>
+          <p v-if="follows && !layout.themeLocked && !policy.influence">{{ t('Next release · base color and typeface','Următoarea lansare · culoarea și fontul de bază') }}</p>
+            <button class="action" :disabled="!newest?.identity || layout.themeLocked || !policy.influence" @click="release=newest!.url;run(()=>propose({preset:'custom',theme:true,promote:false,catalog:false,shop:false,banner:false}))"><Palette /> {{ t('Match release','Preia tema lansării') }}</button>
+            <button class="action" :disabled="!state.gemini || !newest || !policy.influence || layout.themeLocked" @click="aiModal?.showModal()"><Sparkles /> {{ state.gemini ? t('Gemini suggestion','Propunere Gemini') : t('Gemini unavailable','Gemini indisponibil') }}</button>
+          </div>
+        </template>
+        <template v-if="panel==='release'">
+          <label>{{ t('On each new Hub','La fiecare Hub nou') }}<select v-model="policy.preset" @change="policy.automatic=false">
+            <option v-for="(label,key) in presets" :key="key" :value="key">{{ label }}</option></select></label>
+          <template v-if="policy.preset==='custom'">
+            <label class="check" v-for="(name,key) in custom" :key="key"><input type="checkbox" v-model="policy[key]">{{ name }}</label>
+          </template>
+          <label class="check" v-if="policy.preset==='full'"><input type="checkbox" v-model="policy.shop">{{ t('Include merch','Include merch') }}</label>
+          <label class="check" v-if="policy.preset==='full'"><input type="checkbox" v-model="policy.banner">{{ t('Release banner','Banner de lansare') }}</label>
+          <label v-if="bannerOn">{{ t('New banner duration (days)','Durata bannerului nou (zile)') }}<input type="number" min="1" max="365" v-model.number="policy.bannerDays"></label>
+          <label v-if="bannerOn || layout.banner">{{ layout.banner?t('Current banner sponsor','Sponsorul bannerului curent'):t('Next banner sponsor','Sponsorul următorului banner') }}<input v-model="layout.sponsor" maxlength="80" @input="policy.repeatSponsor=false" /></label>
+          <label v-if="(bannerOn || layout.banner) && layout.sponsor" class="check"><input type="checkbox" v-model="policy.repeatSponsor">{{ t('Keep this sponsor for future releases','Păstrează sponsorul la lansările următoare') }}</label>
+          <p v-if="layout.banner && layout.expires">{{ t('Banner ends','Banner activ până la') }} {{ new Date(layout.expires).toLocaleString() }}</p>
+          <button class="action" v-if="layout.banner" @click="removeBanner"><X /> {{ t('Remove banner','Elimină bannerul') }}</button>
+          <template v-if="policy.preset!=='manual'">
+            <label>{{ t('Publication','Publicare') }}<select v-model="policy.automatic"><option :value="false">{{ t('Review draft','Verifică schița') }}</option><option :value="true">{{ t('Automatic','Automată') }}</option></select></label>
+            <button v-if="withShop" class="action" @click="panel='merch'"><Settings2 /> {{ t('Product settings','Setări produse') }}</button>
+            <button v-for="b in blocked" :key="b.kind" class="warning" @click="select(b.kind)">
+              <component :is="b.locked?Lock:EyeOff"/>{{ titles[b.kind] }} · {{ b.locked?t('Locked','Protejat'):t('Hidden','Ascuns') }}
+            </button>
+            <p v-if="layout.themeLocked && follows">{{ t('Theme locked','Tema este protejată') }}</p>
+          </template>
+          <div class="group" v-if="newest">
+            <label>{{ t('Preview with','Previzualizare cu') }}<select v-model="release"><option v-for="r in state.page.releases" :key="r.url" :value="r.url">{{ r.title }}</option></select></label>
+            <button class="action" @click="run(()=>propose(policy?.preset==='manual'?{preset:'full',shop:false}:{}))"><WandSparkles /> {{ t('Apply to draft','Aplică în schiță') }}</button>
+          </div>
+          <a v-else href="/workspace">{{ t('Publish a Hub in Studio','Publică un Hub din Studio') }}<ArrowUpRight /></a>
+          <div class="group activity">
+            <div class="row"><h3>{{ t('Release activity','Activitate lansări') }}</h3>
+              <button :title="t('Refresh','Actualizează')" @click="checkActivity().catch(e=>error=e.message)"><RotateCcw /></button>
+            </div>
+            <p v-if="!state.updates.length">{{ t('No automatic updates yet','Nicio actualizare automată până acum') }}</p>
+            <div v-for="u in state.updates" :key="u.id" class="entry">
+              <div><strong>{{ u.title }}</strong>
+              <p :class="{warning:u.issue||u.status==='failed'}">{{ u.issue==='manual'?t('Paused by manual draft','Automatizări oprite de schița manuală'):states[u.status] }} <span v-if="u.version">· v{{u.version}}</span></p></div>
+              <button v-if="['failed','partial','queued'].includes(u.status)" :disabled="dirty" :title="dirty?t('Save your draft first','Salvează întâi schița'):t('Retry','Reîncearcă')" @click="run(()=>retry(u.id))"><RotateCcw /></button>
+            </div>
+          </div>
+          <div class="group activity">
+            <h3>{{ t('Site promotions','Promovare pe site') }}</h3>
+            <p v-if="!state.promotions.length">{{ t('No clicks yet','Niciun click înregistrat') }}</p>
+            <div v-for="(promo,index) in state.promotions" :key="index">
+              <strong>{{ promo.title }} · {{ slots[promo.slot] }}</strong>
+              <p>{{promo.clicks}} {{ promo.clicks===1?'click':t('clicks','clickuri') }} · {{promo.reservations}} {{ promo.reservations===1?t('reservation','rezervare'):t('reservations','rezervări') }}</p>
+            </div>
+          </div>
+        </template>
+        <template v-if="panel==='merch'">
+          <label class="check"><input type="checkbox" :checked="withShop" @change="toggleRule('shop')">{{ t('Create merch with each release','Merch la fiecare lansare') }}</label>
+          <div v-for="kind in (['shirt','poster'] as const)" :key="kind" class="row">
+            <label class="check"><input type="checkbox" v-model="policy[kind]">{{ kind==='shirt'?t('T-shirt','Tricou'):'Poster' }}</label>
+            <input type="number" :aria-label="kind+' EUR'" min="5" max="200" v-model.number="policy[kind==='shirt'?'shirtPrice':'posterPrice']"> EUR
+          </div>
+          <template v-if="policy.shirt">
+            <label>{{ t('Fabric','Material') }}<select v-model="policy.garment"><option value="black">{{ t('Black','Negru') }}</option><option value="white">{{ t('White','Alb') }}</option></select></label>
+            <label>{{ t('Placement','Poziție') }}<select v-model="policy.placement"><option value="center">{{ t('Center','Centru') }}</option><option value="chest">{{ t('Chest','Pe piept') }}</option></select></label>
+          </template>
+          <label class="check"><input type="checkbox" v-model="policy.pickup">{{ t('Concert pickup','Ridicare la concert') }}</label>
+          <template v-if="newest">
+            <select v-model="release"><option v-for="r in state.page.releases" :key="r.url" :value="r.url">{{ r.title }}</option></select>
+            <button class="action" :disabled="!policy.shirt && !policy.poster" @click="run(()=>propose({preset:'shop'}))"><Plus /> {{ t('Generate mockups','Generează machete') }}</button>
+          </template>
+          <button v-if="withShop" @click="panel='release'"><Settings2 />{{ policy.automatic?t('Automatic publication','Publicare automată'):t('Review before publishing','Verificare înainte de publicare') }}</button>
+          <a href="/workspace/merch">Merch Studio <ArrowUpRight /></a>
+          <div class="group">
+            <h3>{{ t('Products on site','Produse pe site') }} · {{ products.length }}</h3>
+            <label v-for="product in state.products" :key="product.id" class="check product">
+              <input type="checkbox" v-model="layout.products" :value="product.id">
+              <img :src="product.image" alt="" /><span>{{ product.title }} · {{ product.kind==='shirt'?t('T-shirt','Tricou'):'Poster' }}<br>€{{ product.price }} {{ product.ppi ? ' · '+product.ppi+' PPI':'' }}</span>
+            </label>
+          </div>
+        </template>
+        <template v-if="panel==='history'">
+          <p v-if="!state.history.length">{{ t('No saved drafts yet','Nicio schiță salvată') }}</p>
+          <p v-if="state.scheduled">{{ t('Scheduled','Programat') }} · {{ new Date(state.scheduled).toLocaleString() }}</p>
+          <button v-if="state.scheduled" class="action" @click="run(()=>save())"><X /> {{ t('Cancel schedule','Anulează programarea') }}</button>
+          <button :title="t('Restore in editor','Restaurează în editor')" class="revision" v-for="item in state.history" :key="item.version" @click="run(()=>restore(item.version))">
+            <span><b>v{{ item.version }} · {{ item.version===state.published && state.url ? 'Live' : item.status }}</b>
+            <br>{{ new Date(item.date).toLocaleString() }}<span v-if="item.issue" class="warning"><br>{{ scheduleIssues[item.issue] }}</span></span><WandSparkles v-if="item.release"/><RotateCcw />
+          </button>
+        </template>
+      </fieldset>
+      <div class="stage-area">
+        <div class="status">
+          <span><i :class="{live:state.url}"></i>{{ state.url ? 'Live · v'+(state.published || 0) : t('Private draft','Schiță privată') }}</span>
+          <a v-if="state.url" :href="state.url" target="_blank" rel="noopener">{{ t('View site','Vezi site-ul') }} <ArrowUpRight /></a>
+          <span v-else>{{ state.page.profile.name }}</span>
         </div>
-        <button @click="save" :disabled="busy">{{ tr('Save', 'Salvează', 'Guardar', 'Enregistrer') }}</button>
-        <a v-if="version" href="/workspace/site/preview" target="_blank" rel="noopener">Preview saved draft</a>
-        <label class="check"><input type="checkbox" v-model="consent">I approve publishing this layout and copy.</label>
-        <button @click="publish" :disabled="busy || !consent">Publish site</button>
-        <a v-if="url" :href="url" target="_blank" rel="noopener">Open public site</a>
-      </section>
+        <div class="screen" :class="{phone}">
+          <ArtistCanvas v-bind="state.page" :key="String(preview)" :blocks="state.blocks" :layout="layout" :products="products"
+            :selected="panel==='sections'?selected:undefined" :editing="!preview" preview @select="select" />
+        </div>
+      </div>
     </div>
+    <button v-else-if="error" class="tool" @click="run(load)"><RotateCcw />{{ t('Retry','Reîncearcă') }}</button>
+    <dialog ref="publishModal" v-if="state && policy">
+      <h2>{{ t('Publish artist site','Publică site-ul artistului') }}</h2>
+      <p>{{ state.page.profile.name }} · {{ presets[policy.preset] }}</p>
+      <p v-if="withShop">{{ [policy.shirt?t('T-shirt','Tricou')+' €'+policy.shirtPrice:null,policy.poster?'Poster €'+policy.posterPrice:null].filter(Boolean).join(' · ') }}</p>
+      <p v-if="bannerOn">{{ t('New banners','Bannere noi') }} · {{ policy.bannerDays }} {{ t('days','zile') }}</p>
+      <p v-if="layout?.sponsor">{{ layout.sponsor }} · {{ policy.repeatSponsor?t('Recurring sponsor','Sponsor recurent'):layout.banner?t('Current banner only','Doar bannerul curent'):t('Next banner only','Doar următorul banner') }}</p>
+      <p v-if="difference.length">{{ difference.join(' · ') }}</p>
+      <label v-if="state.url">{{ t('Schedule (optional, local time)','Programare (opțional, ora locală)') }}<input type="datetime-local" v-model="scheduling"></label>
+      <label class="check" v-if="policy.automatic"><input type="checkbox" v-model="consent">{{ t('I approve future automatic updates for new public Hubs.','Aprob actualizările automate la publicarea fiecărui Hub.') }}</label>
+      <div class="row"><button class="tool" @click="publishModal?.close()">{{ t('Cancel','Renunță') }}</button>
+        <button class="tool primary" :disabled="busy || policy.automatic && !consent" @click="publishModal?.close();run(()=>save(true))">
+          <component :is="scheduling?Clock:Globe" />{{ scheduling?t('Schedule','Programează'):t('Publish now','Publică acum') }}
+        </button></div>
+    </dialog>
+    <dialog ref="aiModal">
+      <h2>Gemini · 1 {{ t('credit','credit') }}</h2>
+      <p>{{ t('Send the public release title, format, color and energy to Gemini for this suggestion?','Trimiți la Gemini titlul public, formatul, culoarea și energia lansării pentru această propunere?') }}</p>
+      <div class="row"><button class="tool" @click="aiModal?.close()">{{ t('Cancel','Renunță') }}</button>
+        <button class="tool primary" @click="aiModal?.close();run(suggest)"><Sparkles />{{ t('Send','Trimite') }}</button></div>
+    </dialog>
   </main>
 </template>
 
-<style scoped>
-form {display:grid;gap:10px;margin-bottom:24px}a {display:inline-block;padding:10px}input:not([type=checkbox]){border:1px solid var(--border);padding:10px;width:100%}
-@media(max-width:700px){.workspace{grid-template-columns:1fr}.workspace aside{position:static;height:auto}.workspace .brand{margin-bottom:0}}
-.workspace { min-height: 100vh; display: grid; grid-template-columns: var(--rail) 1fr; background: var(--background); color: var(--foreground) }
-aside { position: sticky; top: 0; height: 100vh; padding: 28px 20px; display: flex; flex-direction: column; background: var(--navy); color: white; gap: 12px }
-.brand { font-size: 39px; font-weight: 850; letter-spacing: -.09em; margin-bottom: 35px }
-.brand span { color: var(--light-blue) }
-.rail-label { font-size: 10px; font-weight: 850; letter-spacing: .13em; color: var(--light-blue) }
-aside a:not(.brand) { padding: 13px; border-radius: 8px; color: #c1d0e7; font-weight: 700 }
-aside .active { background: #223b64; color: white !important }
-.main { min-width: 0; padding: clamp(20px, 4vw, 48px); max-width: 1200px; width: 100%; margin: auto }
-h1 { font-size: clamp(40px, 6vw, 80px); font-weight: 850; letter-spacing: -.07em; margin: 12px 0 }
-h1 em { font-family: Allison, cursive; font-size: 1.2em; color: var(--deep-blue); font-weight: 400 }
-.card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px }
-h2 { font-size: 26px; font-weight: 850; margin: 0 0 20px }
-.blocks { display: grid; gap: 12px; margin-bottom: 20px }
-.block { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; align-items: start }
-.handle { display: flex; gap: 4px }
-.handle button { padding: 4px 8px; font-size: 12px; background: var(--navy); color: white; border: none; border-radius: 4px; cursor: pointer }
-.handle button:disabled { opacity: .5; cursor: not-allowed }
-.content { display: grid; gap: 8px }
-.content strong { font-size: 14px }
-input[type="text"], input[type="color"] { width: 100%; padding: 8px; border: 1px solid var(--input); border-radius: 4px; font-size: 12px }
-.color { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center }
-.color input { width: 50px }
-.check { display: flex; gap: 8px; align-items: center; font-size: 12px }
-button { background: var(--navy); color: white; padding: 11px 15px; border: 1px solid var(--navy); border-radius: 8px; font-weight: 750; cursor: pointer }
-button:disabled { opacity: .5; cursor: not-allowed }
-.notice { padding: 12px; background: var(--success-bg); color: var(--success); border-radius: 8px; font-size: 12px }
-</style>
+<style scoped src="./siteBuilder.css"></style>

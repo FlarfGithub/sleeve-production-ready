@@ -17,6 +17,7 @@ import { amounts, cityList } from "@/lib/tickets";
 import { tierName, euro } from "@/lib/demoCopy";
 import Event from "@/Event.vue";
 import type { State } from "@/data";
+const serverDemo = location.pathname === '/demo';
 const props = defineProps<{ data: State; busy: boolean }>();
 defineEmits<{ go: [number]; checkout: [number] }>();
 const budget = computed(() => amounts(props.data.event));
@@ -28,6 +29,7 @@ const seats = computed(() =>
 <template>
   <div class="grid2 enter">
     <div class="stack">
+      <a v-if="serverDemo" href="/tickets/demo" class="flex items-center gap-2 font-bold"><Ticket /> Sleeve Tickets · {{ tr('Explore the globe','Explorează planeta','Explorar el globo','Explorer le globe') }} <ArrowUpRight /></a>
       <Event :event="data.event" />
       <div class="panel">
         <h2 class="mb-5"><Ticket />{{ tr('Ticket tiers', 'Categorii de bilete', 'Categorías de entradas', 'Catégories de billets') }}</h2>

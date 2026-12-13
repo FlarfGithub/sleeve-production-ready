@@ -5,8 +5,10 @@ import {request} from '@/lib/session';
 import {tr,locale} from '@/lib/i18n';
 import {createEditor, layouts,palettes} from '@/lib/jackpotEditor';
 import {alignLyrics,lyricsAt,parseLyrics,type Lyric} from '@/lib/jackpotLyrics';
-import {requiredMs,snapCuts,startAt,freshMontage,profiles,type Profile,moveCaption,concepts,automaticEdit,respectPins,filmShots,diaryShots,placements,type Turn,type Concept,defaultSequence,proposalEdit,captionError,withShot,slotTimes,slots,asEdit,asDraft,sampleLevels,type StudioEdit,type StudioDraft,type Scope,type Media,type Sequence,type Shot,type Slot,type Plan,type Evidence,type RenderProject} from '@/lib/jackpotStudio';
+import {type SocialIdea,type IdeaTarget,editCaption,requiredMs,snapCuts,startAt,freshMontage,profiles,type Profile,moveCaption,concepts,automaticEdit,respectPins,filmShots,diaryShots,placements,type Turn,type Concept,defaultSequence,proposalEdit,captionError,withShot,slotTimes,slots,asEdit,asDraft,sampleLevels,type StudioEdit,type StudioDraft,type Scope,type Media,type Sequence,type Shot,type Slot,type Plan,type Evidence,type RenderProject} from '@/lib/jackpotStudio';
 import {groupCaptionWords,type CaptionCue} from '@/lib/captions';
+import JackpotVideo from '@/components/JackpotVideo.vue';
+import JackpotTranscription from '@/components/JackpotTranscription.vue';
 import JackpotCatalog from '@/components/JackpotCatalog.vue';
 import type {CatalogContext} from '@/lib/jackpotCatalog';
 import JackpotGeneration from '@/components/JackpotGeneration.vue';
@@ -14,11 +16,11 @@ import JackpotMonitor from '@/components/JackpotMonitor.vue';
 import JackpotExports from '@/components/JackpotExports.vue';
 
 const props=defineProps<{releaseId:number;title:string;masterId:number|null;coverId:number|null;assets:Media[];projects:RenderProject[];disabled:boolean;rendering:boolean;refresh:()=>Promise<void>}>();
-const emit=defineEmits<{refreshAssets:[]}>();
+const emit=defineEmits<{refreshAssets:[];play:[]}>();
 const base='/api/v1/releases/'+props.releaseId;
 const api=base+'/jackpot';
 const t=(en:string,ro:string)=>locale.value==='ro'?ro:en;
-type Options = CatalogContext & {approved:{master:number;cover:number;revision:number}|null;inserts:boolean;planner:boolean;speech:boolean};
+type Options = CatalogContext & {approved:{master:number;cover:number;revision:number}|null;inserts:boolean;planner:boolean;speech:boolean;analysis:boolean};
 type Revision = {version:number;parent:number|null;draft:StudioDraft};
 type Saved = {draft:StudioDraft|null;version:number;history:Revision[]};
 const sources=ref<Options>(),saved=ref<Saved>(),parent=ref<number>();
@@ -56,12 +58,17 @@ function pin(){
 const draft=computed(()=>asDraft(edit.value,variant.value));
 const baseline=ref(JSON.stringify(edit.value));
 const isDirty=()=>baseline.value!==JSON.stringify(edit.value);
-defineExpose({isDirty});
+const peaks=ref<Record<number,number>>({});
+const opening=ref(true);
+const status=computed(()=>opening.value?'loading':sources.value?'ready':'failed');
+const available=computed(()=>!!saved.value&&!busy.value&&!props.disabled);
 const activeProject=ref<number>();
 const working=computed(()=>props.projects.find(p=>p.variants.some(v=>['running','queued'].includes(v.status))));
 const lifetime=new AbortController();
 const transcript=ref<{assetId:number;sourceInMs:number;words:CaptionCue[]}>();
 const approval=computed(()=>sources.value?.approved);
+const peak=computed(()=>peaks.value[approval.value?.master??props.masterId??0]??0);
+defineExpose({openVideo,isDirty,approval,peak,status,available,openIdea,pause:()=>{monitor.value?.pause();videoPanel.value?.pause()}});
 const suggestedCuts=computed(()=>snapCuts(seq.value,beatGrid.value?.beats??[],props.assets));
 const lengthMs=computed(()=>requiredMs(slot.value,seq.value.cuts));
 const slotLabel=(key:Slot)=>{
@@ -98,7 +105,7 @@ onMounted(async()=>{
  if(settings.status==='fulfilled'){sources.value=settings.value;initialSources()}
  else error.value=t('Approved sources unavailable. Check your release.','Verifică sursele aprobate ale lansării.');
  if(doc.status==='rejected')error.value=t('Draft unavailable. Recheck the selected source files.','Schiță indisponibilă. Verifică sursele.');
- busy.value='';
+ busy.value='';opening.value=false;
  if(location.hash==='#release-jackpot')await nextTick(()=>document.getElementById('release-jackpot')?.scrollIntoView());
 });
 onBeforeUnmount(()=>{lifetime.abort();document.body.classList.remove('editing-jackpot')});
@@ -113,7 +120,10 @@ watch([()=>edit.value.master,footage,refreshSignal],([master,video],_,cleanup)=>
  const timer=setTimeout(async()=>{
  try{
  const result=await request<Evidence>(api+'/evidence?master='+master+(video?'&video='+video:''),'GET',undefined,ctrl.signal);
- if(!ctrl.signal.aborted)evidence.value=result;
+ if(!ctrl.signal.aborted){
+   evidence.value=result;
+   if(result.cues.length)peaks.value[master]=result.cues[0].ms;
+ }
  }catch{if(!ctrl.signal.aborted)analysisError.value=true}
  finally{if(!ctrl.signal.aborted)searching.value=false}
  },280);
@@ -121,7 +131,7 @@ watch([()=>edit.value.master,footage,refreshSignal],([master,video],_,cleanup)=>
 },{immediate:true});
 async function run(label:string,work:()=>Promise<void>){
  if(busy.value||props.disabled)return;
- monitor.value?.pause();busy.value=label;notice.value=error.value='';
+ monitor.value?.pause();videoPanel.value?.pause();busy.value=label;notice.value=error.value='';
  try{await work()}catch(e){error.value=e instanceof Error?e.message:'Request failed.'}finally{busy.value=''}
 }
 async function persist(){
@@ -206,7 +216,7 @@ function suggestFocus(){
  });
 }
 function patchShot(patch:Partial<Shot>,commit=true){
- sequence({shots:seq.value.shots.map(s=>s.slot===slot.value?{...s,...patch}:s)},commit);
+ sequence({shots:seq.value.shots.map(s=>s.slot===slot.value?{...s,track:undefined,...patch}:s)},commit);
 }
 function updateIntro(id:number){
  sequence({intro:id?{assetId:id,sourceInMs:0,level:85}:undefined});monitor.value?.seek(0)
@@ -264,7 +274,7 @@ function placeLyrics(){
 const currentCaption=ref(0),ending=ref<HTMLInputElement>();
 function focusCaption(index:number){tab.value='text';currentCaption.value=index;monitor.value?.seek(seq.value.captions[index]?.startMs/1000||0)}
 function caption(index:number,patch:Partial<CaptionCue>,commit=true){
- sequence({captions:seq.value.captions.map((c,i)=>i===index?{...c,...patch}:c)},commit);
+ sequence({captions:seq.value.captions.map((c,i)=>i===index?editCaption(c,patch):c)},commit);
 }
 function slideCaption(index:number,time:number,commit:boolean){
  if(busy.value||props.disabled)return;
@@ -293,7 +303,46 @@ function useTranscript(){
  if(captions.length>16)return;
  sequence({captions});focusCaption(0)
 }
-const mode=ref<'auto'|'chat'|'catalog'>('auto');
+const mode=ref<'auto'|'chat'|'catalog'|'video'>('auto');
+const films=computed(()=>videos.value.filter(a=>a.role==='music_video'&&(a.duration_ms??0)>=12000));
+const videoPanel=ref<InstanceType<typeof JackpotVideo>>();
+function openVideo(id?:number){
+ if(!available.value||!ready.value)return;
+ const clip=films.value.find(a=>a.id===id)??films.value[0];
+ if(!clip)return;
+ monitor.value?.pause();
+ clipId.value=clip.id;
+ tab.value='create';mode.value='video';
+ nextTick(()=>{
+  if(pane.value)pane.value.scrollTop=0;
+  document.getElementById('release-jackpot')?.scrollIntoView({block:'start'});
+ });
+}
+watch([films,clipId,tab,mode],([list])=>{
+ if(tab.value!=='create'||mode.value!=='video'||list.some(a=>a.id===clipId.value))return;
+ if(list.length)clipId.value=list[0].id;else mode.value='auto';
+});
+async function applyFilm(next:StudioEdit,pair:boolean,openCaptions:boolean){
+ if(busy.value)return;
+ editor.commit();monitor.value?.pause();change(next);
+ variant.value='A';slot.value='a';exportMode.value=pair?'all':'selected';
+ if(openCaptions){
+   await run(t('Saving…','Salvare…'),async()=>{
+     await persist();
+     tab.value='text';
+     await nextTick();
+     monitor.value?.seek(0);
+   });
+   return;
+ }
+ nextTick(()=>{monitor.value?.seek(0);monitor.value?.toggle()});
+}
+function reviewLine(ms:number){
+ monitor.value?.pause();monitor.value?.seek(ms/1000);monitor.value?.toggle();
+}
+function applyLines(captions:CaptionCue[]){
+ sequence({captions,style:'words',burn:true});focusCaption(0);
+}
 const prompt=ref(''),scope=ref<Scope>('all');
 const ideas=computed(()=>concepts(props.assets,props.title));
 const conceptDetails=computed(()=>({
@@ -303,7 +352,10 @@ const conceptDetails=computed(()=>({
  voice_note:[t('Behind the line','Povestea piesei'),t('Voice over music','Voce pe muzică')+' #'+recordings.value.find(a=>a.role==='voice_note')?.id],
  story:['Music Story',evidence.value?t('High energy','Energie ridicată')+' · '+evidence.value.cues[0].ms/1000+'s':t('Rose backdrop','Fundal roz')],
  montage:[t('Release diary','Jurnal de lansare'),t('Phone or BTS','Telefon sau BTS')+' · '+diaryShots(props.assets).length+' × 3s'],
- video:[t('Music video','Videoclip'),t('Continuous take','Cadru continuu')+' · 12s']
+ early_demo:[t('Demo to master','De la demo la master'),t('First recording','Prima înregistrare')+' · 0–3s'],
+ stem:[t('Isolated track','Pistă izolată'),t('Isolated sound','Sunet izolat')+' · 0–3s'],
+ instrumental:['Instrumental',t('Before the mix','Înainte de mix')+' · 0–3s'],
+ video:[t('Music video','Videoclip'),t('Continuous take','Cadru continuu')]
 }));
 let ideaBase:StudioEdit|undefined;
 const activeIdea=ref<Concept>();
@@ -317,6 +369,28 @@ function applyGenerated(next:StudioEdit,opening:'A'|'B'='A'){
   change(next);slot.value=opening==='B'?'b':'a';variant.value=opening;
   clipId.value=shot.value?.assetId??0;exportMode.value=next.sequence.recipe===14?'all':'selected';
   nextTick(()=>{monitor.value?.seek(0);monitor.value?.toggle()});
+}
+function openIdea(idea:SocialIdea,target:IdeaTarget){
+ if(!available.value)return;
+ if((isDirty()||pinned.value.length)&&!window.confirm(t(
+    'Open a separate edit without the current changes and pins? You can undo this.',
+    'Deschizi un montaj separat fără modificările și cadrele fixate acum? Poți reveni cu Anulează.'
+ )))return;
+ stopComparison();
+ monitor.value?.pause();
+ editor.commit();
+ change({...idea.edit,sequence:{...idea.edit.sequence,turns:seq.value.turns}});
+ parent.value=saved.value?.version||undefined;
+ variant.value=idea.variant;slot.value='a';clipId.value=shot.value?.assetId??0;
+ exportMode.value='selected';
+ mode.value=target==='chat'?'chat':'auto';
+ tab.value=target==='export'?'export':target==='timeline'?'media':'create';
+ nextTick(()=>{
+   monitor.value?.seek(0);
+   const el=document.getElementById('release-jackpot');
+   el?.focus({preventScroll:true});
+   el?.scrollIntoView({block:'start'});
+ });
 }
 function startIdea(kind:Concept){
  ideaBase??=edit.value;
@@ -442,7 +516,7 @@ const wave=computed(()=>sampleLevels(evidence.value?.bins??[],85));
 const showMore=ref(false);
 </script>
 <template>
- <section class="jackpot" :class="{expanded}" @keydown="shortcut" aria-label="Jackpot studio">
+ <section class="jackpot" :class="{expanded}" @keydown="shortcut" aria-label="Jackpot studio" tabindex="-1">
   <div class="topbar">
    <div class="identity"><Clapperboard/><strong>Jackpot</strong><small>{{title}}</small><small v-if="saved?.version">v{{parent}}</small></div>
    <div class="tools">
@@ -470,6 +544,10 @@ const showMore=ref(false);
       <template v-if="tab==='create'">
        <strong><Sparkles/>{{t('Create with Sleeve','Creează cu Sleeve')}}</strong>
        <div class="seg"><button v-for="m in ['auto','chat','catalog'] as const" :key="m" :aria-pressed="mode===m" @click="mode=m">{{m==='auto'?t('Automatic','Automat'):m==='catalog'?t('Formats','Formate'):'Chat'}}</button></div>
+       <button v-if="films.length&&ready" class="outline open-film" :aria-pressed="mode==='video'" @click="openVideo(clipId)"><Clapperboard/>{{t('Edit music video','Editează videoclipul')}}</button>
+       <JackpotVideo v-if="mode==='video'&&ready" ref="videoPanel" :api="api" :assets="assets" :edit="edit" :video="clipId" :evidence="evidence" :searching="searching" :speech="!!sources?.speech&&!canvas"
+        :analysis="!!sources?.analysis" :planner="!!sources?.planner" :version="saved?.version??0" :dirty="isDirty()" :valid="!invalid&&!!saved" @save="save"
+        @select="clipId=$event" @pause="monitor?.pause();emit('play')" @apply="applyFilm" @captions="tab='text'"/>
        <JackpotCatalog v-if="mode==='catalog'&&ready&&sources" :edit="edit" :api="api" :context="sources" :title="title" :assets="assets" @refresh="emit('refreshAssets')" @select="applyGenerated" @cover="startIdea('cover')"/>
        <JackpotGeneration v-if="mode==='auto'&&sources&&(sources.planner||sources.inserts)" :api="api" :sources="{...sources,voice:!!intro&&media(intro.assetId)?.role==='voice_note'}" :edit="edit" :videos="videos" :version="saved?.version??0" :dirty="isDirty()" :allowed="!!saved&&ready&&!invalid&&!canvas" @apply="applyGenerated" @save="save" @refresh="emit('refreshAssets')"/>
        <small v-if="seq.revision">{{t('Approved sources','Surse aprobate')}} · v{{seq.revision}}</small>
@@ -511,13 +589,13 @@ const showMore=ref(false);
         <button class="outline" :aria-pressed="comparing" @click="compareProposal"><Play/>{{comparing?t('Back to original','Revino la original'):t('Preview edits','Vezi modificările')}}</button>
         <button class="primary" @click="acceptPlan"><Check/>{{t('Apply to timeline','Aplică pe timeline')}}</button>
        </div>
-       <hr/>
-       <div class="line"><strong>{{t('Templates','Șabloane')}}</strong><small>08</small></div>
-       <div class="recipes"><button v-for="item in templates.slice(0,showMore?8:4)" :key="item.kind" @click="preset(item.kind)" class="recipe outline">
+       <hr v-if="mode!=='video'"/>
+       <div v-if="mode!=='video'" class="line"><strong>{{t('Templates','Șabloane')}}</strong><small>08</small></div>
+       <div v-if="mode!=='video'" class="recipes"><button v-for="item in templates.slice(0,showMore?8:4)" :key="item.kind" @click="preset(item.kind)" class="recipe outline">
          <span :class="['swatch',item.kind]"><img v-if="edit.cover" :src="base+'/assets/'+edit.cover+'/preview'" alt=""/><component :is="item.icon"/></span>
          <span>{{item.name}}<small>{{item.detail}}</small></span>
        </button></div>
-       <button @click="showMore=!showMore">{{showMore?t('Show less','Mai puține'):t('All templates','Toate șabloanele')}}<ChevronUp v-if="showMore"/><ChevronDown v-else/></button>
+       <button v-if="mode!=='video'" @click="showMore=!showMore">{{showMore?t('Show less','Mai puține'):t('All templates','Toate șabloanele')}}<ChevronUp v-if="showMore"/><ChevronDown v-else/></button>
       </template>
       <template v-else-if="tab==='media'">
        <div class="line"><strong><Film/>{{t('Sources','Surse')}}</strong><a href="#release-media" @click="expanded=false">+ Media</a></div>
@@ -537,6 +615,7 @@ const showMore=ref(false);
         <div v-if="clipId===shot.assetId&&evidence?.shots.length" class="chips scenes"><button v-for="point in evidence.shots" :key="point" class="outline" :disabled="locked" @click="patchShot({sourceInMs:point});selectSlot(slot)"><img :src="api+'/frame?asset='+shot.assetId+'&ms='+point" loading="lazy" alt=""/>{{point/1000}}s</button></div>
         <div class="seg"><button v-for="fit in ['contain','cover'] as const" :key="fit" :aria-pressed="shot.fit===fit" :disabled="locked" @click="patchShot({fit})">{{fit}}</button></div>
         <button class="outline" :disabled="locked||canvas" @click="suggestFocus"><Clapperboard/>{{t('Frame by motion','Încadrează după mișcare')}}</button>
+        <small v-if="shot.track&&profile.label==='9:16'">{{t('Auto tracking · adjust to override','Urmărire automată · reglează pentru manual')}}</small>
         <label v-if="shot.fit==='cover'">{{t('Focal point','Focalizare')}} · {{shot.focus}}%<input type="range" min="0" max="100" :disabled="locked" :value="shot.focus" @input="patchShot({focus:selectNumber($event)},false)"/></label>
         <small>{{t('Original clip muted. Line up the video with the master before exporting.','Sunetul filmării este oprit. Aliniază scena cu masterul înainte de export.')}}</small>
        </template>
@@ -544,6 +623,8 @@ const showMore=ref(false);
        <small v-if="searching">{{t('Detecting cuts…','Detectez cadre…')}}</small>
       </template>
       <template v-else-if="tab==='text'">
+       <JackpotTranscription v-if="ready&&sources?.speech&&!canvas" :api="api" :edit="edit" :assets="assets" :version="saved?.version??0" :dirty="isDirty()" :valid="ready&&!invalid&&!!saved" :analysis="sources.analysis"
+         @save="save" @listen="reviewLine" @apply="applyLines"/>
        <details class="import"><summary>{{t('Approved lyrics','Versuri aprobate')}} · LRC / TXT</summary>
         <input type="file" accept=".lrc,.txt,text/plain" @change="loadSheet"/>
         <textarea v-model="sheet" maxlength="64000" :placeholder="t('One line per cue','Un rând pentru fiecare replică')"/>
@@ -648,7 +729,7 @@ const showMore=ref(false);
       </template>
      </fieldset>
     </div>
-    <JackpotMonitor ref="monitor" v-model:variant="variant" :edit="monitorEdit" :assets="assets" :base="base" :title="title" :beats="beatGrid?.beats??[]" :bins="evidence?.bins??[]" :busy="busy" @select="selectSlot" @move="slideCaption" @caption="focusCaption" @audio="tab='audio'"/>
+    <JackpotMonitor ref="monitor" @start="videoPanel?.pause();emit('play')" v-model:variant="variant" :edit="monitorEdit" :assets="assets" :base="base" :title="title" :beats="beatGrid?.beats??[]" :bins="evidence?.bins??[]" :busy="busy" @select="selectSlot" @move="slideCaption" @caption="focusCaption" @audio="tab='audio'"/>
   </div>
   <JackpotExports ref="exportsView" :base="base" :projects="projects" :active-id="activeProject" :refresh="refresh" @fork="fork"/>
  </section>

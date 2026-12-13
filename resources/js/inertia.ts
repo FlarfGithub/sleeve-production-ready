@@ -11,15 +11,16 @@ let sleevePage: Promise<DefineComponent> | undefined;
 const pages = import.meta.glob<{ default: DefineComponent }>([
   './pages/Albums.vue', './pages/Artist.vue', './pages/ArtistSettings.vue',
   './pages/Workspace.vue', './pages/Marketing.vue', './pages/Auth.vue',
-  './pages/DistributionWorkspace.vue',
+  './pages/Promotion.vue',
+  './pages/DistributionWorkspace.vue', './pages/Royalties.vue',
   './pages/Hub.vue', './pages/PublicEvent.vue', './pages/TicketsWorkspace.vue',
-  './pages/ShowsWorkspace.vue', './pages/PublicShow.vue', './pages/SiteBuilder.vue', './pages/MerchWorkspace.vue',
+  './pages/TicketPlanet.vue', './pages/ShowsWorkspace.vue', './pages/PublicShow.vue', './pages/SiteBuilder.vue', './pages/MerchWorkspace.vue',
   './pages/Account.vue', './pages/Subscription.vue',
 ]);
 
 const authenticatedPages = new Set([
-  'Workspace', 'Albums', 'DistributionWorkspace', 'ArtistSettings',
-  'TicketsWorkspace', 'ShowsWorkspace', 'SiteBuilder', 'MerchWorkspace', 'Account', 'Subscription',
+  'Workspace', 'Albums', 'DistributionWorkspace', 'Royalties', 'ArtistSettings', 'Promotion',
+  'TicketsWorkspace', 'SiteBuilder', 'MerchWorkspace', 'Account', 'Subscription',
 ]);
 
 createInertiaApp({

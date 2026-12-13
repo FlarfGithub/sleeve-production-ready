@@ -36,7 +36,18 @@ class AssetController extends Controller
 
     public function index(int $releaseId)
     {
-        return ['assets' => DB::table('media_assets')->where('release_id', $releaseId)->where('rights_consent', true)
-            ->orderByDesc('id')->get(['id', 'role', 'mime_type', 'duration_ms', 'width', 'height', 'created_at'])];
+        $assets = DB::table('media_assets as m')
+            ->join('releases as r', 'r.id', '=', 'm.release_id')
+            ->where('m.release_id', $releaseId)->whereColumn('m.artist_id', 'r.artist_id')
+            ->where('m.rights_consent', true)
+            ->orderByDesc('m.id')->get(['m.id', 'm.role', 'm.mime_type', 'm.duration_ms', 'm.width', 'm.height', 'm.created_at']);
+
+        // Mastering creates several candidates. Only an artist's choice can start a new ad.
+        $approved = DB::table('mastering_approvals')->where('release_id', $releaseId)
+            ->whereIn('asset_id', $assets->where('role', 'mastered')->pluck('id'))
+            ->orderByDesc('approved_at')->orderByDesc('asset_id')->value('asset_id');
+
+        return response()->json(['assets' => $assets] + ($approved ? ['approvedMasterId' => $approved] : []))
+            ->header('Cache-Control', 'private, no-store');
     }
 }

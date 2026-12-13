@@ -1,5 +1,5 @@
 export type Mix = Record<'simple' | 'design' | 'ideas' | 'insert', number>;
-export type Plan = { name: string; price: number; credits: number; sample: Mix };
+export type Plan = { name: string; price: number; credits: number; sample: Mix; releases: number; commissionBps: number };
 export type Catalog = { plans: Plan[]; costs: Mix };
 export type Subscription = {
   plan: string;

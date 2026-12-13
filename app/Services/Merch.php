@@ -25,7 +25,8 @@ final class Merch
             'price' => $product->price_eur,
             'mockup_url' => $product->mockup_url ? url('/api/v1/merch/'.$product->id.'/mockup') : null,
             'print_url' => $product->print_artwork_url ? url('/api/v1/merch/'.$product->id.'/print') : null,
-            'dpi' => null,
+            'dpi' => json_decode($product->site_recipe ?? '{}', true)['ppi'] ?? null,
+            'width' => json_decode($product->site_recipe ?? '{}', true)['width_mm'] ?? null,
         ];
     }
 

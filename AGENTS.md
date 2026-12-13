@@ -6,7 +6,7 @@ Branch activ: `main`. Verifică `git status -sb` și `git log -1 --oneline` la r
 
 - Interfața Laravel + Inertia: `/` pentru site, `/workspace` pentru artiști, `/demo` pentru date fictive. Autentificarea web folosește `/api/auth`; tokenurile folosesc `/api/token/auth`. Separă logica de domeniu de Blade și Vue.
 - Album Engine și Jackpot Engine sunt module distincte. `docs/album-engine.md` explică modurile local (IndexedDB) și API (Sanctum, fișiere private). `ready` reprezintă aprobarea privată, nu distribuție sau publicare. În API, albumele sunt separate de `releases` din demo. Importul în Jackpot este explicit; editarea copertei în workspace oferă preseturi offline, export PNG și candidați fal opționali.
-- Fără MinIO. Discul `local` e privat, FFmpeg și FFprobe sunt necesare; PostgreSQL 17 în Compose, SQLite în memorie pentru teste. Nu expune API-urile demo sau Jackpot pe internet. Distribuția și plățile sunt simulate.
+- Fără MinIO. Discul `local` e privat, FFmpeg și FFprobe sunt necesare; SQLite în `database/database.sqlite`, PHPUnit cu SQLite în memorie și test de concurență cu un fișier SQLite temporar. Compose este opțional pentru Mailpit. Nu expune API-urile demo sau Jackpot pe internet. Distribuția și plățile sunt simulate.
 
 ## Aplicație
 
@@ -15,6 +15,8 @@ Branch activ: `main`. Verifică `git status -sb` și `git log -1 --oneline` la r
 - `/album-demo` este editorul standalone; `/api/v1/albums` este API-ul privat. `/jackpot-demo` folosește `/api/demo/v1/releases/{releaseId}/assets` și `/jackpot` sub aceeași lansare. `TimelineCompilerService` → `RenderVariantJob` → `VideoRenderService` → `media_exports`. Vezi `JACKPOT_DEMO_README.md` pentru rețetele efectiv acceptate. Joburi și stare: `/api/demo/v1/jobs/{jobId}`, `/api/demo/v1/jackpot/{projectId}`.
 - `POST /api/demo/v1/campaign/links` → `/r/{opaqueId}` → `/fan/{opaqueId}`. `/api/r/` rămâne compatibil. `campaignId` în rezervare leagă evenimentul de bilet în aceeași tranzacție. Nu confunda cu `sourceVideoId` din demo, care indică `jackpot_videos`.
 - `AiController` și `FalGateway` sunt separate de randarea locală. Nu trimite materiale sau cereri plătite fără acord.
+
+- Sleeve Tickets folosește `/tickets` pentru hartă, `/tickets/artist` pentru organizatori cu profil Sleeve și `/tickets/demo` doar local. Vezi `docs/tickets.md`. Rulează `php scripts/test-ticket-concurrency.php` pentru ultimul VIP.
 
 ## Verificare și pornire
 

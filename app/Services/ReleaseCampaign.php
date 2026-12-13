@@ -12,7 +12,7 @@ final class ReleaseCampaign
         return DB::table('campaign_links as l')->join('release_hubs as h', function ($join) {
             $join->on('h.release_id', '=', 'l.destination_id')->on('h.public_token', '=', 'l.publication_token');
         })->join('releases as r', 'r.id', '=', 'h.release_id')->where('r.published', true)
-            ->where('l.destination_type', 'release_hub')->where('l.opaque_id', $token);
+            ->whereIn('l.destination_type', ['release_hub', 'site_banner', 'site_hero', 'site_popup'])->where('l.opaque_id', $token);
     }
 
     public static function token(mixed $value): ?string

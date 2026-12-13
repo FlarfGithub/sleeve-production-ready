@@ -38,6 +38,7 @@ import {
   type Track,
 } from "../lib/album";
 import Destinations from "./Destinations.vue";
+import DistributionTerms from "@/components/DistributionTerms.vue";
 import type { CoverDraft } from "@/lib/coverDesign";
 import CoverTile from "../components/CoverTile.vue";
 import AlbumCoverStudio from "../components/AlbumCoverStudio.vue";
@@ -677,9 +678,10 @@ async function play(track?: Track, audition?: 'original' | 'master') {
                 <ArrowUpRight />{{ tr('Open release in Studio', 'Deschide lansarea în Studio', 'Abrir lanzamiento en Studio', 'Ouvrir la sortie dans Studio') }}
               </button>
               <p>{{ tr('Edits reset approval and simulation.', 'Modificările anulează aprobarea și simularea.', 'Los cambios anulan la aprobación y la simulación.', 'Les modifications annulent l’approbation et la simulation.') }}</p>
+              <DistributionTerms v-if="album.terms" :terms="album.terms" />
               <button
                 v-if="album.distribution.status === 'draft'"
-                :disabled="locked || !!retry"
+                :disabled="locked || !!retry || album.terms?.allowed === false"
                 @click="change('/distribution')"
               >
                 {{ tr('Simulate distribution', 'Simulează distribuția', 'Simular distribución', 'Simuler la distribution') }}

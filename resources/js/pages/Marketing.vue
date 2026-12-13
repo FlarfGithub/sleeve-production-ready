@@ -2,8 +2,7 @@
 import { locale, tr } from '@/lib/i18n';
 import ThemeToggle from '@/components/ThemeToggle.vue';
 import LanguagePicker from '@/components/LanguagePicker.vue';
-import { computed, defineAsyncComponent, ref } from "vue";
-import type { Concert } from '@/lib/ticketWorld';
+import { computed, ref } from "vue";
 import type { Catalog } from '@/lib/subscriptions';
 import PlanPicker from '@/components/PlanPicker.vue';
 import { ArrowUpRight } from "@lucide/vue";
@@ -15,8 +14,7 @@ import mira from "../assets/mira.webp";
 import coast from "../assets/coast.webp";
 import concert from "../assets/concert.webp";
 import actions from "../assets/actions.webp";
-const TicketWorld = defineAsyncComponent(() => import('@/components/TicketWorld.vue'));
-const props = defineProps<{ section: string; workspaceUrl: string | null; concerts?: Concert[]; catalog?: Catalog }>();
+const props = defineProps<{ section: string; workspaceUrl: string | null; catalog?: Catalog }>();
 const workspaceLabel = computed(() => props.workspaceUrl === '/verify-email'
   ? tr('Verify email', 'Verifică emailul', 'Verificar correo', 'Vérifier l’e-mail')
   : tr('Open workspace', 'Deschide spațiul de lucru', 'Abrir espacio de trabajo', 'Ouvrir l’espace de travail'));
@@ -128,8 +126,7 @@ function move(e: PointerEvent) {
         /></a></template>
       </div>
     </header>
-    <TicketWorld v-if="page.id === 'tickets'" :concerts="concerts ?? []" />
-    <PlanPicker v-else-if="section === 'pricing' && catalog" :catalog="catalog" />
+    <PlanPicker v-if="section === 'pricing' && catalog" :catalog="catalog" />
     <main v-else>
       <section class="hero" :key="page.id">
         <img

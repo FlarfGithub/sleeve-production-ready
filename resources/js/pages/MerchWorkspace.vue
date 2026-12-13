@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { request } from '@/lib/session';
 
-type Product = {id: number; kind: string; price: number; mockup_url: string; print_url: string};
+type Product = {id: number; kind: string; price: number; mockup_url: string; print_url: string; dpi: number|null; width: number|null};
 const releases = ref<Array<{id: number; title: string}>>([]);
 const products = ref<Product[]>([]);
 const release = ref<number>(), kind = ref('poster'), text = ref(''), color = ref('#153861'), price = ref(25);
@@ -50,6 +50,7 @@ onMounted(async () => {
       <article v-for="p in products" :key="p.id">
         <img :src="p.mockup_url" :alt="p.kind + ' layout preview'" loading="lazy">
         <h2>{{ p.kind }} · {{ p.price }} EUR</h2>
+        <p v-if="p.dpi">Hub · {{ p.width }} mm · {{ p.dpi }} PPI</p>
         <a :href="p.print_url">Download print PNG</a>
       </article>
     </section>

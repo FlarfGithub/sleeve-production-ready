@@ -1,6 +1,7 @@
 export type Point = [latitude: number, longitude: number];
 export type Concert = {
   title: string; artist: string; venue: string; city: string; date: string;
+  proposed?: boolean; currency?: string; from_minor?: number | null; free?: boolean;
   point: Point | null; available: number; url: string;
 };
 export type Stop = { name: string; point: Point; concerts: Concert[] };

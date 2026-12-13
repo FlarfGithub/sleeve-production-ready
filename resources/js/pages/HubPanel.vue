@@ -209,6 +209,7 @@ watch(
             {{ tr('Copy', 'Copiază', 'Copiar', 'Copier') }}
           </button>
         </div>
+        <a href="/workspace/site#releases">{{ tr('Site promotions & merch','Promovare pe site și merch','Promoción y merch','Promotion et merch') }} ↗</a>
         <button type="button" class="ghost" :disabled="busy" @click="unpublish">
           {{ tr('Unpublish', 'Retrage pagina', 'Retirar publicación', 'Dépublier') }}
         </button>

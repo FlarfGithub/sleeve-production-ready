@@ -6,7 +6,7 @@ For the connected editor, supported formats, approvals and test coverage see [Ja
 
 For current behavior, limits and verification see the [standalone demo contract](../JACKPOT_DEMO_README.md). The research and proposed APIs below are not a list of shipped features.
 
-Research snapshot: 12 December 2026. This is a proposed design for Sleeve, aligned with the master plan's Laravel + Inertia/Vue 3 + PostgreSQL 17 + local filesystem storage + native FFmpeg stack. Provider capabilities and advertised USD prices were checked against first-party documentation; quality and remote latency require actual paid evaluation. No provider keys or unpublished artist files were used in this research.
+Research snapshot: 12 December 2026. This is a proposed design for Sleeve, aligned with the master plan's Laravel + Inertia/Vue 3 + SQLite + local filesystem storage + native FFmpeg stack. Provider capabilities and advertised USD prices were checked against first-party documentation; quality and remote latency require actual paid evaluation. No provider keys or unpublished artist files were used in this research.
 
 ## 1. Product and architecture
 
@@ -190,7 +190,7 @@ Posting handoff: export original licensed music clip, MP4, thumbnail, caption an
 
 | Hours | Backend (media/AI/API) | Frontend (Vue/UI) |
 | --- | --- | --- |
-| 0–2 | Agree timeline/job schema; validate FFmpeg and assets; PostgreSQL/local storage setup | Fixture timeline and screens, media inputs, demo navigation |
+| 0–2 | Agree timeline/job schema; validate FFmpeg and assets; SQLite/local storage setup | Fixture timeline and screens, media inputs, demo navigation |
 | 2–6 | Ingest, cues, scene detector, two deterministic recipes and local rendering | Waveform and shot selection, protected cover preview, publish and playable variant cards |
 | 6–10 | Groq adapter and Gemini schema planner; offline fallback; variant cache | Timeline opening/caption changes, mute, safe areas and job status |
 | 10–16 | Immutable approved release, real 1080p export, attributed links and job recovery | Edit-to-export walkthrough, Hub/site preview, variant-linked ticket flow |

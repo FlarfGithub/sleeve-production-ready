@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { ArrowRight, Check, Disc3, Film, Image, SlidersHorizontal, Sparkles } from '@lucide/vue';
-import { tr } from '@/lib/i18n';
+import { locale, tr } from '@/lib/i18n';
+import { euroCents, royaltySplit } from '@/lib/royalties';
 import { estimate, example, type Catalog, type Mix, type Plan } from '@/lib/subscriptions';
 import mira from '@/assets/mira.webp';
 import coast from '@/assets/coast.webp';
@@ -13,6 +14,10 @@ defineEmits<{ choose: [plan: Plan] }>();
 const art = [coast, mira, actions, concert];
 const initial = props.catalog.plans.find(plan => plan.name === props.current) ?? props.catalog.plans[1];
 const mix = ref({ ...initial.sample });
+const revenue = ref('500');
+const cents = computed(() => euroCents(revenue.value, true));
+const currency = computed(() => new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'EUR' }));
+const money = (value: number) => currency.value.format(value / 100);
 const examples = computed(() => props.catalog.plans.map(plan => example(plan, props.catalog.costs)));
 const result = computed(() => estimate(props.catalog, mix.value));
 const sample = computed(() => props.catalog.plans.find(plan =>
@@ -58,6 +63,11 @@ function setCount(key: keyof Mix, event: Event) {
               <span><b>€{{ plan.price / 100 }}</b> / {{ tr('mo', 'lună', 'mes', 'mois') }}</span>
             </div>
             <strong><Disc3 :size="18" /> {{ plan.credits }} {{ credits }}</strong>
+            <div class="distribution-rate">
+              <span>{{ tr('Monthly releases', 'Lansări pe lună', 'Lanzamientos al mes', 'Sorties par mois') }} <b>{{ plan.releases }}</b></span>
+              <span>{{ tr('Sleeve commission', 'Comision Sleeve', 'Comisión Sleeve', 'Commission Sleeve') }} <b>{{ plan.commissionBps / 100 }}%</b></span>
+              <span>{{ tr('Artist share', 'Cota artistului', 'Parte del artista', 'Part artiste') }} <b>{{ 100 - plan.commissionBps / 100 }}%</b></span>
+            </div>
             <p>{{ tr('One possible mix', 'O combinație posibilă', 'Una combinación posible', 'Exemple de répartition') }}</p>
             <div class="example">
               <span><Image :size="15" /> {{ labels.design }} × {{ examples[index].covers }}</span>
@@ -70,6 +80,24 @@ function setCount(key: keyof Mix, event: Event) {
             </button>
           </div>
         </article>
+      </section>
+      <section v-show="showPlans" class="calculator revenue">
+        <div class="line">
+          <h2>{{ tr('Artist earnings', 'Venitul artistului', 'Ingresos del artista', 'Revenus de l’artiste') }}</h2>
+          <label class="preset">{{ tr('Monthly store receipts (EUR)', 'Venit lunar de la platforme (EUR)', 'Ingresos mensuales de plataformas (EUR)', 'Recettes mensuelles des plateformes (EUR)') }}
+            <input v-model="revenue" inputmode="decimal" maxlength="10" :aria-invalid="cents === null" />
+          </label>
+        </div>
+        <p v-if="cents === null" role="alert">{{ tr('Use 0 to 1,000,000 EUR and up to two decimals.', 'Introdu între 0 și 1.000.000 EUR, cu maximum două zecimale.', 'De 0 a 1.000.000 EUR con dos decimales.', 'De 0 à 1 000 000 EUR avec deux décimales.') }}</p>
+        <template v-else>
+          <p>{{ tr('Monthly estimate after commission and subscription, before taxes.', 'Estimare lunară după comision și abonament, înainte de impozite.', 'Estimación mensual tras comisión y suscripción, antes de impuestos.', 'Estimation mensuelle après commission et abonnement, avant impôts.') }}</p>
+          <div class="results" aria-live="polite">
+            <div v-for="plan in catalog.plans" :key="plan.name">
+              <span>{{ plan.name }}</span>
+              <b>{{ money(royaltySplit(cents, plan.commissionBps).artist - plan.price) }}</b>
+            </div>
+          </div>
+        </template>
       </section>
       <section v-show="showPlans" class="calculator">
         <div class="line">
@@ -121,6 +149,9 @@ article:nth-child(2) img { object-position:50% 32% }
 .info { padding:18px; display:flex; flex-direction:column; flex:1 }
 .info .line b { font-size:21px; color:var(--foreground); font-weight:800 }
 .info strong { margin:12px 0; color:var(--deep-blue) }
+.distribution-rate { display:grid; gap:6px; padding-block:12px; margin-bottom:6px; font-size:13px; border-block:1px solid var(--border) }
+.distribution-rate span { display:flex; justify-content:space-between; gap:8px }
+.distribution-rate span:last-child { color:var(--success); font-weight:750 }
 .example { display:grid; gap:6px; padding:8px 0 0; margin-bottom:auto; color:var(--foreground) }
 .example span:last-child { color:var(--muted-foreground) }
 .cta { justify-content:center; padding:11px 16px; min-height:44px; font-size:13px; font-weight:800; background:var(--primary); color:var(--primary-foreground); border-radius:6px; cursor:pointer; text-decoration:none }
@@ -128,6 +159,13 @@ article:nth-child(2) img { object-position:50% 32% }
 .cta:disabled { background:var(--success-bg); color:var(--success); cursor:default }
 .cta:not(:disabled):hover { background:var(--deep-blue) }
 .calculator { border-top:1px solid var(--border); padding-top:22px }
+.revenue { padding-bottom:24px }
+.revenue input { width:125px }
+.results { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin-top:14px }
+.results span { display:block; font-size:13px; color:var(--muted-foreground) }
+.results b { font-size:18px; overflow-wrap:anywhere }
+.revenue [role=alert] { color:var(--destructive) }
+@media(max-width:800px) { .results { grid-template-columns:repeat(2,minmax(0,1fr)) } .revenue .preset { justify-content:flex-start } }
 .quantities { margin:18px 0; font-size:13px; font-weight:700 }
 .quantities label { display:flex; flex-direction:column; justify-content:space-between; gap:8px }
 .quantities span { color:var(--muted-foreground); font-weight:500 }

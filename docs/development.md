@@ -50,10 +50,9 @@ The 9:16 preview uses the track for timing, with a different three-second openin
 
 The setup script is for a new environment only. It generates a new application key. For existing installations use the [upgrade instructions](../QUICK_START.md).
 
-PHP 8.3+ (CI uses 8.5), Composer 2 and PDO SQLite for local tests; PDO pgsql, FFmpeg/ffprobe and Docker Compose for the integration stack.
+PHP 8.3+ (CI uses 8.5), Composer 2, PDO SQLite and FFmpeg/ffprobe. Docker Compose is optional for Mailpit.
 
 ```sh
-cd backend
 composer setup
 composer test
 php artisan serve
@@ -80,9 +79,7 @@ curl -H 'Accept: application/json' --json '{"tierId":3,"sourceVideoId":1}' http:
 2. In `frontend/`, run `pnpm dev:api` or `SLEEVE_API=http://IP_LAPTOP_BACKEND:8000 pnpm dev:api`. Vite proxies `/api`; API failures remain visible.
 3. For the integrated Laravel + Inertia app run `pnpm build:inertia` in `frontend/` on the backend laptop, then open [localhost:8000](http://127.0.0.1:8000). Rebuild after frontend changes.
 
-For PostgreSQL 17, run `docker compose up -d` from the root. Configure `backend/.env` with these local development values, then run `php artisan migrate --seed` in `backend/`.
-
-Set `DB_CONNECTION=pgsql`, `DB_HOST=127.0.0.1`, `DB_PORT=5432` and the database name, username and password for your local PostgreSQL instance. Leave `FILESYSTEM_DISK=local`. See [integration checks](integrations.md) for optional Mailpit, hCaptcha and mock AI.
+Use `DB_CONNECTION=sqlite` in `.env` at the project root. Laravel defaults to `database/database.sqlite`. Keep `FILESYSTEM_DISK=local`. See [Sleeve Tickets](tickets.md) for the isolated SQLite concurrency test. See [integration checks](integrations.md) for optional Mailpit, hCaptcha and mock AI.
 
 The current verified media ingest/render/export path explicitly uses the private local disk, so setting `FILESYSTEM_DISK=s3` alone does not move it to MinIO. Run `php artisan queue:work --timeout=600` for asynchronous media jobs and provision a shared private volume for web and worker processes. Keep AI credentials in local backend environment settings and out of Git. Moving Sleeve A/B rendering is implemented with FFmpeg; other recipes and authorized provider integrations remain in progress.
 

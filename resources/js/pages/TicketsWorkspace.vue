@@ -80,6 +80,7 @@ onMounted(()=>run(refresh));
       <header>
         <div class="top">
           <div class="eyebrow">{{ tr('YOUR LIVE WORKSPACE', 'SPAȚIUL TĂU PENTRU CONCERTE', 'TU ESPACIO DE CONCIERTOS', 'VOTRE ESPACE CONCERTS') }}</div>
+          <a href="/tickets/artist">Sleeve Tickets</a>
           <a class="inline-flex items-center gap-2 text-sm font-bold" href="/tickets"><Globe2 :size="18" />{{ tr('Concert map', 'Harta concertelor', 'Mapa de conciertos', 'Carte des concerts') }}</a>
           <LanguagePicker />
         </div>

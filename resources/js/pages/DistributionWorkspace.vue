@@ -4,7 +4,8 @@ import LanguagePicker from '@/components/LanguagePicker.vue';
 import ReleaseReadiness from '@/components/ReleaseReadiness.vue';
 import { tr } from '@/lib/i18n';
 import { request } from '@/lib/session';
-import type { Distribution } from '@/lib/distribution';
+import type { Distribution, DistributionTerms as Terms } from '@/lib/distribution';
+import DistributionTerms from '@/components/DistributionTerms.vue';
 
 type Release = { id: number; title: string; release_type: string; release_date: string | null; distribution: Distribution };
 type Snapshot = {
@@ -18,7 +19,7 @@ type Snapshot = {
   created_at: string;
 };
 type Event = { platform: string; previous_status: string | null; status: string; note: string | null; created_at: string };
-type Detail = { distribution: Distribution; revisions: Snapshot[]; events: Event[] };
+type Detail = { distribution: Distribution; revisions: Snapshot[]; events: Event[]; terms: Terms };
 type Asset = { id: number; role: string; width: number | null; height: number | null };
 type MasteringState = { approvals: { source_asset_id: number; asset_id: number }[] };
 
@@ -47,7 +48,7 @@ const catalog = computed(() => detail.value?.distribution.platforms ?? []);
 const originalAudio = computed(() => assets.value.filter(a => a.role === 'master'));
 const covers = computed(() => assets.value.filter(a => a.role === 'cover'));
 const approvedCount = computed(() => originalAudio.value.filter(a => mastering.value.approvals.some(p => p.source_asset_id === a.id)).length);
-const ready = computed(() => serverReady.value && coverAssetId.value !== null && coverApproved.value);
+const ready = computed(() => detail.value?.terms.allowed && serverReady.value && coverAssetId.value !== null && coverApproved.value);
 const correctionCount = computed(() => selectedDestinations.value.filter(p => p.status === 'needs_correction').length);
 const liveCount = computed(() => selectedDestinations.value.filter(p => ['live', 'distributed'].includes(p.status)).length);
 const stateName = (value: string) => {
@@ -188,6 +189,7 @@ onBeforeUnmount(() => window.removeEventListener('popstate', restoreRelease));
         <h2>{{ tr('Create a release first.', 'Creează mai întâi o lansare.', 'Crea primero un lanzamiento.', 'Créez d’abord une sortie.') }}</h2>
         <p>{{ tr('Upload your audio and cover in Studio, then compare and approve mastering candidates.', 'Încarcă audio și coperta în Studio, apoi compară și aprobă variantele de mastering.', 'Sube el audio y la portada en Studio.', 'Importez vos fichiers audio et votre pochette dans Studio.') }}</p>
         <a class="button" href="/workspace">{{ tr('Go to Studio', 'Mergi la Studio', 'Ir a Studio', 'Ouvrir Studio') }} ↗</a>
+          <a href="/workspace/royalties">{{ tr('Royalties', 'Venituri muzicale', 'Regalías', 'Redevances') }} ↗</a>
       </section>
       <div v-else class="layout">
         <aside class="card distribution-sidebar">
@@ -242,6 +244,7 @@ onBeforeUnmount(() => window.removeEventListener('popstate', restoreRelease));
           </section>
 
           <section class="card destinations">
+            <DistributionTerms :terms="detail.terms" />
             <div class="eyebrow">03 / {{ tr('PLATFORMS', 'PLATFORME', 'PLATAFORMAS', 'PLATEFORMES') }}</div>
             <div class="card-heading"><h2>{{ tr('Destinations', 'Destinații', 'Destinos', 'Destinations') }}</h2><span class="count">{{ status === 'draft' ? platforms.length : selectedDestinations.length }} / {{ catalog.length }}</span></div>
             <template v-if="status === 'draft'">

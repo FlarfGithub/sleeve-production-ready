@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\MasterAlbumTrack;
 use App\Models\Album;
+use App\Services\DistributionAllowance;
 use App\Services\Media\AlbumMedia;
 use Closure;
 use Illuminate\Http\File;
@@ -359,6 +360,7 @@ class AlbumController
                 throw ValidationException::withMessages(['album' => 'Approve a complete album before simulation.']);
             }
             if (! $record->demo_distributed_at) {
+                app(DistributionAllowance::class)->reserve($record->user_id, $album, null);
                 $record->demo_distributed_at = now()->toDateTimeString();
                 $record->save();
             }

@@ -16,14 +16,16 @@ const groups = computed(() => [
     { href: '/workspace/distribution', label: tr('Distribution', 'Distribuție', 'Distribución', 'Distribution') },
   ] },
   { title: tr('Promote', 'Promovare', 'Promoción', 'Promotion'), links: [
+    { href: '/workspace/pitch', label: 'Playlist Pitcher' },
+    { href: '/workspace/marketing', label: 'Sleeve Marketing AI' },
     { href: '/workspace/artist', label: tr('Artist website', 'Site artist', 'Sitio de artista', 'Site artiste') },
     { href: '/workspace/site', label: 'Site builder' },
     { href: '/workspace/merch', label: 'Merch studio' },
   ] },
   { title: tr('Live & account', 'Live și cont', 'Directo y cuenta', 'Live et compte'), links: [
-    { href: '/workspace/shows', label: 'Shows' },
-    { href: '/workspace/tickets', label: tr('Tickets', 'Bilete', 'Entradas', 'Billets') },
+    { href: '/tickets/artist', label: 'Sleeve Tickets' },
     { href: '/workspace/subscription', label: tr('Subscription', 'Abonament', 'Suscripción', 'Abonnement') },
+    { href: '/workspace/royalties', label: tr('Royalties', 'Venituri muzicale', 'Regalías', 'Redevances') },
     { href: '/account', label: tr('Account security', 'Securitatea contului', 'Seguridad de la cuenta', 'Sécurité du compte') },
   ] },
 ]);
@@ -46,7 +48,7 @@ async function logout() {
       <a class="sleeve-shell-logo" href="/workspace" aria-label="Sleeve Studio">sleeve<span>.</span></a>
       <nav class="sleeve-shell-nav" :aria-label="tr('Account navigation', 'Navigare cont', 'Navegación de cuenta', 'Navigation du compte')">
         <a href="/workspace" :aria-current="path === '/workspace' ? 'page' : undefined">Studio</a>
-        <details v-for="group in groups" :key="group.title" class="sleeve-shell-menu">
+        <details v-for="group in groups" :key="group.title" name="sleeve-workspace-nav" class="sleeve-shell-menu">
           <summary>{{ group.title }} <span aria-hidden="true">⌄</span></summary>
           <div class="sleeve-shell-options">
             <a v-for="link in group.links" :key="link.href" :href="link.href" :aria-current="path === link.href ? 'page' : undefined">{{ link.label }}</a>

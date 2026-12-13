@@ -44,7 +44,13 @@ Artisan::command('sleeve:check-albums', function () {
 Artisan::command('sleeve:shows-expire', function () {
     $this->info(Shows::expire().' proposed show(s) expired.');
 })->purpose('Release pledges of proposed shows that missed their deadline');
-Schedule::command('sleeve:shows-expire')->hourly();
+Schedule::command('sleeve:shows-expire')->everyMinute();
+
+Artisan::command('sleeve:publish-sites', function () {
+    $this->info(\App\Services\SiteRevisions::publishDue().' site revisions published.');
+    \App\Services\SiteUpdates::recover();
+})->purpose('Publish approved artist site revisions at their scheduled time');
+Schedule::command('sleeve:publish-sites')->everyMinute();
 
 Artisan::command('sleeve:demo-account {--verify-existing : Verify the configured local demo account}', function () {
     if (! app()->environment('local')) {

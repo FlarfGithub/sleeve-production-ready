@@ -14,7 +14,7 @@ Rezultate locale: **64 teste PHP (1.130 aserțiuni), 33 teste frontend, build st
 
 ## Până la demo
 
-1. **P0 · Repetiție în browser.** Pe PostgreSQL de test, cu worker, verifică desktop și mobil: login → upload final fără conversie → copertă asistată cu titlu lung și logo → export PNG → refresh → aprobare → simulare repetată → import → export MP4 → link public → rezervare cu retry. Include link email din browser delogat și schimbare parolă urmată de logout.
+1. **P0 · Repetiție în browser.** Pe SQLite de test, cu worker, verifică desktop și mobil: login → upload final fără conversie → copertă asistată cu titlu lung și logo → export PNG → refresh → aprobare → simulare repetată → import → export MP4 → link public → rezervare cu retry. Include link email din browser delogat și schimbare parolă urmată de logout.
 2. **P0 · Integrări live, doar pe staging.** Verifică SMTP și hCaptcha pe hostname-ul final; verifică fal cu un brief aprobat, randarea imaginii în browser (CORS) și limitele de cost. Gemini și Groq se verifică separat, cu date autorizate. Demo-ul trebuie să funcționeze fără aceste chei.
 3. **P1 · Închide diferența față de concept.** Păstrează separat reviziile aprobate, adaugă referințe și măști cu test de pixeli protejați, apoi leagă randarea automată de publicarea snapshot-ului și completează rețetele cu voice note și demo-to-final. Merch, curator outreach, ad spend și plăți reale nu sunt condiții pentru demo.
 

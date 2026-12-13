@@ -46,7 +46,7 @@ final class MockSubscription
         ];
     }
 
-    private function lockAccount(int $userId): void
+    public function lockAccount(int $userId): void
     {
         // Serialize plan changes and the first reservation of a month on the same row.
         DB::table('users')->where('id', $userId)->lockForUpdate()->firstOrFail();

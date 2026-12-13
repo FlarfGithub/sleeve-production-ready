@@ -63,7 +63,7 @@ final class CampaignAnalytics
     public static function adTestResults(int $releaseId, string $variantA, string $variantB): array
     {
         $links = DB::table('campaign_links as l')->join('jackpot_projects as p', 'p.id', '=', 'l.project_id')
-            ->where('p.release_id', $releaseId)->get(['l.id', 'l.variant_id']);
+            ->where('p.release_id', $releaseId)->whereNotIn('l.destination_type',['site_hero','site_banner','site_popup'])->get(['l.id', 'l.variant_id']);
         $summaryA = self::summarize($links->where('variant_id', $variantA)->pluck('id')->all());
         $summaryB = self::summarize($links->where('variant_id', $variantB)->pluck('id')->all());
         $conclusive = $variantA !== $variantB && min($summaryA['visits'], $summaryB['visits']) >= 100

@@ -46,51 +46,21 @@
 ### Prerequisites
 - PHP 8.3+
 - Composer 2
-- PostgreSQL 17 or SQLite
-- MinIO (via Docker Compose)
-- FFmpeg 8.0+
+- PDO SQLite
+- FFmpeg and FFprobe
 
 ### Setup
 
+Use the [project setup guide](QUICK_START.md) for a new installation. For an existing checkout, keep the application key, private local storage and SQLite database. Run from the project root.
+
 ```bash
-# 1. Backend setup
-cd backend
 composer install
-cp .env.example .env
-php artisan key:generate
-
-# 2. Database setup (SQLite for testing)
 php artisan migrate
-php artisan db:seed
-
-# 3. Start Docker services (PostgreSQL + MinIO)
-cd ..
-docker compose up -d
-
-# 4. Configure .env for MinIO (optional, for full integration)
-# DB_CONNECTION=pgsql
-# DB_HOST=127.0.0.1
-# DB_PORT=5432
-# DB_DATABASE=sleeve
-# DB_USERNAME=sleeve
-# DB_PASSWORD=sleeve_local
-# FILESYSTEM_DISK=s3
-# AWS_ACCESS_KEY_ID=sleeve
-# AWS_SECRET_ACCESS_KEY=sleeve_local
-# AWS_ENDPOINT=http://127.0.0.1:9000
-# AWS_BUCKET=sleeve
-# AWS_USE_PATH_STYLE_ENDPOINT=true
-
-# 5. Create MinIO bucket
-# Open http://127.0.0.1:9001 (login: sleeve/sleeve_local)
-# Create bucket named "sleeve"
-
-# 6. Start queue worker (for rendering jobs)
-php artisan queue:work &
-
-# 7. Start Laravel server
-php artisan serve
+pnpm build:inertia
+php artisan serve --host=127.0.0.1 --port=8000
 ```
+
+Run `php artisan queue:work --timeout=2400` in a separate terminal when using the database queue.
 
 ## 📋 Usage Workflow
 

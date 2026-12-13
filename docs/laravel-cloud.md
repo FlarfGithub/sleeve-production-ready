@@ -5,11 +5,11 @@ Repo-ul are structura clasică Laravel + Inertia: aplicația în rădăcină, Vu
 ## Environment
 
 - **Build add-ons:** FFmpeg (planul Growth). Alternativ, descarcă binare statice în `bin/` din build command; `config/media.php` le detectează automat (`bin/ffmpeg`, `bin/ffprobe`) sau folosește `FFMPEG_BINARY` / `FFPROBE_BINARY`.
-- **PHP extensions:** `gd` (merch, mockup-uri), `pdo_pgsql`. Merch necesită un font TrueType: `resources/fonts/DejaVuSans.ttf` sau DejaVu Sans instalat în imaginea runtime.
-- **Database:** Laravel Cloud Postgres; variabilele `DB_*` sunt injectate.
+- **PHP extensions:** `gd` (merch, mockup-uri), `pdo_sqlite`. Merch necesită un font TrueType: `resources/fonts/DejaVuSans.ttf` sau DejaVu Sans instalat în imaginea runtime.
+- **Database:** SQLite necesită un fișier persistent accesibil aplicației și workerului pe aceeași gazdă. Verifică `DB_CONNECTION=sqlite`, `DB_DATABASE` și persistența înainte de deploy. Pe discul efemer al serviciului se pot pierde date la redeploy.
 - **Queue:** worker `php artisan queue:work --timeout=600` pe același cluster cu aplicația.
 - **Storage:** discul `local` este efemer. Același cluster nu garantează că procesele web și workerul văd aceleași fișiere. Merch acceptă `MEDIA_DISK=s3` și un bucket privat configurat prin `AWS_*`. Album Engine și rendererul Jackpot încă folosesc căi locale: înaintea unui deployment public cu upload-uri persistente, trebuie adaptate pentru bucket și fișiere temporare locale. Doar schimbarea `FILESYSTEM_DISK` nu rezolvă acest lucru.
-- **Scheduler:** activează schedulerul Laravel pentru comanda orară `sleeve:shows-expire`.
+- **Scheduler:** activează schedulerul Laravel pentru comanda programată la fiecare minut `sleeve:shows-expire`.
 
 ## Build command
 

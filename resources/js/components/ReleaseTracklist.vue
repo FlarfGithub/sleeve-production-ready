@@ -13,14 +13,17 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ saved: [version: number] }>();
 const tracks = ref<Track[]>([]);
-const baseline = ref('');
+const baseline = ref('[]');
+// Suggested rows still require saving for distribution, but can be rebuilt on navigation.
+const suggested = ref('[]');
+const edited = computed(() => suggested.value !== JSON.stringify(tracks.value));
 const loading = ref(false);
 const saving = ref(false);
 const error = ref('');
 const notice = ref('');
 let generation = 0;
 const dirty = computed(() => baseline.value !== JSON.stringify(tracks.value));
-defineExpose({ isDirty: () => dirty.value });
+defineExpose({ isDirty: () => edited.value });
 const busy = computed(() => loading.value || saving.value || props.disabled);
 const sourceKey = computed(() => props.sourceIds.join(','));
 function blank(id: number, position: number): Track {
@@ -49,6 +52,7 @@ async function load() {
     // Keep the persisted state as baseline. Newly discovered originals require an explicit save.
     baseline.value = JSON.stringify(tracks.value);
     sync(props.sourceIds);
+    suggested.value = JSON.stringify(tracks.value);
   } catch (e) {
     if (version === generation) error.value = e instanceof Error ? e.message : 'Tracklist unavailable.';
   } finally {
@@ -76,6 +80,7 @@ async function save() {
         territories: item.territories || null, isrc: item.isrc || null })),
     });
     baseline.value = JSON.stringify(tracks.value);
+    suggested.value = baseline.value;
     emit('saved', result.draft_version);
     notice.value = tr('Tracklist saved.', 'Tracklist salvat.', 'Lista guardada.', 'Liste enregistrée.');
   } catch (e) {
@@ -85,12 +90,12 @@ async function save() {
   }
 }
 function guard(event: BeforeUnloadEvent) {
-  if (!dirty.value) return;
+  if (!edited.value) return;
   event.preventDefault();
   event.returnValue = '';
 }
 watch(() => props.releaseId, load, { immediate: true });
-watch(sourceKey, () => { if (!dirty.value) void load(); else sync(props.sourceIds); });
+watch(sourceKey, () => { if (!edited.value) void load(); else sync(props.sourceIds); });
 if (typeof window !== 'undefined') window.addEventListener('beforeunload', guard);
 onBeforeUnmount(() => window.removeEventListener('beforeunload', guard));
 </script>

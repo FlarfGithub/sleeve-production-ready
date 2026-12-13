@@ -6,8 +6,9 @@ import { Head } from '@inertiajs/vue3';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Play, X, ShoppingBag, Search, Ticket } from '@lucide/vue';
 import { mainRelease, theme, searchShows, storeLink, type ArtistSite } from '../lib/artist';
 
-type Block = {kind: string; order: number; hidden?: boolean; text?: string; color?: string};
-const props = defineProps<ArtistSite & {preview?:boolean; blocks?: Block[] | null}>();
+import ArtistCanvas from '@/components/ArtistCanvas.vue';
+import type { SiteLayout, Block, Product } from '@/lib/siteBuilder';
+const props = defineProps<ArtistSite & {preview?:boolean; blocks?: Block[] | null; layout?:SiteLayout; products?:Product[]; cityUrl?:string|null}>();
 const block = (kind: string) => props.blocks?.find(b => b.kind === kind);
 const visible = (kind: string) => !props.blocks || !!block(kind) && !block(kind)?.hidden;
 const order = (kind: string) => props.blocks ? {order: block(kind)?.order ?? 99} : undefined;
@@ -75,7 +76,8 @@ function play() {
 
 <template>
   <Head :title="profile.name" />
-  <main class="site" :style="theme(featured?.identity,design)" :data-first="design.layout" @keydown.esc="closePlayer">
+  <ArtistCanvas v-if="layout && blocks" v-bind="props" :layout="layout" :blocks="blocks" :products="products ?? []" />
+  <main v-else class="site" :style="theme(featured?.identity,design)" :data-first="design.layout" @keydown.esc="closePlayer">
     <dialog v-if="featured && design.popup" ref="announce" aria-labelledby="release-title" class="announcement">
       <button autofocus class="dismiss" :aria-label="tr('Close','Închide','Cerrar','Fermer')" @click="announce?.close()"><X /></button>
       <div class="bill">

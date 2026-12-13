@@ -8,8 +8,8 @@ const empty = { simple: 0, design: 0, ideas: 0, insert: 0 };
 const catalog: Catalog = {
   costs: { simple: 1, design: 2, ideas: 2, insert: 30 },
   plans: [
-    { name: 'Free', price: 0, credits: 30, sample: { simple: 7, design: 3, ideas: 1, insert: 0 } },
-    { name: 'Studio', price: 1200, credits: 240, sample: { simple: 20, design: 10, ideas: 10, insert: 2 } },
+    { name: 'Free', price: 0, credits: 30, releases: 1, commissionBps: 2000, sample: { simple: 7, design: 3, ideas: 1, insert: 0 } },
+    { name: 'Studio', price: 1200, credits: 240, releases: 4, commissionBps: 1000, sample: { simple: 20, design: 10, ideas: 10, insert: 2 } },
   ],
 };
 

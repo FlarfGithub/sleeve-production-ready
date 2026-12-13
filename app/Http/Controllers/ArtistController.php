@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\ArtistDesign;
+use App\Services\ArtistPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -13,9 +14,9 @@ final class ArtistController extends Controller
     public function page(Request $request, string $token)
     {
         $artist = DB::table('artists')->whereNotNull('user_id')->where('website_token', $token)
-            ->firstOrFail(['id', 'name', 'website_design', 'bio']);
+            ->firstOrFail(['id', 'name', 'website_design', 'bio','website_token']);
 
-        return Inertia::render('Artist', $this->content($artist))
+        return Inertia::render('Artist', ArtistPage::render($artist))
             ->toResponse($request)->header('Cache-Control', 'private, no-store');
     }
 
@@ -25,7 +26,9 @@ final class ArtistController extends Controller
             ->first(['id', 'name', 'website_design', 'bio', 'website_token']);
 
         return Inertia::render('ArtistSettings', [
-            ...$this->content($artist),
+            ...ArtistPage::content($artist),
+            'site' => $artist && \App\Services\SiteRevisions::latest($artist->id, true)?->site_options
+                ? ArtistPage::render($artist) : null,
             'url' => $this->url($artist?->website_token),
         ]);
     }
@@ -33,50 +36,8 @@ final class ArtistController extends Controller
     public function preview(Request $request)
     {
         $artist = DB::table('artists')->where('user_id', $request->user()->id)->firstOrFail();
-        return Inertia::render('Artist', [...$this->content($artist, true), 'preview' => true])
+        return Inertia::render('Artist', [...ArtistPage::render($artist, true), 'preview' => true])
             ->toResponse($request)->header('Cache-Control', 'private, no-store');
-    }
-
-    private function content(?object $artist, bool $draft = false): array
-    {
-        if (! $artist) {
-            return ['design' => ArtistDesign::read(null, []), 'profile' => ['name' => '', 'bio' => null], 'releases' => [], 'events' => []];
-        }
-
-        // Only link through the current public pages, never through workspace assets or exports.
-        $releases = DB::table('releases as r')->join('release_hubs as h', 'r.id', '=', 'h.release_id')
-            ->where('r.artist_id', $artist->id)->where('r.published', true)
-            ->orderByDesc('h.published_at')->orderByDesc('r.id')
-            ->get(['r.title', 'r.release_type', 'h.visual_identity', 'h.public_token'])
-            ->map(fn ($row) => ['title' => $row->title, 'type' => $row->release_type,
-                'identity' => json_decode($row->visual_identity ?? 'null', true), 'url' => '/hub/'.$row->public_token]);
-
-        // Match TicketController::page, including the free tier requirement.
-        $events = DB::table('events')->where('artist_id', $artist->id)
-            ->where('event_date', '>=', now()->toDateString())
-            ->where('status', 'published')->whereNotNull('public_token')->where('is_crowdfunded', false)
-            ->whereExists(fn ($tier) => $tier->select('id')->from('ticket_tiers')
-                ->whereColumn('event_id', 'events.id')->where('price_eur', 0))
-            ->orderBy('event_date')->orderBy('id')
-            ->get(['title', 'event_date', 'city', 'venue_name', 'public_token'])
-            ->map(fn ($row) => [
-                'title' => $row->title, 'date' => $row->event_date, 'city' => $row->city,
-                'venue' => $row->venue_name, 'url' => '/events/'.$row->public_token,
-            ]);
-
-        $paid = DB::table('events')->where('artist_id', $artist->id)->where('status', 'published')
-            ->where('event_date', '>=', now()->toDateString())
-            ->whereIn('kind', ['confirmed', 'proposed'])->whereNotNull('public_token')
-            ->where(fn ($q) => $q->whereNull('funding_status')->orWhere('funding_status', '!=', 'expired'))
-            ->get(['title', 'event_date', 'city', 'venue_name', 'public_token'])
-            ->map(fn ($e) => ['title' => $e->title, 'date' => $e->event_date, 'city' => $e->city,
-                'venue' => $e->venue_name, 'url' => '/shows/'.$e->public_token]);
-        $config = DB::table('website_configs')->where('artist_id', $artist->id);
-        if (! $draft) $config->where('update_mode', 'published');
-        $blocks = json_decode($config->orderByDesc('version_number')->value('theme_config') ?? 'null', true);
-        return ['design' => ArtistDesign::read($artist->website_design, $releases->pluck('url')->all()),
-            'profile' => ['name' => $artist->name, 'bio' => $artist->bio], 'releases' => $releases,
-            'events' => $events->concat($paid)->sortBy('date')->values(), 'blocks' => is_array($blocks) && array_is_list($blocks) ? $blocks : null];
     }
 
     public function update(Request $request): array
@@ -122,7 +83,11 @@ final class ArtistController extends Controller
 
     public function unpublish(Request $request): array
     {
-        DB::table('artists')->where('user_id', $request->user()->id)->update(['website_token' => null, 'updated_at' => now()]);
+        DB::transaction(function () use ($request) {
+            $id = DB::table('artists')->where('user_id', $request->user()->id)->lockForUpdate()->value('id');
+            DB::table('artists')->where('id',$id)->update(['website_token' => null, 'updated_at' => now()]);
+            DB::table('website_configs')->where('artist_id',$id)->whereNotNull('publish_at')->update(['publish_at'=>null]);
+        });
 
         return ['url' => null];
     }

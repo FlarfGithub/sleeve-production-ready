@@ -1,5 +1,5 @@
 import type { CoverDocument } from "./coverDesign";
-import type { Distribution } from "./distribution";
+import type { Distribution, DistributionTerms } from "./distribution";
 export const formats = {
   single: { name: "Single", min: 1, max: 1 },
   ep: { name: "EP", min: 2, max: 6 },
@@ -21,6 +21,7 @@ export type Album = Summary & {
   issues: Record<string, string>;
   duration_ms: number;
   distribution: Distribution;
+  terms?: DistributionTerms | null;
 };
 type DetailsSnapshot = Omit<Details, "release_type"> & Partial<Pick<Details, "release_type">>;
 

@@ -29,7 +29,7 @@ export function keyboardMotion(move: (x:number,y:number) => void, stop: () => vo
     keys.clear(); cancelAnimationFrame(frame); frame = 0;
   }
   window.addEventListener('keydown',e => {
-    if (e.ctrlKey || e.altKey || e.metaKey || (e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]')) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || (e.target as Element)?.closest?.('input,textarea,select,[contenteditable],dialog')) return;
     const key = directions[e.key.toLowerCase()];
     if (!key) return;
     e.preventDefault(); keys.add(key);
@@ -44,14 +44,15 @@ export function keyboardMotion(move: (x:number,y:number) => void, stop: () => vo
 
 export function createCamera(canvas: HTMLCanvasElement, stops: Stop[], pins: HTMLElement[],
   nearby: (stop: Stop | null) => void, failed: () => void, lite: boolean,
-  region: (point: Point) => void, initial: Point, flat: boolean,
-  createRenderer: (canvas:HTMLCanvasElement,lite:boolean,refresh:()=>void,failed:()=>void) => WorldRenderer) {
+  initial: Point, flat: boolean,
+  createRenderer: (canvas:HTMLCanvasElement,lite:boolean,refresh:()=>void,failed:()=>void) => WorldRenderer,
+  initialZoom = 1) {
   const panel = canvas.parentElement!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
   let [lat,lon] = initial;
-  let width = 0, height = 0, radius = 1, zoom = 1, frame = 0, disposed = false;
+  let width = 0, height = 0, radius = 1, zoom = initialZoom, frame = 0, disposed = false;
   let flight: {from:Point; to:Point; start:number} | null = null;
   const renderer = createRenderer(canvas,lite,schedule,failed);
   const locations = stops.map(({point:[y,x]}) => ({x,y,sin:Math.sin(y*rad),cos:Math.cos(y*rad)}));
@@ -117,16 +118,17 @@ export function createCamera(canvas: HTMLCanvasElement, stops: Stop[], pins: HTM
     lat = clampLat(lat-dy/radius/rad); schedule();
   }
   function magnify(amount:number,clientX?:number,clientY?:number) {
-    const next = Math.max(1,zoom*amount);
-    const scale = Math.min(flat ? 32 : 2.8,next)/zoom;
+    // Zoom gestures never replace the active renderer or request remote map tiles.
+    const next = Math.min(flat ? 32 : 2.8, Math.max(1,zoom*amount));
+    if (next === zoom) return;
+    const scale = next/zoom;
     if (clientX!=null && clientY!=null) {
       const rect = canvas.getBoundingClientRect();
       const dx = clientX-rect.left-width/2, dy = clientY-rect.top-height/2;
       const factor = (1-1/scale)*(flat ? 1 : radius/Math.max(radius,Math.hypot(dx,dy)));
       pan(dx*factor,dy*factor);
     }
-    radius *= scale; zoom *= scale; schedule();
-    if (!flat && next>2.8) region([lat,lon]);
+    radius *= scale; zoom = next; schedule();
   }
   const touches = new Map<number, PointerEvent>();
   canvas.addEventListener('pointerdown',e => {
@@ -148,13 +150,14 @@ export function createCamera(canvas: HTMLCanvasElement, stops: Stop[], pins: HTM
   },options);
   canvas.addEventListener('lostpointercapture',e => { touches.delete(e.pointerId); panel.classList.remove('walking'); },options);
   canvas.addEventListener('dblclick',e => magnify(2,e.clientX,e.clientY),options);
-  canvas.addEventListener('wheel',e => {
+  panel.addEventListener('wheel',e => {
+    if (e.target !== canvas && !(e.target as Element).closest('.pin')) return;
     e.preventDefault();
     const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1);
     magnify(Math.exp(-Math.max(-180,Math.min(180,pixels))*(e.ctrlKey ? .012 : .0035)),e.clientX,e.clientY);
   },{...options,passive:false});
   const unbind = keyboardMotion((x,y) => { panel.classList.add('walking'); pan(x,y); },()=>panel.classList.remove('walking'));
-  return { fly, jump, magnify, center: (): Point => [lat,lon], dispose() {
+  return { fly, jump, magnify, zoom: () => zoom, center: (): Point => [lat,lon], dispose() {
     disposed = true; unbind(); listeners.abort(); resize.disconnect(); cancelAnimationFrame(frame); renderer.dispose();
   } };
 }

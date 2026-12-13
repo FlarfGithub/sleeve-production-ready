@@ -1,0 +1,166 @@
+.promotion {
+  width: min(1160px, 94%);
+  margin: 32px auto 62px;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  --line: 1px solid var(--border);
+  --tint: color-mix(in srgb, var(--accent) 45%, var(--card));
+}
+.promotion :is(button, a, summary, select, input, textarea):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
+.promotion :is(h1,h2,h3,.overline) { letter-spacing: 0 }
+.promotion .overline { text-decoration: none }
+.promotion :is(button, a, summary, select) { font-weight: 750; transition: background .14s, color .14s }
+.promotion button:disabled { opacity: .58; cursor: default }
+.promotion svg { width: 17px; height: 17px; flex-shrink: 0 }
+.promotion h1 { font-size: 36px; font-weight: 850; line-height: 1.2 }
+.promotion h2 { font-size: 22px; line-height: 1.3; font-weight: 800 }
+.promotion h3 { font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 8px }
+.promotion :is(.overline,.tick,.primary-action,.icon-btn,.tool-link,.promo-tabs button,.action-row,.search-box,.song-info,.week-days span) {
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.promotion .overline { font-weight: 800; color: var(--deep-blue); text-transform: uppercase; font-size: 11px; margin-bottom: 6px }
+.promotion :is(.promo-heading, .minor-row, .editor-title, .search-row) { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+.promotion .promo-heading { margin-bottom: 22px }
+.promotion .tool-link, .promotion .icon-btn { font-size: 13px; padding: 9px; border-radius: 6px; color: var(--deep-blue) }
+.promotion .tool-link:hover, .promotion .icon-btn:hover { background: var(--accent) }
+.promotion .promo-heading .tool-link { background: var(--card); border: var(--line); padding: 10px 14px }
+.promotion .promo-heading .tool-link:hover { background: var(--accent) }
+.promotion .primary-action { color: var(--primary-foreground); background: var(--primary); justify-content: center; border-radius: 7px; min-height: 42px; padding: 9px 16px; font-size: 13px }
+.promotion .primary-action:not(:disabled):hover { box-shadow: inset 0 0 0 50px #3382eb35 }
+.promotion .song-strip {
+  display: flex; gap: 18px; align-items: center; padding: 15px 20px; background: var(--card);
+  border-block: var(--line);
+}
+.promotion .song-strip label { display: grid; gap: 2px; color: var(--muted-foreground); font-size: 11px; font-weight: 750; min-width: 0; flex: 1 }
+.promotion .song-strip > label { border-inline-start: var(--line); padding-inline-start: 16px }
+.promotion .song-strip :is(select,input) { width: 100%; color: var(--foreground); font-size: 14px; font-weight: 750; min-width: 0; padding: 3px 0 }
+.promotion .song-strip label:has([type=date]) { flex: 0 0 154px }
+.promotion select { background: var(--card); color: var(--foreground); min-width: 0 }
+.promotion .song-info { flex: 1.6; min-width: 0; gap: 14px }
+.promotion .song-info :is(strong,span) { display: block; font-size: 16px }
+.promotion .song-info span { font-size: 12px; color: var(--muted-foreground) }
+.promotion .song-info .record, .promotion .sample-art { width: 54px; height: 54px; flex-shrink: 0; color: var(--deep-blue) }
+.promotion .sample-art { position: relative; overflow: hidden; border-radius: 5px; background: #111 }
+.promotion .sample-art img { opacity: .76; width: 100%; height: 100%; object-fit: cover }
+.promotion .sample-art svg { position: absolute; left: 18px; top: 18px; fill: #fff; color: #fff }
+.promotion .notice { color: var(--muted-foreground); font-size: 12px; margin: 14px 0 }
+.promotion .notice a { text-decoration: underline }
+.promotion .promo-tabs { display: flex; gap: 22px; border-bottom: var(--line); margin: 12px 0 22px }
+.promotion .promo-tabs button { border-bottom: 3px solid transparent; color: var(--muted-foreground); font-size: 13px; padding: 14px 3px }
+.promotion .promo-tabs button:last-child { margin-left: auto }
+.promotion .promo-tabs button:is(:hover,[aria-pressed=true]) { color: var(--deep-blue); border-color: var(--deep-blue) }
+.promotion .promo-split, .promotion .insights { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.15fr); gap: 28px }
+.promotion .tick { font-size: 13px; font-weight: 700; cursor: pointer }
+.promotion input[type=checkbox] { accent-color: var(--deep-blue); width: 16px; height: 16px; flex-shrink: 0 }
+.promotion .search-box { flex: 1; min-width: 0; border: var(--line); background: var(--card); border-radius: 7px; padding: 10px 13px; font-size: 13px; color: var(--muted-foreground) }
+.promotion .search-box input { min-width: 0; width: 100%; color: var(--foreground) }
+.promotion .search-box:focus-within { outline: 2px solid var(--ring) }
+.promotion .search-box input:focus { outline: 0 }
+.promotion .minor-row { color: var(--muted-foreground); font-size: 12px; font-weight: 650; margin: 8px 0 12px }
+.promotion .directory-pane .minor-row { margin: 16px 4px 9px }
+.promotion .playlist-list { max-height: 520px; overflow-y: auto; scrollbar-width: thin; padding: 2px }
+.promotion .playlist-choice {
+  width: 100%; padding: 10px; display: grid; align-items: center; gap: 12px; grid-template-columns: 54px minmax(0,1fr) auto 18px;
+  border: 1px solid transparent; border-bottom: var(--line); text-align: left;
+}
+.promotion .playlist-choice:hover { background: var(--card) }
+.promotion .playlist-choice[aria-pressed=true] { background: var(--accent); border: 1px solid var(--light-blue); border-radius: 7px }
+.promotion .playlist-choice img { width: 54px; height: 54px; border-radius: 4px; object-fit: cover }
+.promotion .playlist-choice strong { font-size: 15px; font-weight: 800 }
+.promotion .playlist-choice strong svg { display: inline; width: 14px; vertical-align: middle }
+.promotion .playlist-choice small { display: block; font-size: 12px; font-weight: 600; margin-top: 4px; color: var(--muted-foreground) }
+.promotion .fit { color: var(--success); font-size: 13px; white-space: nowrap }
+.promotion .muted-text { color: var(--muted-foreground); font-size: 11px; max-width: 92px }
+.promotion .art-1 { filter: hue-rotate(65deg) saturate(1.4) }
+.promotion .art-2 { filter: hue-rotate(150deg) }
+.promotion .art-3 { filter: grayscale(1) }
+.promotion .art-6 { filter: hue-rotate(-28deg) }
+.promotion .art-7 { filter: sepia(.65) }
+.promotion .pitch-editor { background: var(--card); border: var(--line); border-radius: 8px; padding: 22px; align-self: start; scroll-margin: 12px }
+.promotion .playlist-heading { display: flex; align-items: center; gap: 16px }
+.promotion .playlist-heading img { width: 82px; height: 82px; border-radius: 6px; object-fit: cover; flex-shrink: 0 }
+.promotion .playlist-heading p:last-child, .promotion .rule { color: var(--muted-foreground); font-size: 12px; margin-top: 6px }
+.promotion .criteria, .promotion .prompt-list { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px }
+.promotion .criteria span { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; font-size: 12px; font-weight: 700; border-radius: 4px; background: var(--muted); color: var(--muted-foreground) }
+.promotion .criteria .met { color: var(--success); background: var(--success-bg) }
+.promotion .criteria svg { width: 13px }
+.promotion .rule { margin: 10px 0 12px; padding-bottom: 14px; border-bottom: var(--line) }
+.promotion .editor-title { margin-bottom: 10px; gap: 6px }
+.promotion .editor-title > :first-child { margin-right: auto }
+.promotion textarea { resize: vertical; border: 1px solid var(--input); border-radius: 7px; width: 100%; display: block; padding: 12px 14px; background: var(--background); line-height: 1.55; font-size: 14px }
+.promotion .action-row { flex-wrap: wrap }
+.promotion .promo-content { max-width: 780px; padding: 10px 0 }
+.promotion .promo-content > :is(p, button, .action-row, label), .promotion .review-item :is(p,details,button) { margin-top: 16px }
+.promotion .promo-content p { line-height: 1.75; color: var(--muted-foreground) }
+.promotion .promo-content > label { display: flex }
+.promotion .review-item { border-bottom: var(--line); padding: 20px 0 }
+.promotion .review-item .editor-title button { margin: 0 }
+.promotion .preserve { white-space: pre-wrap }
+.promotion .insights { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); margin: 20px 0 32px; gap: 36px }
+.promotion .assistant-pane { background: var(--tint); border-inline-start: 3px solid var(--deep-blue); padding: 22px }
+.promotion .assistant-pane h2 { font-size: 24px; margin-bottom: 10px }
+.promotion .assistant-pane p:not(.overline) { line-height: 1.65 }
+.promotion .prompt-list button { font-size: 12px; padding: 7px 10px; border: var(--line); background: var(--card); border-radius: 6px }
+.promotion .prompt-list button[aria-pressed=true], .promotion .week-days button[aria-pressed=true] { background: var(--primary); color: var(--primary-foreground) }
+.promotion .comparison { padding: 12px 0 }
+.promotion .metric { display: flex; align-items: center; gap: 14px; margin: 18px 0 }
+.promotion .metric img { width: 46px; height: 60px; object-fit: cover; border-radius: 5px }
+.promotion .metric > div { flex: 1 }
+.promotion .metric .minor-row { color: var(--foreground); font-size: 13px; margin: 0 0 6px }
+.promotion .metric strong { font-size: 19px }
+.promotion .meter { background: var(--border); height: 9px; border-radius: 3px; overflow: hidden }
+.promotion .meter > div { background: var(--chart-1); height: 100% }
+.promotion .metric:nth-child(3) .meter > div { background: var(--chart-5) }
+.promotion .week-days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 1px; background: var(--border); border: var(--line) }
+.promotion .week-days button { display: flex; flex-direction: column; text-align: left; padding: 13px; font-size: 13px; background: var(--card); gap: 10px }
+.promotion .week-days span { font-size: 11px; text-transform: uppercase; justify-content: space-between; width: 100%; min-height: 18px }
+.promotion :is(.week-days,.prompt-list) button:hover { box-shadow: inset 0 0 0 1px var(--ring) }
+.promotion .day-editor { display: flex; align-items: center; gap: 24px; margin: 24px 0 }
+.promotion .day-editor > div { flex: 1 }
+.promotion .day-editor textarea { flex: 2; background: var(--card) }
+.promotion .day-editor p, .promotion .budget p { font-size: 13px; color: var(--muted-foreground); margin: 8px 0 12px }
+.promotion .budget { padding: 16px 0; border-block: var(--line) }
+.promotion .budget .tick { flex-wrap: wrap }
+@media (max-width: 1000px) {
+  .promotion .song-strip { flex-wrap: wrap; gap: 10px; padding: 14px }
+  .promotion .song-strip > label { padding-inline-start: 9px; flex-basis: 105px }
+  .promotion .song-info { flex-basis: 180px }
+  .promotion .promo-split { gap: 16px }
+  .promotion .pitch-editor { padding: 14px }
+  .promotion .playlist-choice { gap: 8px; padding: 8px }
+  .promotion .week-days button { padding: 9px }
+}
+@media (max-width: 800px) {
+  .promotion .promo-split, .promotion .insights { grid-template-columns: minmax(0,1fr); gap: 10px }
+  .promotion .playlist-list { max-height: 236px }
+  .promotion .promo-tabs { gap: 8px; flex-wrap: wrap }
+  .promotion .promo-heading { flex-wrap: wrap }
+  .promotion .day-editor { flex-direction: column; align-items: start; gap: 12px }
+  .promotion .day-editor textarea { flex: auto }
+  .promotion .week-days { grid-template-columns: repeat(4,minmax(0,1fr)); background: transparent; border: none; gap: 4px }
+  .promotion h1 { font-size: 30px }
+}
+@media (max-width: 560px) {
+  .promotion { margin-top: 18px; width: 92% }
+  .promotion .promo-heading { margin-bottom: 12px }
+  .promotion .promo-heading .tool-link { padding: 5px 0; background: transparent; border: 0 }
+  .promotion .song-strip { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 15px; padding: 12px }
+  .promotion .song-info { grid-column: 1 / -1 }
+  .promotion .song-strip > label { border: 0; padding: 0 }
+  .promotion .promo-tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px; margin-bottom: 14px }
+  .promotion .promo-tabs button { font-size: 12px; padding-block: 9px; gap: 5px }
+  .promotion .promo-tabs button:last-child { margin: 0 }
+  .promotion .playlist-choice { grid-template-columns: 42px minmax(0,1fr) auto; gap: 6px; padding-inline: 5px }
+  .promotion .playlist-choice > svg { display: none }
+  .promotion .playlist-choice strong { font-size: 13px }
+  .promotion .playlist-choice img { width: 40px; height: 44px }
+  .promotion .playlist-heading img { width: 56px; height: 62px }
+  .promotion .playlist-heading { gap: 10px }
+  .promotion h2, .promotion .assistant-pane h2 { font-size: 19px }
+  .promotion .week-days { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .promotion .assistant-pane { padding: 14px }
+  .promotion .search-row { flex-wrap: wrap; gap: 6px }
+  .promotion .search-box { flex-basis: 190px }
+  .promotion .tick { font-size: 12px }
+  .promotion .search-box input { font-size: 12px }
+}

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\DistributionWorkflow;
+use App\Services\DistributionAllowance;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -11,9 +12,10 @@ final class DistributionController extends Controller
 {
     public function show(int $releaseId): array
     {
-        $at = DB::table('releases')->where('id', $releaseId)->value('demo_distributed_at');
+        $release = DB::table('releases')->where('id', $releaseId)->firstOrFail();
         return [
-            'distribution' => DistributionWorkflow::receipt($at, $releaseId),
+            'terms' => app(DistributionAllowance::class)->terms(auth()->id(), $release->source_album_id, $releaseId),
+            'distribution' => DistributionWorkflow::receipt($release->demo_distributed_at, $releaseId),
             'revisions' => DB::table('distribution_revisions')->where('release_id', $releaseId)
                 ->orderByDesc('revision')->limit(20)->get(['id', 'revision', 'package', 'created_at'])
                 ->map(fn ($row) => [
@@ -38,7 +40,7 @@ final class DistributionController extends Controller
             'platforms' => 'required|array|min:1|max:40',
             'platforms.*' => ['required', 'string', 'distinct', Rule::in($catalog)],
         ]);
-        DistributionWorkflow::submit($releaseId, $data);
+        DistributionWorkflow::submit($releaseId, $data, $request->user()->id);
         return $this->show($releaseId);
     }
 
