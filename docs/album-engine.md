@@ -6,9 +6,7 @@ Open `/workspace/albums` with a verified web session. `/api/workspace/albums` us
 
 In `/workspace/albums`, drag the handle to a different track or use the arrow buttons to save the new order. An interrupted audio batch keeps the first unconfirmed file and the remaining files in memory. **Retry** resends whole files with their original upload IDs. Canceling the queue or leaving the page discards these pending files, not the tracks already saved. This is not a resumable byte stream. Use a new ID for every different file.
 
-Choose the release type in step 01. Both editors and the API support `release_type` on create and update: `single` (1 track), `ep` (2–6), `album` (2–50, default for new and existing records). The minimum applies at approval; the maximum applies on upload and type changes. The API includes the type in both summaries and details.
-
-A date, a square cover, the required audio tracks and explicit consent are required for approval. `POST /{album}/distribution` records a local simulation for a ready album. Replaying it preserves the timestamp. Editing clears both approval and the simulated receipt. No platform receives media.
+A date, a square cover, at least two available audio tracks and explicit consent are required for approval. `POST /{album}/distribution` records a local simulation for a ready album. Replaying it preserves the timestamp. Editing clears both approval and the simulated receipt. No platform receives media.
 
 From a selected release in `/workspace`, choose **Import from Album Engine**. `POST /api/v1/releases/{releaseId}/album-track` accepts `album_id`, `track_id`, and `rights_consent`. It copies the approved track and cover into private release assets and returns `master_id` and `cover_id`. Both resources must belong to the current user. The master must be MP3 or WAV, at least 15 seconds and at most 100 MiB. FLAC is supported in the album only. Existing copies are reused. Deleting the album does not delete imported release assets. Nothing is rendered, published or distributed by this action.
 
@@ -84,7 +82,7 @@ Use a configured Laravel instance with the Sanctum token and album migrations ap
 | PUT | `/{album}/tracks/order` | `{"track_ids":[3,1,2]}`: every current integer track ID exactly once |
 | GET | `/{album}/tracks/{track}/audio` | Private audio, supports byte ranges |
 | GET | `/{album}/preview` | Fresh ordered preview and validation issues |
-| POST | `/{album}/ready` | `{"rights_consent":true}`; rechecks release date, cover, track count for the selected format and file presence |
+| POST | `/{album}/ready` | `{"rights_consent":true}`; rechecks release date, cover, at least two tracks and file presence |
 
 Detail and successful writes other than album deletion return `id`, `title`, `artist`, `release_date`, `status` (`draft` or `ready`), `has_cover`, `duration_ms`, `issues` and `tracks` (ID, title, one-based `position`, `duration_ms`). An empty `issues` means the content checks passed; approval still needs consent. Request media separately with the bearer header, not URL parameters. The editor uses temporary blob URLs.
 

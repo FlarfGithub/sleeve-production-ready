@@ -33,13 +33,6 @@ test("fresh account defaults and cleared dates are clean, but actual edits promp
   assert.equal(detailsChanged(saved, { ...saved, release_date: "2026-12-12" }), true);
 });
 
-test('legacy details default to album and switching only the format enables saving', () => {
-  const saved = { title: 'Echo', artist: 'Mira', release_date: null };
-  assert.equal(detailsChanged({ ...saved, release_type: 'album' }, saved), false);
-  assert.equal(detailsChanged({ ...saved, release_type: 'ep' }, saved), true);
-  assert.equal(detailsChanged({ ...saved, release_type: 'single' }, saved), true);
-});
-
 test('without randomUUID each track has a valid, stable UUID across retries', async () => {
   const original = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
   Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });

@@ -33,13 +33,6 @@ button:disabled { opacity:.46; cursor:default }
 section,form { min-width:0 }
 form { display:grid; gap:12px; align-content:start }
 form input { display:block; width:100%; margin-top:4px }
-.formats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px }
-.formats label { position:relative; display:grid; text-align:center; background:var(--muted); border-radius:7px; padding:8px 0; cursor:pointer; font-weight:700 }
-.formats input { position:absolute; inset:0; z-index:1; height:100%; margin:0; opacity:0; cursor:inherit }
-.formats label:has(:checked) { color:#fff; background:#243f62 }
-.formats label:has(:focus-visible) { outline:2px solid #be3c18 }
-.formats label:has(:disabled) { opacity:.45; cursor:not-allowed }
-.formats small { color:inherit; font-size:12px; font-weight:400 }
 #art { width:100%; max-width:230px; aspect-ratio:1; display:grid; place-items:center; border:1px dashed #a5a59e; border-radius:8px; overflow:hidden; background:var(--muted) }
 img { width:100%; display:block }
 #tracks { padding:0; list-style:none; margin:16px 0 }
@@ -70,18 +63,13 @@ li .name { flex-basis:60% }
 <main>
     <div class="row split">
         <h1>Album Engine</h1>
-        <div class="row"><select id="library" aria-label="Releases"></select><button id="new">+ New release</button></div>
+        <div class="row"><select id="library" aria-label="Albums"></select><button id="new">+ New album</button></div>
     </div>
     <p id="message" role="status"></p><p id="error" role="alert"></p>
     <div class="layout">
         <form id="details">
-            <h2 id="release-heading">01 · Release details</h2>
-            <div class="formats" role="radiogroup" aria-labelledby="release-heading">
-                @foreach (\App\Models\Album::TRACK_LIMITS as $format => $limit)
-                    <label><input type="radio" name="release_type" value="{{ $format }}" @checked($format === 'album')>{{ $format === 'ep' ? 'EP' : ucfirst($format) }}<small>{{ $limit === 1 ? '1 track' : '2–'.$limit.' tracks' }}</small></label>
-                @endforeach
-            </div>
-            <label>Title<input id="title" required maxlength="160" placeholder="Release title"></label>
+            <h2>Album details</h2>
+            <label>Title<input id="title" required maxlength="160" placeholder="Album title"></label>
             <label>Artist<input id="artist" required maxlength="160" placeholder="Artist or band"></label>
             <label>Release date<input id="date" type="date" max="9999-12-31"></label>
             <button class="primary" id="save">Create album</button>
@@ -113,8 +101,6 @@ li .name { flex-basis:60% }
 <script>
 'use strict';
 const el = id => document.getElementById(id);
-const limits = @json(\App\Models\Album::TRACK_LIMITS);
-const formatLabel = type => ({single:'Single',ep:'EP',album:'Album'})[type] ?? 'Album';
 function newId() {
     if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -170,16 +156,13 @@ function inspect(a) {
     a.issues = {};
     if (!a.release_date) a.issues.date = 'Choose a release date.';
     if (!a.cover) a.issues.cover = 'Add a square cover.';
-    if (a.release_type === 'single') {
-        if (!a.tracks.length) a.issues.tracks = 'Add one track.';
-    } else if (a.tracks.length < 2) a.issues.tracks = 'Add at least two tracks.';
+    if (a.tracks.length < 2) a.issues.tracks = 'Add at least two tracks.';
     a.duration_ms = a.tracks.reduce((total,t) => total + t.duration_ms,0);
     a.has_cover = !!a.cover;
     return a;
 }
 
 async function saveLocal(a, ready = false) {
-    if (a.tracks.length > limits[a.release_type ?? 'album']) throw Error('Too many tracks for this release type.');
     inspect(a);
     if (ready && (!el('consent').checked || Object.keys(a.issues).length)) throw Error('Complete the release checks.');
     a.status = ready ? 'ready' : 'draft';
@@ -189,7 +172,7 @@ async function saveLocal(a, ready = false) {
 
 async function library(id) {
     const list = live() ? (await api('')).data : await local('getAll');
-    el('library').replaceChildren(new Option('New release',''),...list.map(a => new Option(`${a.title} · ${formatLabel(a.release_type)} · ${a.artist}`,a.id)));
+    el('library').replaceChildren(new Option('New album',''),...list.map(a => new Option(`${a.title} · ${a.artist}`,a.id)));
     await openAlbum(id ?? list[0]?.id);
 }
 
@@ -199,7 +182,6 @@ async function openAlbum(id) {
     el('title').value = a?.title ?? '';
     el('artist').value = a?.artist ?? '';
     el('date').value = a?.release_date ?? '';
-    el('details').elements.release_type.value = a?.release_type ?? 'album';
     await render(a,true);
 }
 
@@ -220,18 +202,13 @@ async function render(a, refreshCover = false) {
     el('player').hidden = true;
     el('playing').textContent = '';
     if (sound) URL.revokeObjectURL(sound);
-    el('save').textContent = a ? 'Save details' : 'Create release';
+    el('save').textContent = a ? 'Save details' : 'Create album';
     el('delete').hidden = el('review').hidden = !a;
-    const limit = limits[a?.release_type ?? 'album'];
-    for (const radio of el('details').elements.release_type) {
-        radio.disabled = (a?.tracks.length ?? 0) > limits[radio.value];
-    }
-    el('files').multiple = limit > 1;
-    el('chooseTracks').disabled = !a || a.tracks.length >= limit;
+    el('chooseTracks').disabled = !a || a.tracks.length >= 50;
     el('chooseCover').disabled = !a;
-    el('state').textContent = !a ? 'New release' : a.status === 'ready' ? 'Ready' : 'Draft';
-    el('summary').textContent = !a ? '' :
-        `${a.title} · ${formatLabel(a.release_type)} · ${a.artist} · ${a.release_date || 'Undated'} · ${a.tracks.length}/${limit} · ${duration(a.duration_ms)}`;
+    el('state').textContent = !a ? 'New album' : a.status === 'ready' ? 'Ready to publish' : 'Draft';
+    el('summary').textContent = !a ? 'Create an album to add artwork and tracks.' :
+        `${a.title} · ${a.artist} · ${a.release_date || 'Undated'} · ${a.tracks.length} tracks · ${duration(a.duration_ms)}`;
     el('tracks').replaceChildren();
     el('consent').checked = false;
     el('ready').disabled = true;
@@ -347,7 +324,7 @@ el('library').onchange = () => task(() => openAlbum(el('library').value));
 el('details').onsubmit = event => {
     event.preventDefault();
     task(async () => {
-        const meta = {title:name(el('title').value),artist:name(el('artist').value),release_date:el('date').value || null,release_type:el('details').elements.release_type.value};
+        const meta = {title:name(el('title').value),artist:name(el('artist').value),release_date:el('date').value || null};
         const a = live() ? await api(album ? '/'+album.id : '',album ? 'PATCH' : 'POST',meta) :
             await saveLocal({...(album || {id:newId(),tracks:[]}),...meta});
         await library(a.id);
@@ -376,8 +353,7 @@ el('chooseTracks').onclick = () => el('files').click();
 el('files').onchange = () => task(async () => {
     const files = [...el('files').files];
     el('files').value = '';
-    const limit = limits[album.release_type ?? 'album'];
-    if (album.tracks.length + files.length > limit) throw Error(`Track limit: ${limit}.`);
+    if (album.tracks.length + files.length > 50) throw Error('Maximum 50 tracks per album.');
     for (const [i,file] of files.entries()) {
         el('message').textContent = `Adding ${i+1} of ${files.length}: ${file.name}`;
         if (!/\.(mp3|wav|flac)$/i.test(file.name) || file.size > 200*1024**2) throw Error('Choose MP3, WAV or FLAC up to 200 MiB.');

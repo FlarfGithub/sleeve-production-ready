@@ -16,33 +16,6 @@ class AlbumEngineTest extends TestCase
 
     private const ROOT = '/api/v1/albums';
 
-    public function test_release_type_controls_approval_capacity_and_changes_without_losing_tracks(): void
-    {
-        $this->actingAs(User::factory()->create());
-        $base = '/api/workspace/albums';
-        $details = ['title' => 'Echo', 'artist' => 'Mira', 'release_date' => '2028-05-04'];
-        $this->postJson($base, $details + ['release_type' => 'other'])->assertJsonValidationErrors('release_type');
-        $id = $this->postJson($base, $details + ['release_type' => 'single'])->assertCreated()
-            ->assertJsonPath('release_type', 'single')->assertJsonPath('issues.single_track', 'Add one track.')->json('id');
-        $url = "$base/$id";
-        $this->postJson("$url/cover", ['cover' => UploadedFile::fake()->image('cover.png', 640, 640)])->assertOk();
-        $this->postJson("$url/tracks", $this->audio('One'))->assertCreated();
-        $this->postJson("$url/ready", ['rights_consent' => true])->assertOk()->assertJsonPath('status', 'ready');
-        $this->postJson("$url/tracks", $this->audio('Extra'))->assertJsonValidationErrors('tracks');
-        $this->getJson($url)->assertJsonPath('status', 'ready');
-        $this->patchJson($url, ['release_type' => 'ep'])->assertOk()->assertJsonPath('status', 'draft')
-            ->assertJsonPath('issues.tracks', 'Add at least two tracks.');
-        foreach (range(2, 6) as $i) {
-            $this->postJson("$url/tracks", $this->audio("Track $i"))->assertCreated();
-        }
-        $this->postJson("$url/tracks", $this->audio('Extra'))->assertJsonValidationErrors('tracks');
-        $this->patchJson($url, ['release_type' => 'single'])->assertJsonValidationErrors('release_type');
-        $this->getJson($url)->assertJsonPath('release_type', 'ep')->assertJsonCount(6, 'tracks');
-        $this->getJson($base)->assertJsonPath('data.0.release_type', 'ep');
-        $this->patchJson($url, ['release_type' => 'album'])->assertOk();
-        $this->postJson("$url/tracks", $this->audio('Seven'))->assertCreated()->assertJsonCount(7, 'tracks');
-    }
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -366,7 +339,7 @@ class AlbumEngineTest extends TestCase
     private function draft(): string
     {
         $id = $this->postJson(self::ROOT, ['title' => 'Nocturne', 'artist' => 'Mira', 'user_id' => 999, 'status' => 'ready'])
-            ->assertCreated()->assertJsonPath('status', 'draft')->assertJsonPath('release_type', 'album')->assertJsonPath('tracks', [])
+            ->assertCreated()->assertJsonPath('status', 'draft')->assertJsonPath('tracks', [])
             ->assertJsonMissingPath('user_id')->json('id');
 
         return self::ROOT.'/'.$id;
