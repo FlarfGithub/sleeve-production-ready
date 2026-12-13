@@ -6,7 +6,7 @@ Open `/workspace/albums` with a verified web session. `/api/workspace/albums` us
 
 In `/workspace/albums`, drag the handle to a different track or use the arrow buttons to save the new order. An interrupted audio batch keeps the first unconfirmed file and the remaining files in memory. **Retry** resends whole files with their original upload IDs. Canceling the queue or leaving the page discards these pending files, not the tracks already saved. This is not a resumable byte stream. Use a new ID for every different file.
 
-A date, a square cover, at least two available audio tracks and explicit consent are required for approval. `POST /{album}/distribution` records a local simulation for a ready album. Replaying it preserves the timestamp. Editing clears both approval and the simulated receipt. No platform receives media.
+Choose a release type when creating or editing an album: **Single** accepts exactly one track, **EP** accepts 2–6 tracks, and **Album** accepts 2–50 tracks. Existing albums and new albums without a supplied type default to Album. A date, a square cover, the required number of available audio tracks and explicit consent are required for approval. `POST /{album}/distribution` records a local simulation for a ready album. Replaying it preserves the timestamp. Editing clears both approval and the simulated receipt. No platform receives media.
 
 From a selected release in `/workspace`, choose **Import from Album Engine**. `POST /api/v1/releases/{releaseId}/album-track` accepts `album_id`, `track_id`, and `rights_consent`. It copies the approved track and cover into private release assets and returns `master_id` and `cover_id`. Both resources must belong to the current user. The master must be MP3 or WAV, at least 15 seconds and at most 100 MiB. FLAC is supported in the album only. Existing copies are reused. Deleting the album does not delete imported release assets. Nothing is rendered, published or distributed by this action.
 
@@ -54,8 +54,8 @@ DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= SESSION_DRIVER=array CACHE_STO
 
 Open http://127.0.0.1:8097/album-demo on localhost or use HTTPS with your existing server. This command is for browser-local mode only; no migrations or account required.
 
-1. Enter a title, artist and release date. Select **Create album**.
-2. Choose a square JPG/PNG (300-5000 pixels, up to 10 MiB). Add two or more MP3, WAV or FLAC files. The picker accepts multiple files; each successful addition is saved independently.
+1. Enter a title and artist, choose **Single**, **EP** or **Album**, and set a release date. Select **Create album**.
+2. Choose a square JPG/PNG (300-5000 pixels, up to 10 MiB). Add the required number of MP3, WAV or FLAC files: one for a Single, 2–6 for an EP, or 2–50 for an Album. The picker accepts multiple files for EPs and Albums; each successful addition is saved independently.
 3. Rename, reorder with the arrows, or remove tracks. Play a track to listen in sequence. Use **Save details** after editing album fields. The selector reopens saved albums.
 4. Check the preview and running time. Confirm rights and select **Mark ready to publish**. Editing resets approval.
 
@@ -72,8 +72,8 @@ Use a configured Laravel instance with the Sanctum token and album migrations ap
 | Method | Path | Contract |
 | --- | --- | --- |
 | GET | `/` | Owner's summaries under `data`, most recently edited first |
-| POST | `/` | `title`, `artist` (1-160 characters), optional `release_date` (`YYYY-MM-DD`); 201 |
-| GET, PATCH, DELETE | `/{album}` | Preview, partial metadata update, or delete with files (204) |
+| POST | `/` | `title`, `artist` (1-160 characters), optional `release_date` (`YYYY-MM-DD`) and `release_type` (`single`, `ep`, `album`; defaults to `album`); 201 |
+| GET, PATCH, DELETE | `/{album}` | Preview, partial metadata update (including `release_type`), or delete with files (204) |
 | POST, GET | `/{album}/cover` | Multipart `cover` replaces artwork. Assisted saves add JSON `design` (schema version 1) and optional `photo`/`logo`. GET returns the private square export. |
 | GET | `/{album}/cover/layers/{layer}` | Private original `photo` or `logo` from the current saved design. |
 | POST | `/{album}/tracks` | Multipart `title`, `audio`, optional UUID `upload_id`. Appends one track (201). Replaying the same ID on the same album while the track exists returns the current album (200) without changing approval or track order. |
@@ -82,11 +82,11 @@ Use a configured Laravel instance with the Sanctum token and album migrations ap
 | PUT | `/{album}/tracks/order` | `{"track_ids":[3,1,2]}`: every current integer track ID exactly once |
 | GET | `/{album}/tracks/{track}/audio` | Private audio, supports byte ranges |
 | GET | `/{album}/preview` | Fresh ordered preview and validation issues |
-| POST | `/{album}/ready` | `{"rights_consent":true}`; rechecks release date, cover, at least two tracks and file presence |
+| POST | `/{album}/ready` | `{"rights_consent":true}`; rechecks release date, cover, release-type track count and file presence |
 
-Detail and successful writes other than album deletion return `id`, `title`, `artist`, `release_date`, `status` (`draft` or `ready`), `has_cover`, `duration_ms`, `issues` and `tracks` (ID, title, one-based `position`, `duration_ms`). An empty `issues` means the content checks passed; approval still needs consent. Request media separately with the bearer header, not URL parameters. The editor uses temporary blob URLs.
+Detail and successful writes other than album deletion return `id`, `title`, `artist`, `release_date`, `release_type`, `status` (`draft` or `ready`), `has_cover`, `duration_ms`, `issues` and `tracks` (ID, title, one-based `position`, `duration_ms`). An empty `issues` means the content checks passed; approval still needs consent. Request media separately with the bearer header, not URL parameters. The editor uses temporary blob URLs.
 
-Live uploads use PHP fileinfo and GD plus `ffprobe` on PATH. Each album supports up to 50 tracks of up to 200 MiB and one hour each. The binary PUT streams to a temporary file with a 200 MiB cap. PHP `upload_max_filesize` and `post_max_size` still apply to multipart POST requests, including covers. Reverse proxy body limits apply to both methods. Use Laravel's private `local` disk and keep `storage/app/private` outside the public web root.
+Live uploads use PHP fileinfo and GD plus `ffprobe` on PATH. Singles support one track, EPs six tracks and Albums 50 tracks; each track can be up to 200 MiB and one hour. Changing a release type is rejected when the existing track count exceeds its limit. The binary PUT streams to a temporary file with a 200 MiB cap. PHP `upload_max_filesize` and `post_max_size` still apply to multipart POST requests, including covers. Reverse proxy body limits apply to both methods. Use Laravel's private `local` disk and keep `storage/app/private` outside the public web root.
 
 ## Isolated verification
 

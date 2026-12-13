@@ -23,6 +23,7 @@ import {
   clock,
   detailsChanged,
   fileTitle,
+  formats,
   moveTrack,
   nextTrack,
   uploadBatch,
@@ -42,7 +43,6 @@ import { albumIssue } from "@/lib/albumCopy";
 
 const props = defineProps<{ name: string }>();
 const base = "/api/workspace/albums";
-const maxTracks = 50;
 const library = ref<Summary[]>([]);
 const album = ref<Album>();
 const url = computed(() => `${base}/${album.value?.id}`);
@@ -54,8 +54,11 @@ const consent = ref(false);
 const error = ref("");
 const message = ref<() => string>(() => "");
 
-const blank = (): Details => ({ title: "", artist: props.name, release_date: null });
+const blank = (): Details => ({ title: "", artist: props.name, release_date: null, release_type: "album" });
 const form = ref(blank());
+const maxTracks = computed(() => formats[form.value.release_type].max);
+const minTracks = computed(() => formats[form.value.release_type].min);
+const newRelease = computed(() => tr('New release', 'Lansare nouă', 'Nuevo lanzamiento', 'Nouvelle sortie'));
 const editing = ref<number>();
 const title = ref("");
 const dirty = computed(() => detailsChanged(form.value, album.value ?? blank()));
@@ -94,7 +97,7 @@ function open(record?: Album) {
   consent.value = false;
   album.value = record;
   form.value = record
-    ? { title: record.title, artist: record.artist, release_date: record.release_date ?? null }
+    ? { title: record.title, artist: record.artist, release_date: record.release_date ?? null, release_type: record.release_type ?? "album" }
     : blank();
   if (record) {
     const index = library.value.findIndex((item) => item.id === record.id);
@@ -173,8 +176,8 @@ function upload(event: Event, kind: "cover" | "audio") {
       error.value = tr('Maximum track size is 200 MiB.', 'O piesă poate avea cel mult 200 MiB.', 'Máximo 200 MiB por pista.', '200 MiB maximum par piste.');
       return;
     }
-    if (files.length > maxTracks - album.value.tracks.length) {
-      error.value = tr('An album can hold up to 50 tracks.', 'Un album poate avea cel mult 50 de piese.', 'Un álbum admite hasta 50 pistas.', 'Un album peut contenir 50 pistes au maximum.');
+    if (files.length > maxTracks.value - album.value.tracks.length) {
+      error.value = `${formats[form.value.release_type].name} · ${tr('Track limit', 'Limită de piese', 'Límite de pistas', 'Limite de pistes')}: ${maxTracks.value}`;
       return;
     }
     return resume(files);
@@ -298,21 +301,21 @@ async function play(track?: Track) {
         :disabled="busy"
         @change="selectFromLibrary"
       >
-        <option value="">{{ tr('New album', 'Album nou', 'Nuevo álbum', 'Nouvel album') }}</option>
+        <option value="">{{ newRelease }}</option>
         <option v-for="a in library" :key="a.id" :value="a.id">
-          {{ a.title }} · {{ a.artist }}
+          {{ a.title }} · {{ formats[a.release_type ?? 'album'].name }} · {{ a.artist }}
         </option>
       </select>
-      <button :disabled="busy" @click="select()"><Plus />{{ tr('New album', 'Album nou', 'Nuevo álbum', 'Nouvel album') }}</button>
+      <button :disabled="busy" @click="select()"><Plus />{{ newRelease }}</button>
     </header>
     <div v-if="busy || error || message()" class="notice" aria-live="polite">
       <span v-if="error" role="alert">{{ error }}</span
       ><template v-else>{{ message() || (busy ? tr('Loading…', 'Se încarcă…', 'Cargando…', 'Chargement…') : "") }}</template>
     </div>
     <div v-if="album" class="album-journey" aria-label="Album production steps">
-      <span class="journey-step done">01 · Album details</span>
+      <span class="journey-step done">01 · {{ formats[form.release_type].name }}</span>
       <span class="journey-step" :class="{done:album.has_cover}">02 · Art direction</span>
-      <span class="journey-step" :class="{done:album.tracks.length >= 2}">03 · Audio {{ album.tracks.length }}/2+</span>
+      <span class="journey-step" :class="{done:album.tracks.length >= minTracks}">03 · Audio {{ album.tracks.length }}/{{ minTracks === 1 ? '1' : '2+' }}</span>
       <span class="journey-step" :class="{done:album.status === 'ready'}">04 · Private approval {{ album.status === 'ready' ? '✓' : '' }}</span>
       <div class="cover-modes">
         <button type="button" :disabled="locked" :aria-pressed="coverMode === 'upload'" @click="coverMode = 'upload'"><ImagePlus />{{ tr('Upload cover','Încarcă o copertă','Subir portada','Importer une pochette') }}</button>
@@ -347,9 +350,19 @@ async function play(track?: Track) {
       </section>
       <section>
         <form @submit.prevent="save">
-          <h2>{{ album ? tr('Record details', 'Detaliile albumului', 'Detalles del álbum', 'Détails de l’album') : tr('New album', 'Album nou', 'Nuevo álbum', 'Nouvel album') }}</h2>
+          <h2>{{ album ? formats[form.release_type].name : newRelease }}</h2>
+          <fieldset class="release-types" :disabled="detailsLocked || !!retry">
+            <legend>{{ tr('Release type', 'Tipul lansării', 'Tipo de lanzamiento', 'Type de sortie') }}</legend>
+            <div>
+              <label v-for="(format, key) in formats" :key="key">
+                <input type="radio" name="release_type" v-model="form.release_type" :value="key" :disabled="!!album && album.tracks.length > format.max" />
+                <strong>{{ format.name }}</strong>
+                <span>{{ format.min === format.max ? `1 ${tr('track', 'piesă', 'pista', 'piste')}` : `${format.min}–${format.max} ${tr('tracks', 'piese', 'pistas', 'pistes')}` }}</span>
+              </label>
+            </div>
+          </fieldset>
           <label
-            >{{ tr('Album title', 'Titlul albumului', 'Título del álbum', 'Titre de l’album') }}<input
+            >{{ tr('Title', 'Titlu', 'Título', 'Titre') }}<input
               required
               maxlength="160"
               v-model.trim="form.title"
@@ -393,7 +406,7 @@ async function play(track?: Track) {
             <label class="picker"
               ><Music2 />{{ tr('Add tracks', 'Adaugă piese', 'Añadir pistas', 'Ajouter des pistes') }}<input
                 type="file"
-                multiple
+                :multiple="maxTracks > 1"
                 accept=".mp3,.wav,.flac"
                 :disabled="locked || !!retry || album.tracks.length >= maxTracks"
                 :aria-label="tr('Audio files', 'Fișiere audio', 'Archivos de audio', 'Fichiers audio')"
@@ -533,6 +546,18 @@ async function play(track?: Track) {
 .retry {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px}
 .retry span {flex:1;overflow-wrap:anywhere;min-width:100px}
 .actions {flex-wrap:wrap}
+.release-types { min-width:0;margin:0 0 4px;padding:0;border:0 }
+.release-types legend { font-weight:750;font-size:13px;margin-bottom:8px }
+.release-types > div { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--border);border-radius:8px;overflow:hidden }
+.release-types label { position:relative;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;min-height:54px;background:var(--card);font-size:14px;letter-spacing:0 }
+.release-types label + label { border-left:1px solid var(--border) }
+.release-types input[type=radio] { position:absolute;inset:0;z-index:1;opacity:0;width:100%;height:100%;cursor:inherit;margin:0;padding:0 }
+.release-types label > :is(strong,span) { pointer-events:none }
+.release-types label:has(:checked) { background:var(--ice-blue);color:var(--deep-blue) }
+.release-types label:has(:focus-visible) { outline:2px solid var(--ring);outline-offset:-3px }
+.release-types label:has(:disabled) { opacity:.52;cursor:not-allowed }
+.release-types span { font-size:11px;opacity:.84 }
+@media(max-width:600px){.release-types label{flex-direction:column;gap:1px;min-height:60px}}
 
 .albums {
   width: min(1140px, 100%);

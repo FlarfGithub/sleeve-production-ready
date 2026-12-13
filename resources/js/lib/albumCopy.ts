@@ -9,6 +9,8 @@ export function albumIssue(key: string, fallback: string, tracks: Pick<Track, 'i
       return tr('Add a square cover.', 'Adaugă o copertă pătrată.', 'Añade una portada cuadrada.', 'Ajoutez une pochette carrée.');
     case 'tracks':
       return tr('Add at least two tracks.', 'Adaugă cel puțin două piese.', 'Añade al menos dos pistas.', 'Ajoutez au moins deux pistes.');
+    case 'single_track':
+      return tr('Add one track for this single.', 'Adaugă o piesă pentru acest single.', 'Añade una pista para este single.', 'Ajoutez une piste pour ce single.');
     default: {
       const position = tracks.find(t => `tracks.${t.id}` === key)?.position;
       return position === undefined ? fallback : tr(
