@@ -11,6 +11,8 @@ use Illuminate\Validation\ValidationException;
 
 final class ReleasePair
 {
+    private const COVER = ['mode' => 'cover', 'estimate' => 0, 'credits' => 0, 'available' => true, 'speech' => false, 'speechMills' => 0];
+
     private const MODES = ['assisted' => StudioGeneration::COST['ideas'], 'video' => StudioGeneration::COST['director']];
 
     private const BRIEF_MILLS = 10;
@@ -24,7 +26,7 @@ final class ReleasePair
         return [
             'jackpot' => ($required ? '' : 'sometimes|').'required|array:mode,consent,estimate,language,videos,intro,master,cover,transcribe,direction',
             'jackpot.direction' => 'sometimes|string|max:320',
-            'jackpot.mode' => 'required_with:jackpot|in:assisted,video',
+            'jackpot.mode' => 'required_with:jackpot|in:cover,assisted,video',
             'jackpot.consent' => 'exclude_without:jackpot|required|accepted',
             'jackpot.estimate' => 'required_with:jackpot|integer:strict',
             'jackpot.language' => 'required_with:jackpot|in:ro,en,es,fr',
@@ -40,13 +42,13 @@ final class ReleasePair
     public function modes(int $release, int $user): array
     {
         $options = app(WorkspaceAi::class)->options();
+        $modes = [self::COVER];
+        if ($options['mode'] !== 'live' || ! $options['actions']['brief']) {
+            return $modes;
+        }
         $account = $this->credits->summary($user);
         $balance = min($account['remaining'], $account['liveLimit'] - $account['liveUsed']);
-        if ($options['mode'] !== 'live' || ! $options['actions']['brief']) {
-            return [];
-        }
         $budget = StudioGeneration::LIMIT - $this->generation->reserved($release);
-        $modes = [];
         foreach (self::MODES as $mode => $cost) {
             $estimate = $cost + self::BRIEF_MILLS;
             $credits = SubscriptionPlans::cost('ideas') + SubscriptionPlans::cost('brief');
@@ -63,7 +65,7 @@ final class ReleasePair
     public static function attempts(int $release)
     {
         return DB::table('jackpot_requests')->where('release_id', $release)
-            ->whereIn('operation', array_map(fn ($mode) => 'pair_'.$mode, array_keys(self::MODES)));
+            ->whereIn('operation', array_map(fn ($mode) => 'pair_'.$mode, ['cover', ...array_keys(self::MODES)]));
     }
 
     public function start(int $release, int $user, array $input): int
@@ -72,7 +74,11 @@ final class ReleasePair
             $artist = DB::table('releases')->where('id', $release)->lockForUpdate()->firstOrFail()->artist_id;
             $mode = $input['mode'];
             $transcribe = $input['transcribe'] ?? false;
-            $estimate = self::MODES[$mode] + self::BRIEF_MILLS + ($transcribe ? self::SPEECH_MILLS : 0);
+            $local = $mode === 'cover';
+            if ($local && ($transcribe || ! empty($input['videos']) || isset($input['intro']) || filled($input['direction'] ?? null))) {
+                throw ValidationException::withMessages(['jackpot' => 'Cover animation uses only the master and artwork.']);
+            }
+            $estimate = $local ? 0 : self::MODES[$mode] + self::BRIEF_MILLS + ($transcribe ? self::SPEECH_MILLS : 0);
             abort_unless($input['estimate'] === $estimate, 409, 'Check the current estimate.');
             $snapshot = ApprovedReleaseInput::latest($release, $artist);
             $refs = $snapshot['assets'] ?? MovingSleeveInput::draftAssets($release, $artist);
@@ -99,29 +105,38 @@ final class ReleasePair
                 abort_if($mode === 'video' && ($clip->role !== 'music_video' || $clip->duration_ms < 12000 || $clip->duration_ms > 600000), 422);
                 $sources[$id] = ['role' => $clip->role, 'sha256' => $clip->sha256];
             }
-            $params = compact('user', 'artist', 'draft', 'sources', 'videos', 'mode', 'transcribe') + ['speechModel' => $transcribe ? config('services.groq.stt_model') : null, 'language' => $input['language']];
+            $params = compact('user', 'artist', 'draft', 'sources', 'videos', 'mode', 'transcribe') + ['speechModel' => $transcribe ? config('services.groq.stt_model') : null, 'language' => $local ? null : $input['language']];
             if (filled($input['direction'] ?? null)) {
                 $params['direction'] = trim($input['direction']);
             }
             $fingerprint = hash('sha256', 'pair-v2:'.$release.':'.json_encode($params, JSON_THROW_ON_ERROR));
             $attempts = self::attempts($release);
-            if ($prior = (clone $attempts)->where('fingerprint', $fingerprint)->first()) {
+            $prior = (clone $attempts)->where('fingerprint', $fingerprint)->first();
+            if ($prior && (! $local || $prior->state !== 'failed')) {
                 return $prior->id;
             }
             abort_if((clone $attempts)->whereNotIn('state', ['ready', 'failed', 'stale', 'uncertain'])->exists(), 409, 'A pair is already in progress.');
-            $option = collect($this->modes($release, $user))->firstWhere('mode', $mode);
-            abort_unless($option, 503);
-            if (! $option['available'] || ($transcribe && ! $option['speech'])) {
-                throw ValidationException::withMessages(['credits' => 'Check the AI credit and daily release limits.'])->status(429);
+            if ($prior) {
+                $attempts->where('id', $prior->id)->update(['state' => 'queued', 'updated_at' => now()]);
+                BuildJackpotPair::dispatch($prior->id)->afterCommit();
+
+                return $prior->id;
             }
-            $this->credits->reserve($user, 'brief', true);
-            $this->credits->reserve($user, 'ideas', true);
-            if ($transcribe) {
-                $this->credits->reserve($user, 'speech', true);
+            if (! $local) {
+                $option = collect($this->modes($release, $user))->firstWhere('mode', $mode);
+                abort_unless($option, 503);
+                if (! $option['available'] || ($transcribe && ! $option['speech'])) {
+                    throw ValidationException::withMessages(['credits' => 'Check the AI credit and daily release limits.'])->status(429);
+                }
+                $this->credits->reserve($user, 'brief', true);
+                $this->credits->reserve($user, 'ideas', true);
+                if ($transcribe) {
+                    $this->credits->reserve($user, 'speech', true);
+                }
             }
             $id = DB::table('jackpot_requests')->insertGetId([
                 'release_id' => $release, 'draft_version' => $snapshot['number'] ?? 0, 'operation' => 'pair_'.$mode,
-                'model' => config('services.gemini.model'),
+                'model' => $local ? CoverAnimation::VERSION : config('services.gemini.model'),
                 'fingerprint' => $fingerprint, 'estimate_mills' => $estimate, 'inputs' => json_encode($params, JSON_THROW_ON_ERROR),
                 'state' => 'queued', 'created_at' => now(), 'updated_at' => now(),
             ]);

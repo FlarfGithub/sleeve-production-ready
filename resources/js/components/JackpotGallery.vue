@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import JackpotStory from "@/components/JackpotStory.vue";
 import {computed,onBeforeUnmount,onMounted,ref} from 'vue';
-import {AudioLines,Check,Download,Film,Image,Plus,Upload} from '@lucide/vue';
+import {AudioLines,Check,Download,Film,Image,Layers3,Plus,Upload} from '@lucide/vue';
 import {locale,tr} from '@/lib/i18n';
 import {request} from '@/lib/session';
-import {pairNames,sourceName,type PairStatus,type PairConsent} from '@/lib/jackpotPair';
+import {coverConsent,pairName,sourceName,type PairStatus,type PairConsent} from '@/lib/jackpotPair';
 import type {Media,RenderProject} from '@/lib/jackpotStudio';
 import JackpotConsent from './JackpotConsent.vue';
 import ActivityPulse from './ActivityPulse.vue';
@@ -31,7 +31,8 @@ function opening(slot:string){
   const id=shot?.assetId??draft.asset_selections.cover.id;
   const source=name(pair.value?.sources?.[id]??'');
   if(shot)return source+' #'+id+' · '+shot.sourceInMs/1000+'s';
-  return source+' · '+(slot==='a'?t('Push in','Apropiere'):t('Pull back','Retragere'));
+  if(!pair.value?.animation)return source;
+  return source+' · '+(slot==='a'?t('Sliding panels','Benzi glisante'):t('Spinning vinyl','Vinil în rotație'));
 }
 const preparing=computed(()=>['queued','briefing','directing','transcribing','rendering'].includes(pair.value?.state??''));
 const stage=computed(()=>({
@@ -59,12 +60,12 @@ async function load(id?:number){
     if(preparing.value)timer=setTimeout(()=>load(pair.value?.id),3500);
   }catch(e){if(!ctrl.signal.aborted)error.value=(e as Error).message}
 }
-async function create(){
-  if(!consent.value||busy.value)return;
+async function create(input=consent.value){
+  if(!input||busy.value||props.disabled)return;
   busy.value=true;
   error.value='';
   try{
-    const {id}=await request<{id:number}>(base,'POST',{jackpot:{...consent.value,...chosen.value}},ctrl.signal);
+    const {id}=await request<{id:number}>(base,'POST',{jackpot:{...input,...chosen.value}},ctrl.signal);
     another.value=false;
     await load(id);
   }catch(e){error.value=(e as Error).message}
@@ -78,7 +79,7 @@ onBeforeUnmount(()=>{clearTimeout(timer);ctrl.abort()});
   <section id="release-ads" aria-labelledby="pair-heading">
     <header>
       <div class="identity">
-        <small>JACKPOT AI &nbsp; / &nbsp; {{t('PRIVATE PREVIEWS','PREVIZUALIZĂRI PRIVATE')}} · 9:16 · 15 s</small>
+        <small>JACKPOT &nbsp; / &nbsp; {{t('PRIVATE PREVIEWS','PREVIZUALIZĂRI PRIVATE')}} · 9:16 · 15 s</small>
         <h2 id="pair-heading" tabindex="-1">{{title}}</h2>
       </div>
       <div class="tools">
@@ -86,7 +87,7 @@ onBeforeUnmount(()=>{clearTimeout(timer);ctrl.abort()});
           :ms="pair?.draft?.music_cues.chorus_start_ms??0" @open="pause()"/>
         <select v-if="!preparing&&result?.history?.length&&(result.history.length>1||!pair?.draft)" :value="pair?.id" aria-label="Jackpot A/B" @change="another=false;load(Number(($event.target as HTMLSelectElement).value))">
           <option v-if="!pair?.draft" :value="pair?.id">{{t('Earlier previews','Previzualizări anterioare')}}</option>
-          <option v-for="item in result.history" :key="item.id" :value="item.id">#{{item.id}} · {{pairNames[item.mode]}}</option>
+          <option v-for="item in result.history" :key="item.id" :value="item.id">#{{item.id}} · {{pairName(item.mode,locale==='ro')}}</option>
         </select>
         <a href="#release-materials"><Plus/>{{t('Add footage or audio','Adaugă filmări sau audio')}}</a>
         <a :href="studio" class="primary"><Film/>Jackpot Studio ↗</a>
@@ -107,13 +108,15 @@ onBeforeUnmount(()=>{clearTimeout(timer);ctrl.abort()});
           controls playsinline preload="metadata" @play="pause($event.target as HTMLVideoElement)"/>
         <div class="actions">
           <strong>{{v}}</strong>
+          <a :href="base+'/'+pair.id+'/'+v" :download="'jackpot-'+pair.id+'-'+v+'.mp4'" :aria-label="'MP4 '+v" title="MP4"><Download/></a>
           <a :href="studio+'&pair='+pair.id+'&variant='+v">Timeline</a>
           <a :href="studio+'&pair='+pair.id+'&variant='+v+'&tool=chat'">Chat</a>
         </div>
       </article>
       <div class="notes">
-        <small>{{pairNames[pair.mode]}} <template v-if="pair.revision"> · v{{pair.revision}}</template></small>
+        <small>{{pairName(pair.mode,locale==='ro')}} <template v-if="pair.revision"> · v{{pair.revision}}</template></small>
         <h3>{{t('Two openings. One track.','Două deschideri. O piesă.')}}</h3>
+        <small v-if="pair.mode==='cover'">Master · {{pair.draft.music_cues.chorus_start_ms/1000}} s · {{t('Original audio','Audio original')}}</small>
         <p v-if="pair.reason">{{pair.reason}}</p>
         <details v-if="pair.prompt"><summary>{{t('AI creative brief','Regie generată de AI')}}</summary><p>{{pair.prompt}}</p></details>
         <small v-if="pair.sync">{{pair.sync==='matched'?t('Audio matched · check opening B','Audio sincronizat · verifică începutul B'):t('Sync unconfirmed. Align the master in Studio.','Sincron neconfirmat. Aliniază masterul în Studio.')}}</small>
@@ -124,23 +127,26 @@ onBeforeUnmount(()=>{clearTimeout(timer);ctrl.abort()});
         <small v-if="pair.draft.sequence?.cuts">{{t('Cut on beat','Tăieturi pe ritm')}} · {{pair.draft.sequence.cuts.map(frame=>(frame/30).toFixed(2)+'s').join(' / ')}}</small>
         <small>{{Object.entries(pair.sources??{}).map(([id,role])=>name(role)+' #'+id).join(' · ')}}</small>
         <a class="primary" :href="studio+'&pair='+pair.id+'&tool=export'">{{t('Review & export A/B','Verifică și exportă A/B')}} ↗</a>
+        <button v-if="pair.mode!=='cover'&&chosen.master&&chosen.cover" :disabled="busy||disabled" @click="create(coverConsent(locale))">
+          <Layers3/>{{t('Animate cover','Animează coperta')}} · 0 {{t('credits','credite')}}
+        </button>
         <button @click="another=!another">{{another?t('Close','Închide'):t('Change direction or media','Schimbă regia sau materialele')}}</button>
       </div>
     </div>
     <p v-else-if="stage" role="alert">{{stage}}</p>
     <template v-if="result&&!preparing&&(!pair?.draft||another)">
-      <div v-if="!selection.master||!selection.cover" class="missing">
+      <div v-if="!chosen.master||!chosen.cover" class="missing">
         <p>{{t('Add your track and artwork to prepare the A/B pair.','Adaugă piesa și coperta pentru perechea A/B.')}}</p>
-        <button @click="emit('upload','master')"><AudioLines/> Master · ≥ 15 s <Check v-if="selection.master"/><Upload v-else/></button>
-        <button @click="emit('upload','cover')"><Image/> {{t('Cover','Copertă')}} · PNG / JPEG <Check v-if="selection.cover"/><Upload v-else/></button>
+        <button @click="emit('upload','master')"><AudioLines/> Master · ≥ 15 s <Check v-if="chosen.master"/><Upload v-else/></button>
+        <button @click="emit('upload','cover')"><Image/> {{t('Cover','Copertă')}} · PNG / JPEG <Check v-if="chosen.cover"/><Upload v-else/></button>
       </div>
       <div v-else class="setup">
         <JackpotConsent :key="chosen.master+'-'+chosen.cover" v-model="consent" :modes="result.modes" :assets="assets" :disabled="disabled||busy"/>
         <div class="notes">
           <h3>{{t('Compare the first three seconds','Compară primele trei secunde')}}</h3>
-          <p>{{t('Start now or enable automatic creation when submitting the release. Both previews stay private until you review them.','Pornește acum sau activează generarea automată la trimiterea lansării. Ambele previzualizări rămân private până le verifici.')}}</p>
+          <p>{{t('Two private MP4s · 15s each','Două MP4 private · câte 15 s')}}</p>
           <small>Master #{{chosen.master}} · {{name('cover')}} #{{chosen.cover}}</small>
-          <button v-if="result.modes.length" class="primary" :disabled="!consent||busy||disabled" @click="create">{{t('Generate A/B','Generează A/B')}} ↗</button>
+          <button v-if="result.modes.length" class="primary" :disabled="!consent||busy||disabled" @click="create()">{{t('Generate A/B','Generează A/B')}} ↗</button>
         </div>
       </div>
     </template>
@@ -186,7 +192,7 @@ svg{width:16px;height:16px;flex:none}
 .comparison{grid-template-columns:repeat(2,minmax(0,280px)) minmax(210px,1fr);gap:16px}
 article{min-width:0;background:var(--card);border-radius:16px;overflow:hidden;border:1px solid var(--border)}
 video{width:100%;aspect-ratio:9/16;background:#0b1528;display:block}
-.actions{padding:10px;justify-content:space-between}.actions strong{margin-inline:6px auto}
+.actions{padding:10px;justify-content:space-between;flex-wrap:wrap;gap:5px}.actions a{padding:6px 8px}.actions strong{margin-inline:6px auto}
 .notes,.processing{display:grid;gap:12px;padding:18px;min-width:0;font-size:13px}
 .notes h3{font-size:21px}.notes p{margin:0}.notes b{margin-right:8px}.notes small{line-height:1.75}
 .processing{margin-top:16px;background:var(--ice-blue);border-radius:16px}

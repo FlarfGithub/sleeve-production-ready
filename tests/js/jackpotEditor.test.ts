@@ -25,15 +25,20 @@ test("one drag is one edit; a new change discards the redo branch", () => {
   assert.equal(editor.value.zoom, 100);
 });
 
-test("A pushes in and B pulls back into one shared continuous body", () => {
-  assert.equal(frameAt(0, "A").scale, 1);
-  assert.ok(frameAt(0, "B").scale > frameAt(2, "B").scale);
-  assert.equal(frameAt(0, "B").accent, true);
-  for (const t of [3, 8, 12, 15]) assert.deepEqual(frameAt(t, "A"), frameAt(t, "B"));
-  assert.equal(frameAt(3, "B").accent, false);
-  assert.equal(frameAt(3, "A").scale, frameAt(2.99, "B").scale);
-  assert.ok(frameAt(12, "A").scale > frameAt(3, "A").scale);
-  assert.equal(frameAt(15, "B").scale, 1);
+test("the sleeve assembles in panels or reveals a spinning record, then shares every frame", () => {
+  const start = frameAt(0, 'A').panels;
+  assert.equal(start.length, 6);
+  assert.ok(start[0] < 0 && start[1] > 0);
+  assert.ok(frameAt(.7, 'A').panels[0] > start[0]);
+  assert.ok(frameAt(2.99, 'A').panels.every(dy => dy === 0));
+  assert.deepEqual(frameAt(0, 'B').panels, []);
+  assert.ok(frameAt(1, 'B').y > frameAt(0, 'B').y);
+  assert.ok(frameAt(2, 'B').rotation > frameAt(1, 'B').rotation);
+  for (let frame = 90; frame < 450; frame++) {
+    const t = (frame + .5) / 30;
+    assert.deepEqual(frameAt(t, 'A'), frameAt(t, 'B'));
+  }
+  assert.ok(frameAt(6, 'A').y < 0 && frameAt(12, 'B').y > 0);
 });
 
 test("the complete 15 seconds must fit inside the master", () => {

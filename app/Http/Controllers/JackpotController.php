@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\RenderVariantJob;
 use App\Services\Jackpot\ApprovedReleaseInput;
+use App\Services\Jackpot\CoverAnimation;
 use App\Services\Jackpot\MovingSleeveInput;
 use App\Services\Jackpot\TimelineCompilerService;
 use App\Services\Jackpot\ProjectStatusService;
@@ -82,7 +83,7 @@ class JackpotController extends Controller
                 $cacheInput = $snapshot ? ['approved_revision' => $snapshot['id'], 'assets' => $selected] : $data['asset_selections'];
                 if ($verified) $cacheInput = ['studio_v3', $data, $verified];
                 $revision = (string) \Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,
-                    'sleeve:jackpot:auto:v1:'.$releaseId.':'.json_encode($cacheInput, JSON_THROW_ON_ERROR));
+                    'sleeve:jackpot:'.CoverAnimation::VERSION.':'.$releaseId.':'.json_encode($cacheInput, JSON_THROW_ON_ERROR));
                 $prior = (clone $existing)->where('revision_id', $revision)->first();
                 if ($prior) {
                     $timelineId = DB::table('jackpot_timelines')->where('project_id', $prior->id)->value('id');

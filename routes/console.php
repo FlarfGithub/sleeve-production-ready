@@ -1,6 +1,9 @@
 <?php
 
 use App\Services\Ai\FalGateway;
+use App\Services\Jackpot\VideoRenderService;
+use App\Services\Media\AssetIngestService;
+use Illuminate\Support\Facades\Storage;
 use App\Services\Ai\DemoAiVideo;
 use Illuminate\Support\Facades\DB;
 use App\Services\Shows;
@@ -8,6 +11,41 @@ use App\Services\SubscriptionPlans;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Schema;
+
+Artisan::command('sleeve:jackpot-pair {master} {cover} {--start=0 : Start time in seconds}', function (AssetIngestService $media, VideoRenderService $renderer) {
+    $master = realpath($this->argument('master'));
+    $cover = realpath($this->argument('cover'));
+    $start = $this->option('start');
+    if (! $master || ! is_file($master) || ! in_array(mime_content_type($master), ['audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/wave'], true)) {
+        $this->error('Choose a local MP3 or WAV master.');
+
+        return 1;
+    }
+    if (! $cover || ! is_file($cover) || ! in_array(mime_content_type($cover), ['image/png', 'image/jpeg'], true)
+        || ! ($size = @getimagesize($cover)) || max($size[0], $size[1]) > 6000) {
+        $this->error('Choose local PNG or JPEG artwork up to 6000 px per side.');
+
+        return 1;
+    }
+    if (! is_numeric($start) || $start < 0 || $start > 3600) {
+        $this->error('Use a non-negative start time in seconds, up to 3600.');
+
+        return 1;
+    }
+    $ms = (int) round((float) $start * 1000);
+    $metadata = $media->extractMetadata($master);
+    if (empty($metadata['has_audio']) || ($metadata['duration_ms'] ?? 0) < $ms + 15000) {
+        $this->error('Choose a start time with at least 15 seconds of audio remaining.');
+
+        return 1;
+    }
+    $paths = $renderer->coverPair($master, $cover, $ms, fn ($variant) => $this->info("Rendering $variant..."));
+    foreach ($paths as $variant => $path) {
+        $this->line($variant.'  '.Storage::disk('local')->path($path));
+    }
+
+    return 0;
+})->purpose('Render two private animated cover MP4s locally from an audio file and artwork');
 
 Artisan::command('sleeve:plans', function () {
     $euro = static fn (int $cents) => number_format($cents / 100, 2);

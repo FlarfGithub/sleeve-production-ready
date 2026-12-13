@@ -43,7 +43,8 @@ Serverul local acceptă fișiere de până la 200 MiB pentru Jackpot în workspa
 | Demo de promovare cu Mira Vale, fără cont, local | `/demo/pitch`, `/demo/marketing` |
 | Profil artist și retragere site | `/workspace/artist` |
 | Album în browser | `/album-demo` |
-| [Jackpot Studio](docs/jackpot-studio.md) cu montaj și export privat | `/workspace/jackpot` pentru editor, `/workspace#release-ads` pentru perechile AI și Story instant |
+| [Jackpot Studio](docs/jackpot-studio.md) cu montaj și export privat | `/workspace/jackpot` pentru editor, `/workspace/albums#release-ads` pentru coperta animată A/B, montajele AI și Story instant |
+| Două MP4 private din terminal | `php artisan sleeve:jackpot-pair demo-assets/mastering-reference.mp3 demo-assets/mira.png --start=2` |
 | Două clipuri MP4 montate local | `/jackpot-demo` |
 | Reclame cu filmări generate prin API fal, dacă au fost importate | `/demo` → Jackpot (vezi `docs/demo-ai-video.md`) |
 

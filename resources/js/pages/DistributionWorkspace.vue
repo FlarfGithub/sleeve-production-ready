@@ -251,7 +251,7 @@ onBeforeUnmount(() => window.removeEventListener('popstate', restoreRelease));
             </div>
             <p v-if="status !== 'draft'" class="saved">✓ {{ tr('Snapshot saved', 'Versiune salvată', 'Versión guardada', 'Version enregistrée') }} · v{{ detail.distribution.revision }}</p>
             <div v-if="status !== 'draft'" class="jackpot-next">
-              <a :href="`/workspace/albums?release=${selectedReleaseId}#release-ads`">Jackpot AI · A/B ↗</a>
+              <a :href="`/workspace/albums?release=${selectedReleaseId}#release-ads`">Jackpot · A/B ↗</a>
             </div>
           </section>
 

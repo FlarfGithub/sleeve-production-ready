@@ -17,14 +17,17 @@ export function cueLimit(duration: number) {
   return Number.isFinite(duration) ? Math.max(0, Math.floor((duration - 15) * 100 + 1e-6) / 100) : 0;
 }
 
-// Same frame boundaries and cosine easing as VideoRenderService::sleeveFilters.
-export function frameAt(seconds: number, variant: Variant) {
+// Sample the same 30 fps clock and short-side offsets as CoverAnimation::filters.
+export function frameAt(seconds: number, variant: Variant | 'C') {
   const frame = Math.min(449, Math.max(0, Math.floor(seconds * 30)));
-  const accent = frame < 90 && variant === "B";
-  const [from, to, progress] = frame < 90 ? [accent ? 120 : 100, 108, frame / 89]
-    : frame < 360 ? [108, 118, (frame - 90) / 269] : [118, 100, (frame - 360) / 89];
-  const eased = (1 - Math.cos(Math.PI * progress)) / 2;
-  return { scale: (from + (to - from) * eased) / 100, accent };
+  const t = frame / 30;
+  const panels = frame < 90 && variant === 'A' ? Array.from({length: 6}, (_, i) => {
+    const progress = Math.max(0, Math.min(1, (t - .14 * i) / 1.25));
+    return (i % 2 ? 1 : -1) * .14 * (1 + Math.cos(Math.PI * progress));
+  }) : [];
+  const reveal = frame < 90 ? Math.sin(Math.PI * (.2 + .8 * t / 3)) : -Math.sin(Math.PI * (t - 3) / 6);
+  const sway = Math.sin(Math.PI * t / 3);
+  return { panels, x: .06 * sway, y: .29 * reveal, tilt: .065 * sway, rotation: Math.PI * .52 * t };
 }
 
 // Input updates the canvas immediately; change commits one snapshot per gesture.

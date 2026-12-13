@@ -72,6 +72,9 @@ class TimelineCompilerService
             throw ValidationException::withMessages(['music_cues.chorus_start_ms' => 'Insufficient audio or footage for a 15-second edit at this cue.']);
         }
 
+        if ($recipeType === 'moving_sleeve' && ! $design) {
+            $design = ['layout' => 'inset', 'zoom' => 100, 'palette' => 'ink'];
+        }
         $shot = [
             'assetId' => $visual->id,
             'fit' => $video ? 'cover' : 'contain',
@@ -84,8 +87,8 @@ class TimelineCompilerService
         $alternate = $opening;
         $alternate['effect'] = 'zoom_slow';
         if ($design) {
-            $opening['effect'] = 'push_in';
-            $alternate['effect'] = 'pull_back';
+            $opening['effect'] = 'panels';
+            $alternate['effect'] = 'vinyl';
         }
         if ($video) {
             $alternate['sourceInMs'] += 7000;
@@ -105,7 +108,7 @@ class TimelineCompilerService
 
         return [
             'schemaVersion' => 1,
-            ...($design ? ['design' => $design] : []),
+            ...($design ? ['design' => $design, 'animation' => CoverAnimation::VERSION] : []),
             'releaseRevisionId' => $revisionId,
             'recipeType' => $recipeType,
             'durationMs' => $recipe['duration_ms'],

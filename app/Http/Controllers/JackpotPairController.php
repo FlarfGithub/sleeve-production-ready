@@ -43,6 +43,7 @@ final class JackpotPairController extends Controller
                 $state = 'stale';
             }
             $pair = ['id' => $row->id, 'mode' => substr($row->operation, 5), 'state' => $state,
+                'animation' => $result['animation'] ?? null,
                 'progress' => $result['progress'] ?? [], 'revision' => $row->draft_version];
             if ($state === 'ready') {
                 $pair += ['draft' => $result['draft'], 'prompt' => $result['prompt'] ?? null, 'sync' => $result['sync'] ?? null,

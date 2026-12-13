@@ -7,6 +7,7 @@ use App\Services\Jackpot\AutoCaptions;
 use App\Services\Jackpot\MovingSleeveInput;
 use App\Services\Jackpot\PairDirector;
 use App\Services\Jackpot\ReleasePair;
+use App\Services\Jackpot\StudioPlanner;
 use App\Services\Jackpot\StudioSequence;
 use App\Services\Jackpot\TimelineCompilerService;
 use App\Services\Jackpot\VideoRenderService;
@@ -53,7 +54,7 @@ final class BuildJackpotPair implements ShouldQueue
     public function handle(PairDirector $director, VideoRenderService $renderer): void
     {
         $row = DB::table('jackpot_requests')->find($this->id);
-        if (! $row || ! in_array($row->operation, ['pair_assisted', 'pair_video'], true) || in_array($row->state, ['ready', 'stale', 'uncertain', 'failed'])) {
+        if (! $row || ! in_array($row->operation, ['pair_cover', 'pair_assisted', 'pair_video'], true) || in_array($row->state, ['ready', 'stale', 'uncertain', 'failed'])) {
             return;
         }
         $params = json_decode($row->inputs, true, flags: JSON_THROW_ON_ERROR);
@@ -63,6 +64,18 @@ final class BuildJackpotPair implements ShouldQueue
             $this->save('stale', []);
 
             return;
+        }
+        if ($row->operation === 'pair_cover' && ! isset($result['draft'])) {
+            $draft = $params['draft'];
+            $master = StudioSequence::asset($release, $params['artist'], $draft['asset_selections']['master']['id'], ['master', 'mastered']);
+            $energy = app(StudioPlanner::class)->energy($master);
+            $draft['music_cues'] = ['chorus_start_ms' => $energy['cues'][0]['ms']];
+            $draft['sequence'] += [
+                'style' => 'clean', 'position' => 'bottom', 'batch' => false,
+                'shots' => [], 'captions' => [], 'cta' => null,
+            ];
+            $result['draft'] = $draft;
+            $this->save('rendering', $result);
         }
         // Never replay an external call following a crash. Resume only local renders.
         if (! isset($result['draft'])) {
@@ -128,6 +141,7 @@ final class BuildJackpotPair implements ShouldQueue
             $selected, $draft['music_cues'], $draft['design']);
         $timeline = StudioSequence::apply($timeline, $draft, $verified);
         $result['sources'] = $verified['sources'];
+        $result['animation'] = $timeline['animation'];
         $remaining = array_diff(['A', 'B'], array_keys($result['files'] ?? []));
         $progress = function (string $variant, int $percent) use (&$result) {
             $result['progress'][$variant] = $percent;

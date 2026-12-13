@@ -40,6 +40,44 @@ class VideoRenderService
         }
     }
 
+    /** Local files supplied explicitly to Artisan. No release, queue or provider involved. */
+    public function coverPair(string $master, string $cover, int $ms, callable $progress): array
+    {
+        $directory = 'jackpot-local/'.bin2hex(random_bytes(10));
+        $temp = sys_get_temp_dir().'/jackpot-local-'.bin2hex(random_bytes(12));
+        File::makeDirectory($temp, 0700);
+        $canvas = ['width' => 1080, 'height' => 1920, 'animation' => CoverAnimation::VERSION];
+        $design = ['layout' => 'inset', 'zoom' => 100, 'palette' => 'ink'];
+        $disk = Storage::disk('local');
+        try {
+            $files = [];
+            foreach (['A' => 'panels', 'B' => 'vinyl'] as $variant => $effect) {
+                $progress($variant);
+                $this->encodeSegment($cover, true, ['effect' => $effect, 'fit' => 'contain', 'startMs' => 0, 'durationMs' => 3000],
+                    "$temp/$variant.mp4", $design, false, $canvas);
+                if (! is_file("$temp/common.mp4")) {
+                    $this->encodeSegment($cover, true, ['fit' => 'contain', 'startMs' => 3000, 'durationMs' => 12000],
+                        "$temp/common.mp4", $design, false, $canvas);
+                }
+                File::put("$temp/list.txt", "file $variant.mp4\nduration 3\nfile common.mp4\nduration 12\n");
+                $output = "$temp/pair-$variant.mp4";
+                $this->withAudio($temp, $master, $ms, ['-map', '0:v:0', '-map', '1:a:0'], $output);
+                $this->validateExport($output, $canvas, false);
+                $files[$variant] = $disk->putFileAs($directory, $output, "$variant.mp4", 'private');
+                if (! $files[$variant]) {
+                    throw new RuntimeException('Could not save render.');
+                }
+            }
+
+            return $files;
+        } catch (\Throwable $error) {
+            $disk->deleteDirectory($directory);
+            throw $error;
+        } finally {
+            File::deleteDirectory($temp);
+        }
+    }
+
     private function encode(int $releaseId, array $data, string $variantId, string $directory, ?callable $progressCallback, ?string $shared = null): array
     {
         $variant = collect($data['variants'])->firstWhere('id', $variantId);
@@ -75,6 +113,7 @@ class VideoRenderService
         try {
             // Separate encodes keep prediction and rate control from crossing the A/B boundary.
             $canvas = $data['canvas'] ?? ['width'=>1080,'height'=>1920];
+            $canvas['animation'] = $data['animation'] ?? null;
             $loop = ($canvas['profile'] ?? '') === 'canvas';
             $ass = $loop ? null : StudioCaptions::ass($data);
             if ($ass !== null) File::put("$temp/captions.ass", $ass);
@@ -87,7 +126,7 @@ class VideoRenderService
                 $asset = $assets->get($segment['assetId']) ?? throw new RuntimeException('Visual asset unavailable');
                 $name = $index === 0 ? "opening-$token.mp4" : "body-$index.mp4";
                 if (!is_file("$temp/$name")) {
-                    $this->encodeSegment($asset, $segment, "$temp/$name", $data['design'] ?? [], $ass !== null, $canvas);
+                    $this->encodeSegment($disk->path($asset->object_key), str_starts_with($asset->mime_type, 'image/'), $segment, "$temp/$name", $data['design'] ?? [], $ass !== null, $canvas);
                 }
                 $list[] = "file $name";
                 // MP4 container durations round up to milliseconds. Concat must use the video timebase.
@@ -114,12 +153,11 @@ class VideoRenderService
                     '-map', '0:v:0', '-map', '[out]',
                 ];
             }
-            $this->ffmpeg($loop ? ['-i',"$temp/opening-$token.mp4",'-an','-c:v','copy','-movflags','+faststart',$path] : [
-                '-f', 'concat', '-i', "$temp/list.txt",
-                '-ss', (string) ($audio['sourceInMs'] / 1000), '-protocol_whitelist', 'file', '-i', $disk->path($master->object_key),
-                ...$mix, '-t', '15', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
-                '-movflags', '+faststart', $path,
-            ]);
+            if ($loop) {
+                $this->ffmpeg(['-i',"$temp/opening-$token.mp4",'-an','-c:v','copy','-movflags','+faststart',$path]);
+            } else {
+                $this->withAudio($temp, $disk->path($master->object_key), $audio['sourceInMs'], $mix, $path);
+            }
             $duration = $this->validateExport($path, $canvas, $loop);
             $poster = $loop ? 1.5 : ($data['edit']['sequence']['posterMs'] ?? 1500)/1000;
             $this->ffmpeg(['-ss', (string)$poster, '-i', $path, '-frames:v', '1', '-q:v', '2', "$temp/poster-$token.jpg"]);
@@ -138,11 +176,20 @@ class VideoRenderService
         }
     }
 
-    private function encodeSegment(object $asset, array $segment, string $path, array $design, bool $captions, array $canvas): void
+    private function withAudio(string $temp, string $master, int $ms, array $mix, string $path): void
+    {
+        $this->ffmpeg([
+            '-f', 'concat', '-i', "$temp/list.txt",
+            '-ss', (string) ($ms / 1000), '-protocol_whitelist', 'file', '-i', $master,
+            ...$mix, '-t', '15', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
+            '-movflags', '+faststart', $path,
+        ]);
+    }
+
+    private function encodeSegment(string $source, bool $still, array $segment, string $path, array $design, bool $captions, array $canvas): void
     {
         $w = (int)$canvas['width'];
         $h = (int)$canvas['height'];
-        $still = str_starts_with($asset->mime_type, 'image/');
         $input = $still ? ['-loop', '1', '-framerate', '30'] : ['-ss', (string) ($segment['sourceInMs'] / 1000)];
         $focus = (int) ($segment['focus'] ?? 50);
         if (isset($segment['track']) && ($canvas['profile'] ?? 'vertical') === 'vertical') {
@@ -158,13 +205,18 @@ class VideoRenderService
             : "scale=$w:$h:force_original_aspect_ratio=decrease,pad=$w:$h:(ow-iw)/2:(oh-ih)/2";
         $filters .= ',setsar=1,fps=30,format=yuv420p';
         if ($design && $still) {
-            // zoompan produces the entire shot from one decoded cover frame.
+            // Both the animated composition and the legacy loop take one source frame.
             $input = [];
             if (isset($segment['slot'])) {
                 $design['layout']='inset';
                 $design['zoom']=100;
             }
-            $filters = $this->sleeveFilters($segment, $design, $w, $h);
+            $filters = $canvas['animation'] === CoverAnimation::VERSION && ($segment['effect'] ?? '') !== 'loop'
+                ? CoverAnimation::filters($segment, $design, $w, $h)
+                : $this->sleeveFilters($segment, $design, $w, $h);
+            if ($canvas['animation'] && ($segment['effect'] ?? '') === 'framed') {
+                $filters .= ',drawbox=x=iw*0.05:y=ih*0.05:w=iw*0.9:h=ih*0.9:color=white@0.85:t=5';
+            }
         } elseif (($segment['effect'] ?? null) === 'zoom_slow') {
             // The accent frame distinguishes even a completely uniform cover or video.
             $filters .= ",zoompan=z='1+on*0.0015':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30,drawbox=color=0x45dcc2:t=16";
@@ -175,7 +227,7 @@ class VideoRenderService
             $filters .= ",setpts=PTS-STARTPTS+$offset/TB,ass=captions.ass,setpts=PTS-STARTPTS,format=yuv420p";
         }
         $this->ffmpeg([
-            ...$input, '-protocol_whitelist', 'file', '-i', Storage::disk('local')->path($asset->object_key),
+            ...$input, '-protocol_whitelist', 'file', '-i', $source,
             '-map', '0:V:0', '-an', '-vf', $filters, '-frames:v', (string) round($segment['durationMs'] * 30 / 1000),
             '-c:v', 'libx264', '-threads', '4', '-preset', 'veryfast', '-crf', '20', $path,
         ], dirname($path));
@@ -198,7 +250,7 @@ class VideoRenderService
         };
         $frames = (int) round($segment['durationMs'] * 30 / 1000);
         $alternate = ($segment['effect'] ?? null) === 'pull_back';
-        // Match frameAt in jackpotEditor.ts. Both hooks meet the same body at 3s.
+        // Previously approved timelines retain their original camera movement.
         [$from, $to] = match ($segment['startMs']) {
             0 => [$alternate ? 120 : 100, 108],
             default => [108, 118],

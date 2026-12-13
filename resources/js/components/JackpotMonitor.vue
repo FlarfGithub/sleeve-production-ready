@@ -21,7 +21,30 @@ const localTime=computed(()=>slot.value?elapsed.value-startAt(slot.value,seq.val
 const shot=computed(()=>canvas.value?undefined:seq.value.shots.find(s=>s.slot===slot.value));
 const still=computed(()=>props.assets.find(a=>a.id===shot.value?.assetId&&['cover','mockup'].includes(a.role)));
 const introRole=computed(()=>props.assets.find(a=>a.id===seq.value.intro?.assetId)?.role);
-const motion=computed(()=>canvas.value?{scale:1+0.055*(1-Math.cos(2*Math.PI*Math.min(179,Math.floor(elapsed.value*30))/179))}:frameAt(elapsed.value,variant.value==='B'?'B':'A'));
+const artwork=computed(()=>still.value?.id??props.edit.cover);
+const artRatio=ref(1);
+function measure(event:Event){
+ const img=event.currentTarget as HTMLImageElement;
+ artRatio.value=img.naturalWidth/img.naturalHeight;
+}
+const motion=computed(()=>frameAt(elapsed.value,variant.value));
+const loopScale=computed(()=>.8*(1+.055*(1-Math.cos(2*Math.PI*Math.min(179,Math.floor(elapsed.value*30))/179))));
+const artStyle=computed(()=>{
+ const [w,h]=profile.value.size;
+ const layout=still.value?'inset':props.edit.layout;
+ const size=still.value ? .8 : props.edit.zoom/100*(layout==='inset' ? .8 : 1);
+ const ratio=layout==='fill'?w/h:artRatio.value;
+ const width=Math.min(1,h*ratio/w)*size*100;
+ return {width:width+'%',height:width*w/h/ratio+'%'};
+});
+const side=(value:number)=>value*100/Math.max(1,profile.value.size[0]/profile.value.size[1])+'cqw';
+const movement=computed(()=>{
+ const {x,y,tilt,rotation}=motion.value;
+ return {
+   artwork:'translate('+side(x)+','+side(y)+') rotate('+tilt+'rad)',
+   vinyl:'translate('+side(-x)+','+side(-y)+') rotate('+rotation+'rad)',
+ };
+});
 const caption=computed(()=>canvas.value?'':displayCaption(seq.value,elapsed.value*1000));
 const proxy=ref(false);
 watch(()=>shot.value?.assetId,()=>{proxy.value=false;issue.value=''});
@@ -109,6 +132,10 @@ function pick(index:number){
 }
 watch(canvas,()=>{pause();seek(0)});
 watch(variant,()=>{issue.value='';nextTick(()=>layers(true))});
+function chooseOpening(name:'A'|'B'|'C'){
+ variant.value=name;
+ seek(0);
+}
 watch([()=>props.edit.master,()=>props.edit.cue],()=>{pause();issue.value='';seek(0)});
 watch([shot,()=>seq.value.intro],()=>nextTick(()=>layers(true)));
 watch(()=>props.edit.master,()=>nextTick(()=>seek(0)));
@@ -122,15 +149,27 @@ defineExpose({seek,pause,toggle,elapsed});
  <div class="monitor" :class="{compact}">
   <div class="stage">
     <div v-if="!compact" class="overlayTools">
-      <strong v-if="canvas" class="safe">Spotify Canvas</strong><div v-else class="selector"><button v-for="name in (seq.batch?['A','B','C']:['A','B'])" :key="name" :aria-pressed="variant===name" :aria-label="'Preview '+name" @click="variant=name as 'A'|'B'|'C'">{{name}}</button></div>
+      <strong v-if="canvas" class="safe">Spotify Canvas</strong><div v-else class="selector"><button v-for="name in (seq.batch?['A','B','C']:['A','B'])" :key="name" :aria-pressed="variant===name" :aria-label="'Preview '+name" @click="chooseOpening(name as 'A'|'B'|'C')">{{name}}</button></div>
       <label class="safe" v-if="profile.label==='9:16'"><ShieldCheck/><select v-model="guides" aria-label="Safe areas"><option value="off">{{tr('Guides','Ghidaje','Guías','Guides')}}</option><option>Reels</option><option>Shorts</option><option>TikTok</option></select></label>
     </div>
     <div class="screen" :class="seq.profile" :style="{'--ratio':profile.size[0]/profile.size[1],background:shot&&!still?'#000':palettes[edit.palette]}" @click="toggle">
-      <img v-if="edit.cover && !shot" :key="edit.cover" :src="src(edit.cover)" :alt="title" @error="fail" :style="{objectFit:!canvas&&edit.layout==='fill'?'cover':'contain',transform:'scale('+motion.scale*(canvas?.8:edit.zoom/100*(edit.layout==='inset'?.8:1))+')'}"/>
-      <img v-if="still" :src="src(still.id)" alt="" :style="{objectFit:'contain',transform:'scale('+(motion.scale*.8)+')'}"/>
+      <img v-if="canvas&&edit.cover" :src="src(edit.cover)" :alt="title" @error="fail" :style="{objectFit:'contain',transform:'scale('+loopScale+')'}"/>
+      <template v-else-if="artwork&&(!shot||still)">
+        <img class="backdrop" :style="{opacity:edit.palette==='ink'?.42:.15}" :src="src(artwork)" alt="" @load="measure" @error="fail"/>
+        <template v-if="motion.panels.length">
+          <img v-for="(dy,i) in motion.panels" :key="i" class="print sleeve-strip" :src="src(artwork)" :alt="i?'':title"
+            :style="{...artStyle,clipPath:'inset(0 '+((5-i)*100/6)+'% 0 '+(i*100/6)+'%)',transform:'translateY('+side(dy)+')'}"/>
+        </template>
+        <template v-else>
+          <div class="record" :style="{width:side(.78),transform:movement.vinyl}">
+            <img :src="src(artwork)" alt=""/>
+          </div>
+          <img class="print" :src="src(artwork)" :alt="title" :style="{...artStyle,transform:movement.artwork}"/>
+        </template>
+      </template>
       <video v-else-if="shot" ref="movie" :key="movieSrc" :src="movieSrc" muted playsinline :preload="compact?'metadata':'auto'" @loadedmetadata="layers(true)" @error="videoError" :style="{objectFit:shot.fit,objectPosition:focusAt(shot,localTime,profile.label==='9:16')+'% center'}"/>
       <div v-if="!edit.cover&&!shot" class="empty"><ImageIcon/>{{tr('Add artwork','Adaugă coperta','Añadir portada','Ajouter la pochette')}}</div>
-      <div v-if="!canvas&&variant!=='A'&&elapsed<3" :class="['border-frame',{framed:variant==='C',footage:!!shot}]"></div>
+      <div v-if="!canvas&&(variant==='C'||(variant==='B'&&shot))&&elapsed<3" :class="['border-frame',{framed:variant==='C',footage:!!shot}]"></div>
       <div v-if="caption" :key="seq.style==='words'?'words':caption" :class="['subtitle',seq.style]" :style="{top:elapsed>=12?'70%':{top:'20%',middle:'50%',bottom:'70%'}[seq.position]}">{{caption}}</div>
       <div v-if="!compact&&guides!=='off'" :class="['guide',guides]"><span>{{guides}} · ~</span></div>
       <div v-if="busy" class="shimmer"><Clapperboard/>{{busy}}</div>
@@ -170,6 +209,12 @@ defineExpose({seek,pause,toggle,elapsed});
 .screen.wide,.screen.square,.screen.feed{height:min(calc(100cqh - 72px),calc(88cqw / var(--ratio)));margin-top:32px}
 .screen.wide .subtitle{font-size:3.1cqw}
 .screen img,.screen video,.empty,.border-frame,.shimmer{width:100%;height:100%;position:absolute;inset:0;user-select:none;pointer-events:none}
+.screen .backdrop{object-fit:cover;filter:blur(7cqw);transform:scale(1.15)}
+.screen .print,.record{position:absolute;inset:0;margin:auto;max-width:none;max-height:none;object-fit:cover;pointer-events:none}
+.screen .print{border:1px solid #fff3;box-shadow:0 1.6cqw 3cqw #0008}
+.screen .sleeve-strip{box-shadow:none}
+.record{aspect-ratio:1;border-radius:50%;border:1px solid #ffffff61;background:repeating-radial-gradient(#0001 0 .8%,#ffffff0d 1.2% 2.3%),conic-gradient(from 42deg,#0b0c11,#484950 6%,#0b0c11 12% 50%,#484950 56%,#0b0c11 62%);mask-image:radial-gradient(transparent 1.6%,black 1.8%)}
+.screen .record img{width:33%;height:33%;margin:auto;object-fit:cover;border-radius:50%}
 .empty,.shimmer{display:flex;flex-direction:column;justify-content:center;align-items:center;color:white;gap:12px;background:#142442;font-weight:650}
 .shimmer{background:linear-gradient(112deg,#08152ed9 25%,#4a68aede 50%,#08152ed9 75%);background-size:300% 100%;animation:slide 2s infinite linear}
 @keyframes slide{from{background-position:100%}to{background-position:0}}

@@ -31,7 +31,7 @@ const seed:StudioEdit={master:props.masterId??0,cover:props.coverId??0,cue:0,lay
 const editor=createEditor<StudioEdit>(seed);
 const edit=computed<StudioEdit>(()=>editor.value),seq=computed<Sequence>(()=>edit.value.sequence);
 const monitor=ref<InstanceType<typeof JackpotMonitor>>();
-const expanded=ref(false),variant=ref<'A'|'B'|'C'>('A'),slot=ref<Slot>('b');
+const expanded=ref(false),variant=ref<'A'|'B'|'C'>('A'),slot=ref<Slot>('a');
 const busy=ref(''),error=ref(''),notice=ref(''),searching=ref(false);
 const draftUrl=api+'/draft?studio=1';
 const tab=ref<'create'|'media'|'text'|'audio'|'style'|'versions'|'export'>('create');
@@ -49,6 +49,12 @@ const media=(id:number)=>props.assets.find(a=>a.id===id);
 const seconds=(id:number)=>(media(id)?.duration_ms??0)/1000;
 const maxCue=computed(()=>Math.max(0,(media(edit.value.master)?.duration_ms??0)-15000)/1000);
 const shot=computed(()=>seq.value.shots.find(s=>s.slot===slot.value));
+watch(variant,v=>{
+ if(v!=='C'&&(monitor.value?.elapsed??0)<3){
+   slot.value=v==='B'?'b':'a';
+   clipId.value=shot.value?.assetId??0;
+ }
+});
 const intro=computed(()=>seq.value.intro);
 const ready=computed(()=>!!edit.value.master&&!!edit.value.cover&&masters.value.some(a=>a.id===edit.value.master)&&covers.value.some(a=>a.id===edit.value.cover));
 const invalid=computed(()=>captionError(seq.value.captions)||seq.value.captions.length>16||/[{}\\\r\n]/.test(seq.value.cta??'')||edit.value.cue>maxCue.value||
@@ -121,7 +127,7 @@ onMounted(async()=>{
        const tool=query.get('tool');
        tab.value=tool==='chat'?'create':tool==='export'?'export':tool==='text'?'text':'media';
        if(tool==='chat')mode.value='chat';
-       if(saved.value.draft)notice.value=t('AI preview opened separately. Undo to return to the saved edit.','Previzualizarea AI s-a deschis separat. Anulează pentru a reveni la montajul salvat.');
+       if(saved.value.draft)notice.value=t('Preview opened separately. Undo to return to the saved edit.','Previzualizarea s-a deschis separat. Anulează pentru a reveni la montajul salvat.');
      }else if(id)error.value=t('This preview is no longer available.','Previzualizarea nu mai este disponibilă.');
    }catch{if(id)error.value=t('Could not open this preview.','Nu am putut deschide previzualizarea.')}
  }
@@ -437,7 +443,7 @@ function acceptPlan(){
  proposal.value=undefined;
 }
 const templates=computed(()=>[
- {name:'Moving sleeve',icon:Layers3,detail:t('Intact cover · gentle push','Copertă întreagă · zoom lent'),kind:'cover'},
+ {name:t('Animated cover','Copertă animată'),icon:Layers3,detail:t('A · Panels / B · Vinyl','A · Benzi / B · Vinil'),kind:'cover'},
  {name:'Lyric reveal',icon:Type,detail:t('Timed lines · pulse','Versuri sincronizate'),kind:'lyrics'},
  {name:'Music Story',icon:AudioLines,detail:t('Peak energy · 15s','Energie ridicată · 15s'),kind:'story'},
  {name:'Behind the line',icon:Mic,detail:t('Voice note · ducking','Voce peste piesă'),kind:'voice_note'},
@@ -468,7 +474,10 @@ function preset(kind:string){
  if(!bts.length){error.value=t('Add a phone or BTS clip in Studio.','Încarcă un clip de telefon sau BTS.');return}
  s.shots=diaryShots(bts);slot.value='a';clipId.value=bts[0].id;tool='media'
  }
- if(kind==='cover'){next.layout='inset';next.zoom=100;next.palette='ink'}
+ if(kind==='cover'){
+   next.layout='inset';next.zoom=100;next.palette='ink';
+   s.captions=[];s.cta=null;exportMode.value='all';
+ }
  if(kind==='early_demo'&&!s.captions.length){
  s.captions=[{text:t('First recording','Prima înregistrare'),startMs:0,endMs:3000},{text:t('Final version','Versiunea finală'),startMs:3000,endMs:5500}];s.burn=true;
  }
@@ -527,7 +536,7 @@ const showMore=ref(false);
        <small v-else>{{t('Private preview · current master and artwork','Preview privat · masterul și coperta selectate')}}</small>
        <small v-if="mode==='auto'&&sources&&!sources.planner">{{t('AI generation unavailable. Check your workspace providers.','Generarea AI este indisponibilă. Verifică furnizorii workspace-ului.')}}</small>
        <JackpotStory v-if="ready" :release-id="releaseId" :master="edit.master" :cover="edit.cover" :ms="Math.round(edit.cue*1000)" @open="monitor?.pause();videoPanel?.pause();emit('play')"/>
-       <a v-if="mode==='auto'" :href="dashboard+'#release-ads'">Jackpot AI · A/B ↗</a>
+       <a v-if="mode==='auto'" :href="dashboard+'#release-ads'">Jackpot · A/B ↗</a>
        <label v-if="mode==='chat'&&!canvas&&videos.length&&sources?.planner">{{t('Footage for B','Filmarea pentru B')}}<select v-model="clipId"><option :value="0">{{t('Cover only','Doar coperta')}}</option><option v-for="a in videos" :key="a.id" :value="a.id">{{a.role}} #{{a.id}}</option></select></label>
        <template v-if="mode==='chat'&&canvas">
         <button class="outline" @click="chooseProfile('vertical')"><Clapperboard/>{{t('Edit 15s video','Editează clipul de 15 s')}}</button>

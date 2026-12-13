@@ -54,16 +54,79 @@ class JackpotEditorTest extends TestCase
         $this->input = ['recipe_type' => 'moving_sleeve', 'asset_selections' => $selections, 'music_cues' => ['chorus_start_ms' => 1250]];
     }
 
-    public function test_release_pair_queues_once_on_submission_and_renders_private_editable_ab(): void
+    private function approveMaster(): object
     {
-        Queue::fake();
-        Http::preventStrayRequests();
-        $clip = $this->source('bts','testsrc2=s=160x240:d=7:r=30','mp4');
         $source = $this->input['asset_selections']['master']['id'];
         $run = $this->postJson($this->base.'/mastering', ['source_asset_id'=>$source])->assertAccepted()->json('run_id');
         (new GenerateMasteringCandidates($run))->handle(app(MasteringPipeline::class));
         $warm = DB::table('mastering_candidates')->where('run_id',$run)->where('profile','warm')->first();
         $this->postJson($this->base.'/mastering/approve', ['candidate_id'=>$warm->id])->assertOk();
+
+        return $warm;
+    }
+
+    public function test_distribution_can_request_a_local_pair_without_ai_credits(): void
+    {
+        Queue::fake();
+        Http::preventStrayRequests();
+        config(['sleeve-ai.mode' => 'mock']);
+        $this->approveMaster();
+        $cover = $this->input['asset_selections']['cover']['id'];
+        $this->postJson($this->base.'/distribution', [
+            'platforms' => ['spotify'], 'artwork_approved' => true, 'cover_asset_id' => $cover,
+            'jackpot' => ['mode' => 'cover', 'consent' => true, 'estimate' => 0, 'language' => 'ro'],
+        ])->assertOk();
+        $this->getJson($this->base.'/jackpot/pairs')->assertJsonPath('pair.mode', 'cover')
+            ->assertJsonPath('pair.state', 'queued')->assertJsonPath('approved.cover', $cover);
+        Queue::assertPushed(BuildJackpotPair::class, 1);
+        $this->assertDatabaseCount('monthly_ai_usage', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_local_pair_renders_two_animated_openings_without_ai_or_transcription(): void
+    {
+        Queue::fake();
+        Http::preventStrayRequests();
+        config(['sleeve-ai.mode' => 'mock']);
+        $url = $this->base.'/jackpot/pairs';
+        $this->getJson($url)->assertJsonPath('modes.0.mode', 'cover')->assertJsonPath('modes.0.credits', 0);
+        $input = ['mode' => 'cover', 'consent' => true, 'language' => 'ro', 'estimate' => 0];
+        foreach (['transcribe' => true, 'videos' => [1], 'intro' => 2, 'direction' => 'test', 'consent' => false] as $key => $bad) {
+            $this->postJson($url, ['jackpot' => [$key => $bad] + $input])->assertUnprocessable();
+        }
+        $id = $this->postJson($url, ['jackpot' => $input])->assertAccepted()->json('id');
+        $this->postJson($url, ['jackpot' => ['language' => 'en'] + $input])->assertJsonPath('id', $id);
+        Queue::assertPushed(BuildJackpotPair::class, 1);
+        DB::table('jackpot_requests')->where('id', $id)->update(['state' => 'failed']);
+        $this->postJson($url, ['jackpot' => $input])->assertJsonPath('id', $id);
+        Queue::assertPushed(BuildJackpotPair::class, 2);
+        app()->call([new BuildJackpotPair($id), 'handle']);
+        $draft = $this->getJson($url)->assertJsonPath('pair.state', 'ready')
+            ->assertJsonPath('history.0.mode', 'cover')->assertJsonPath('pair.draft.sequence.captions', [])
+            ->assertJsonPath('pair.draft.sequence.cta', null)->assertJsonPath('pair.transcription', null)
+            ->assertJsonPath('pair.progress.B', 100)->json('pair.draft');
+        $this->putJson($this->base.'/jackpot/draft?studio=1', $draft + ['version' => 0, 'variant' => 'B'])->assertOk();
+        foreach (['A', 'B'] as $v) {
+            $file = $this->get("$url/$id/$v")->assertOk()->baseResponse->getFile()->getPathname();
+            $lines = Process::run(['ffmpeg', '-v', 'error', '-i', $file, '-an', '-f', 'framemd5', '-'])->throw()->output();
+            $frames[$v] = array_slice(explode("\n", trim($lines)), -450);
+            $this->assertNotSame(substr($frames[$v][0], -32), substr($frames[$v][36], -32));
+            $audio[$v] = Process::run(['ffmpeg', '-v', 'error', '-i', $file, '-vn', '-f', 'md5', '-'])->throw()->output();
+        }
+        $this->assertNotSame($frames['A'][45], $frames['B'][45]);
+        $this->assertSame(array_slice($frames['A'], 90), array_slice($frames['B'], 90));
+        $this->assertSame($audio['A'], $audio['B']);
+        $this->assertDatabaseCount('monthly_ai_usage', 0);
+        $this->assertDatabaseCount('media_exports', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_release_pair_queues_once_on_submission_and_renders_private_editable_ab(): void
+    {
+        Queue::fake();
+        Http::preventStrayRequests();
+        $clip = $this->source('bts','testsrc2=s=160x240:d=7:r=30','mp4');
+        $warm = $this->approveMaster();
         $mode = ['mode'=>'assisted','direction'=>'Open on stage lights','videos'=>[$clip],'estimate'=>20,'language'=>'ro','consent'=>true];
         $url = $this->base.'/jackpot/pairs';
         config(['sleeve-ai.mode'=>'mock']);
@@ -71,7 +134,7 @@ class JackpotEditorTest extends TestCase
         config(['sleeve-ai.mode'=>'fal','sleeve-ai.workspace_providers'=>['gemini'],'services.gemini.api_key'=>'test-only']);
         $body = ['platforms'=>['spotify'],'artwork_approved'=>true,'cover_asset_id'=>$this->input['asset_selections']['cover']['id']];
         $this->postJson($this->base.'/distribution',$body+['jackpot'=>['consent'=>false]+$mode])->assertUnprocessable();
-        $this->postJson($this->base.'/distribution',$body+['jackpot'=>['videos'=>[$source]]+$mode])->assertUnprocessable();
+        $this->postJson($this->base.'/distribution',$body+['jackpot'=>['videos'=>[$this->input['asset_selections']['master']['id']]]+$mode])->assertUnprocessable();
         $this->assertDatabaseCount('distribution_revisions',0);
         foreach ([1,2] as $i) $this->postJson($this->base.'/distribution',$body+['jackpot'=>$mode])->assertOk();
         Queue::assertPushed(BuildJackpotPair::class,1);
@@ -418,7 +481,7 @@ class JackpotEditorTest extends TestCase
         $result = $this->postJson($this->base.'/jackpot', ['recipe_type' => 'moving_sleeve', 'mode' => 'automatic'])
             ->assertAccepted()->assertJsonCount(3, 'render_jobs');
         $timeline = json_decode(DB::table('jackpot_timelines')->find($result->json('timeline_id'))->timeline_data, true);
-        $this->assertSame(['push_in', 'pull_back', 'framed'], array_column(array_column($timeline['variants'], 'opening'), 'effect'));
+        $this->assertSame(['panels', 'vinyl', 'framed'], array_column(array_column($timeline['variants'], 'opening'), 'effect'));
         $this->assertSame([$this->input['asset_selections']['cover']['id']], array_values(array_unique(array_column(array_column($timeline['variants'], 'opening'), 'assetId'))));
     }
 

@@ -1,20 +1,28 @@
 import type { StudioDraft } from './jackpotStudio';
 
-export type PairMode = 'assisted' | 'video';
+export type PairMode = 'cover' | 'assisted' | 'video';
 export type PairOption = { mode: PairMode; estimate: number; credits: number; speech:boolean; speechMills:number; available: boolean };
 export type PairConsent = {
   mode: PairMode; language: string; estimate: number; consent: true; transcribe:boolean; videos: number[]; intro?: number; direction?: string;
 };
+export function coverConsent(language:string):PairConsent {
+  return {mode:'cover',consent:true,language,estimate:0,transcribe:false,videos:[]};
+}
+
 export type PairStatus = {
   modes: PairOption[];
   history?: {id:number;mode:PairMode}[];
   approved?: {master:number;cover:number}|null;
   pair: null | {
     id: number; mode: PairMode; state: string; revision: number; progress: Partial<Record<'A' | 'B', number>>;
-    draft?: Omit<StudioDraft,'variant'>; reason?: string; prompt?:string; sync?:string; transcription?:'review'|'unavailable'; sources?: Record<string, string>;
+    animation?: string; draft?: Omit<StudioDraft,'variant'>; reason?: string; prompt?:string; sync?:string; transcription?:'review'|'unavailable'; sources?: Record<string, string>;
   };
 };
-export const pairNames = {assisted:'AI Montage · Gemini', video:'Music Video · Gemini'};
+export const pairNames = {cover:'Animated cover', assisted:'AI Montage · Gemini', video:'Music Video · Gemini'};
+
+export function pairName(mode:PairMode,ro:boolean) {
+  return mode==='cover'&&ro?'Copertă animată':pairNames[mode];
+}
 
 export function sourceName(role:string,ro:boolean){
   const labels:Record<string,string>={

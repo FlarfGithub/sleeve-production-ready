@@ -628,7 +628,7 @@ onBeforeUnmount(() => {
           <a href="#release-mastering">Mastering</a>
           <a href="#release-distribution">{{tr('Distribution','Distribuție','Distribución','Distribution')}}</a>
           <a href="#release-materials"><Plus/> {{tr('Assets','Materiale','Archivos','Médias')}}</a>
-          <a href="#release-ads">Jackpot AI</a><a href="#release-hub">Hub</a>
+          <a href="#release-ads">Jackpot A/B</a><a href="#release-hub">Hub</a>
         </nav>
         <div class="content">
           <AlbumImport :expanded="!originalMasters.length || initialSection === 'release-import'" v-if="release.source_album_id" id="release-import" class="card"
