@@ -33,3 +33,16 @@ export function stopsFor(concerts: Concert[]) {
 }
 
 export const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+
+// Keep unlocated concerts in the directory. Only a mapped result can be a destination.
+export function searchAtlas(concerts: Concert[], stops: Stop[], search: string, availableOnly: boolean) {
+  const query = normalize(search.trim());
+  if (!query && !availableOnly) return { concerts, cities: stops };
+  const results = concerts.filter(c => (!availableOnly || c.available > 0) &&
+    normalize([c.title, c.venue, c.artist, c.city].join(' ')).includes(query));
+  const matching = new Set(results);
+  const cities = stops.map(stop => ({
+    ...stop, concerts: stop.concerts.filter(c => matching.has(c)),
+  })).filter(stop => stop.concerts.length || (!availableOnly && normalize(stop.name).includes(query)));
+  return { concerts: results, cities };
+}

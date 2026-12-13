@@ -1,7 +1,7 @@
 import { Map as VectorMap, setWorkerCount, type StyleSpecification, type LayerSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Point, Stop } from './ticketWorld';
-import { keyboardMotion, jumpDuration } from './ticketCamera';
+import { keyboardMotion, jumpDuration, pinLayout } from './ticketCamera';
 
 const minZoom = 3;
 const regionZoom = 6.4;
@@ -57,15 +57,15 @@ function style(lite: boolean): StyleSpecification {
 }
 
 export function createTerrain(container: HTMLElement, initial: Point, city: boolean, lite: boolean,
-  stops: Stop[], pins: HTMLElement[], nearby: (stop: Stop | null) => void,
-  changed: (city: boolean, tilted: boolean) => void, exit: (point: Point) => void,
+  nearby: (stop: Stop | null) => void,
+  changed: (city: boolean, tilted: boolean, bearing: number, atMax: boolean) => void, exit: (point: Point) => void,
   ready: () => void, failed: () => void) {
   const pitch = lite ? 45 : 56;
   setWorkerCount(lite ? 1 : 2);
   const map = new VectorMap({
     container, style: style(lite), center: location(initial), zoom: city ? cityZoom : regionZoom,
     minZoom, maxZoom: 20, pitch: city ? pitch : 35, maxPitch: lite ? 55 : 68, bearing: city ? -16 : 0,
-    keyboard: false,
+    keyboard: false, doubleClickZoom: false,
     pixelRatio: Math.min(devicePixelRatio, lite ? 1.5 : 2), maxTileCacheSize: lite ? 32 : 96,
     canvasContextAttributes: { antialias: !lite, powerPreference: lite ? 'low-power' : 'default' },
     cancelPendingTileRequestsWhileZooming: true, fadeDuration: lite ? 0 : 150,
@@ -76,6 +76,7 @@ export function createTerrain(container: HTMLElement, initial: Point, city: bool
   const center = (): Point => [map.getCenter().lat, map.getCenter().wrap().lng];
   const panel = container.parentElement!;
   let terrain = false, loaded = false;
+  let stops: Stop[] = [], pins: HTMLElement[] = [];
   function relief() {
     // Keep the elevation mesh out of street view, where it would compete with buildings.
     const enable = map.getZoom() < 13.8 && map.getPitch() > 0;
@@ -85,24 +86,21 @@ export function createTerrain(container: HTMLElement, initial: Point, city: bool
   }
   function sync() {
     const zoom = map.getZoom();
-    changed(zoom >= 12, map.getPitch() > 0);
+    changed(zoom >= 12, map.getPitch() > 0, map.getBearing(), zoom >= map.getMaxZoom());
     let nearest: Stop | null = null, distance = 26;
     const bounds = map.getBounds();
     const w = container.clientWidth, h = container.clientHeight;
-    const occupied = new Set<string>();
+    const layout = pinLayout(panel,w,h);
     stops.forEach((stop,i) => {
       const pin = pins[i];
       if (!bounds.contains(location(stop.point))) { pin.hidden = true; return; }
       const { x, y } = map.project(location(stop.point));
       const d = Math.hypot(x-w/2,y-h/2);
       if (d < distance) { nearest = stop; distance = d; }
-      const cell = `${Math.floor(x/54)}:${Math.floor(y/45)}`;
-      pin.hidden = x<15 || y<15 || x>w-15 || y>h-15 || d<35 || occupied.has(cell);
-      if (pin.hidden) return;
-      occupied.add(cell);
-      pin.classList.toggle('named', zoom>8);
-      pin.style.transform = `translate(${x-w/2}px,${y-h/2}px) translate(-50%,-50%)`;
+      layout.place(pin,x,y);
     });
+    if (zoom>8) layout.labels();
+    else for (const pin of pins) pin.classList.remove('named');
     nearby(nearest);
   }
   const timeout = window.setTimeout(() => { if (!loaded) failed(); }, 20000);
@@ -120,12 +118,21 @@ export function createTerrain(container: HTMLElement, initial: Point, city: bool
     if (map.getZoom() <= minZoom + .01) exit(center());
     else relief();
   });
-  const unbind = keyboardMotion((x,y) => {
+  const unbind = keyboardMotion(map.getCanvas(),(x,y) => {
     map.panBy([x,y], {duration:0});
     panel.classList.add('walking');
   }, () => panel.classList.remove('walking'));
   return {
     center,
+    setPins(cities: Stop[], elements: HTMLElement[]) {
+      stops = cities;
+      pins = elements;
+      sync();
+    },
+    north() { map.resetNorth({duration:320}); },
+    doubleTap(x:number,y:number) {
+      map.easeTo({zoom:map.getZoom()+1,around:map.unproject([x,y]),duration:260});
+    },
     jump(x:number,y:number) {
       map.easeTo({center:map.unproject([x,y]), duration:jumpDuration, easing:t=>t*t*(3-2*t)});
     },

@@ -53,9 +53,11 @@ Vezi [integrările și verificarea funcțiilor](docs/integrations.md) pentru ema
 
 Pentru expirarea automată a rezervărilor pornește `php artisan schedule:work` într-un terminal separat. Comanda `php artisan sleeve:shows-expire` face o singură verificare.
 
-Pe `/tickets`, trage de glob sau deplasează personajul cu săgețile ori WASD. Folosește rotița, două degete sau butoanele de zoom. Selectează globul, regiunea sau orașul din dreapta sus. Notele aurii indică orașe cu concerte. Alege un oraș pentru program și străzi 3D, apoi titlul concertului pentru rezervare. Pozițiile sunt centre de oraș, nu adresele sălilor. Detaliile regionale și urbane necesită conexiune la OpenFreeMap și AWS Terrain Tiles.
+Pe `/tickets`, trage de hartă sau selectează harta și folosește săgețile ori WASD. Pentru zoom folosește rotița, două degete, o apăsare dublă sau tastele + și −. O apăsare scurtă mută roboțelul. `Home` recentrează harta. Din stânga jos poți extinde harta și reveni la listă.
 
-O apăsare scurtă pe hartă face roboțelul să sară spre punctul ales. Butonul 2D deschide harta low-poly locală, inclusiv fără WebGL. Alegerea se păstrează în browser. În 2D, alegerea unui oraș centrează harta; pentru clădiri, selectează apoi vederea Oraș. Butonul cu bilet filtrează concertele cu locuri disponibile.
+Caută un artist, un oraș sau o sală. Enter deschide primul oraș găsit. Butonul cu bilet păstrează pe hartă și în listă doar rezultatele cu locuri disponibile. Notele aurii indică orașe cu concerte. Alege titlul concertului pentru rezervare. Pozițiile indică centrele orașelor.
+
+Alege Glob, 2D, Regiune sau Oraș din dreapta sus. Harta 2D funcționează local, inclusiv fără WebGL. În 2D, selectarea unui oraș apropie harta. Pentru clădiri alege apoi Oraș. Detaliile regionale și urbane necesită conexiune la OpenFreeMap și AWS Terrain Tiles. Busola reorientează harta spre nord. Săgeata din stânga sus revine la poziția și zoomul anterioare. Cu harta selectată, `Esc` închide întâi vederea extinsă, apoi detaliile.
 
 ## Sleeve Studio pe desktop și telefon
 
