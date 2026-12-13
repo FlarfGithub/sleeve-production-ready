@@ -7,6 +7,8 @@ export function albumIssue(key: string, fallback: string, tracks: Pick<Track, 'i
       return tr('Choose a release date.', 'Alege data lansării.', 'Elige la fecha de lanzamiento.', 'Choisissez une date de sortie.');
     case 'cover':
       return tr('Add a square cover.', 'Adaugă o copertă pătrată.', 'Añade una portada cuadrada.', 'Ajoutez une pochette carrée.');
+    case 'single_track':
+      return tr('Add one track.', 'Adaugă o piesă.', 'Añade una pista.', 'Ajoutez une piste.');
     case 'tracks':
       return tr('Add at least two tracks.', 'Adaugă cel puțin două piese.', 'Añade al menos dos pistas.', 'Ajoutez au moins deux pistes.');
     default: {

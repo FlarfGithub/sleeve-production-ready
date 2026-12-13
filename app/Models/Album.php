@@ -11,7 +11,16 @@ class Album extends Model
 {
     public const MAX_TRACKS = 50;
 
-    protected $fillable = ['title', 'artist', 'release_date'];
+    public const TRACK_LIMITS = ['single' => 1, 'ep' => 6, 'album' => self::MAX_TRACKS];
+
+    protected $attributes = ['release_type' => 'album'];
+
+    protected $fillable = ['title', 'artist', 'release_date', 'release_type'];
+
+    public function trackLimit(): int
+    {
+        return self::TRACK_LIMITS[$this->release_type];
+    }
 
     protected $casts = ['cover_design' => 'array'];
 
@@ -27,7 +36,7 @@ class Album extends Model
 
     public function summary(): array
     {
-        return $this->only(['id', 'title', 'artist', 'release_date']) + [
+        return $this->only(['id', 'title', 'artist', 'release_date', 'release_type']) + [
             'status' => $this->ready_at ? 'ready' : 'draft',
         ];
     }
@@ -43,7 +52,9 @@ class Album extends Model
         if (! $hasCover) {
             $issues['cover'] = 'Add a square cover.';
         }
-        if ($this->tracks->count() < 2) {
+        if ($this->release_type === 'single' && $this->tracks->isEmpty()) {
+            $issues['single_track'] = 'Add one track.';
+        } elseif ($this->release_type !== 'single' && $this->tracks->count() < 2) {
             $issues['tracks'] = 'Add at least two tracks.';
         }
         foreach ($this->tracks as $track) {

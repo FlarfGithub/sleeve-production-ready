@@ -9,6 +9,7 @@ use Illuminate\Http\File;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
@@ -41,6 +42,7 @@ class AlbumController
         return $request->validate([
             'title' => $required.'|string|max:160',
             'artist' => $required.'|string|max:160',
+            'release_type' => ['sometimes', 'required', 'string', Rule::in(array_keys(Album::TRACK_LIMITS))],
             'release_date' => 'nullable|date_format:Y-m-d',
         ]);
     }
@@ -88,7 +90,12 @@ class AlbumController
 
     public function update(Request $request, int $album): array
     {
-        return $this->change($request, $album, fn (Album $record) => $record->fill($this->metadata($request)));
+        return $this->change($request, $album, function (Album $record) use ($request) {
+            $record->fill($this->metadata($request));
+            if ($record->isDirty('release_type') && $record->tracks()->count() > $record->trackLimit()) {
+                throw ValidationException::withMessages(['release_type' => 'Too many tracks for this release type.']);
+            }
+        });
     }
 
     public function destroy(Request $request, int $album): Response
@@ -244,7 +251,7 @@ class AlbumController
         $duration = $this->media->duration($data['audio']);
         $save = function (Album $record, string $path) use ($data, $duration) {
             $count = $record->tracks()->count();
-            if ($count >= Album::MAX_TRACKS) {
+            if ($count >= $record->trackLimit()) {
                 throw ValidationException::withMessages(['tracks' => 'Track limit reached.']);
             }
             $record->tracks()->create([
