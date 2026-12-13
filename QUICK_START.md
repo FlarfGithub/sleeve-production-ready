@@ -63,7 +63,7 @@ Alege Glob, 2D, Regiune sau Oraș din dreapta sus. Harta 2D funcționează local
 
 ## Sleeve Studio pe desktop și telefon
 
-Pe pagina principală, `/#downloads` prezintă pachetele de prototip disponibile. Rutele `/downloads/android`, `/downloads/linux` și `/downloads/windows` trimit fișierele complete cu suport pentru reluare. Aplicațiile instalate deschid site-ul de producție și ascund aceste butoane.
+Pe pagina principală, `/#downloads` prezintă pachetele de prototip disponibile. Rutele `/downloads/android`, `/downloads/linux`, `/downloads/windows`, `/downloads/linux-deb` și `/downloads/linux-rpm` trimit fișierele complete cu suport pentru reluare. Aplicațiile instalate deschid site-ul de producție și ascund aceste butoane.
 
 Buildurile sunt artefacte separate de Git. Pentru publicarea pe alt server, transferă fișierele din `storage/app/downloads` în același director sau într-un volum persistent indicat prin `SLEEVE_DOWNLOAD_DIRECTORY`. Păstrează versiunea și numele din `config/downloads.php`. Pentru a pregăti local versiunea 0.2.1 din buildurile finalizate, rulează în rădăcina proiectului următoarele comenzi.
 
@@ -71,6 +71,8 @@ Buildurile sunt artefacte separate de Git. Pentru publicarea pe alt server, tran
 install -d storage/app/downloads
 install -m 0644 mobile/android/app/build/outputs/apk/prototype/app-prototype.apk storage/app/downloads/Sleeve-Studio-0.2.1-android.apk
 install -m 0755 "release-desktop/Sleeve Studio-0.2.1.AppImage" storage/app/downloads/Sleeve-Studio-0.2.1-linux-x64.AppImage
+install -m 0644 release-desktop/sleeve-ui_0.2.1_amd64.deb storage/app/downloads/Sleeve-Studio-0.2.1-linux-x64.deb
+install -m 0644 release-desktop/sleeve-ui-0.2.1.x86_64.rpm storage/app/downloads/Sleeve-Studio-0.2.1-linux-x64.rpm
 install -m 0644 "release-desktop/Sleeve Studio Setup 0.2.1.exe" storage/app/downloads/Sleeve-Studio-0.2.1-windows-x64-setup.exe
 ```
 

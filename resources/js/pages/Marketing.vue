@@ -18,7 +18,7 @@ import concert from "../assets/concert.webp";
 import actions from "../assets/actions.webp";
 const props = defineProps<{
   section: string; workspaceUrl: string | null; catalog?: Catalog;
-  downloads?: {platform:'android'|'linux'|'windows'; name:string; bytes:number; url:string}[];
+  downloads?: {platform:'android' | 'linux' | 'windows' | 'linux-deb' | 'linux-rpm'; name:string; bytes:number; url:string}[];
   appVersion?: string;
 }>();
 const installed = /Sleeve(?:Android|Desktop)\//.test(navigator.userAgent);
