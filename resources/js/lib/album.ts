@@ -1,12 +1,12 @@
 import type { CoverDocument } from "./coverDesign";
 import type { Distribution } from "./distribution";
 export const formats = {
-  single: { name: 'Single', max: 1 },
-  ep: { name: 'EP', max: 6 },
-  album: { name: 'Album', max: 50 },
+  single: { name: "Single", min: 1, max: 1 },
+  ep: { name: "EP", min: 2, max: 6 },
+  album: { name: "Album", min: 2, max: 50 },
 } as const;
-type Metadata = { title: string; artist: string; release_date: string | null; release_type?: keyof typeof formats };
-export type Details = Required<Metadata>;
+export type ReleaseType = keyof typeof formats;
+export type Details = { title: string; artist: string; release_date: string | null; release_type: ReleaseType };
 export type Summary = Details & { id: number; status: "draft" | "ready" };
 export type Track = { id: number; position: number; title: string; duration_ms: number };
 export type Album = Summary & {
@@ -17,11 +17,13 @@ export type Album = Summary & {
   duration_ms: number;
   distribution: Distribution;
 };
-export function detailsChanged(form: Metadata, saved: Metadata) {
+type DetailsSnapshot = Omit<Details, "release_type"> & Partial<Pick<Details, "release_type">>;
+
+export function detailsChanged(form: DetailsSnapshot, saved: DetailsSnapshot) {
   return (
     form.title !== saved.title ||
     form.artist !== saved.artist ||
-    (form.release_type ?? 'album') !== (saved.release_type ?? 'album') ||
+    (form.release_type ?? "album") !== (saved.release_type ?? "album") ||
     (form.release_date || null) !== (saved.release_date || null)
   );
 }

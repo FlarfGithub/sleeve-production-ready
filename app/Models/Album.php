@@ -19,7 +19,7 @@ class Album extends Model
 
     public function trackLimit(): int
     {
-        return self::TRACK_LIMITS[$this->release_type];
+        return self::TRACK_LIMITS[$this->release_type] ?? self::TRACK_LIMITS['album'];
     }
 
     protected $casts = ['cover_design' => 'array'];
@@ -56,6 +56,9 @@ class Album extends Model
             $issues['single_track'] = 'Add one track.';
         } elseif ($this->release_type !== 'single' && $this->tracks->count() < 2) {
             $issues['tracks'] = 'Add at least two tracks.';
+        }
+        if ($this->tracks->count() > $this->trackLimit()) {
+            $issues['track_limit'] = 'Too many tracks for this release type.';
         }
         foreach ($this->tracks as $track) {
             if (! $disk->exists($track->audio_path)) {
