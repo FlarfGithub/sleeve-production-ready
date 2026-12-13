@@ -42,7 +42,7 @@ watch(() => [props.releaseId, props.coverAssetId, props.refreshKey], refresh, { 
     <template v-else-if="state">
       <p v-if="state.ready" class="ready">✓ {{ tr('Audio, approved masters and artwork are available.', 'Fișierele audio, masterele aprobate și coperta sunt disponibile.', 'Audio y portada disponibles.', 'Audio et pochette disponibles.') }} ({{ state.tracks }})</p>
       <template v-else><p class="needs-work">{{ tr('Complete these steps before submitting:', 'Completează acești pași înainte de trimitere:', 'Completa estos pasos:', 'Terminez ces étapes :') }}</p><ul><li v-for="issue in state.issues" :key="issue">{{ issue }}</li></ul></template>
-      <a :href="`/workspace?release=${releaseId}#release-media`">{{ tr('Fix in Release Studio', 'Repară în Release Studio', 'Corregir en Studio', 'Corriger dans Studio') }} ↗</a>
+      <a :href="`/workspace/albums?release=${releaseId}#release-media`">{{ tr('Fix in Release Studio', 'Repară în Release Studio', 'Corregir en Studio', 'Corriger dans Studio') }} ↗</a>
     </template>
   </section>
 </template>

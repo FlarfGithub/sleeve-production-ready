@@ -5,6 +5,7 @@ import { Disc3, Import } from '@lucide/vue';
 import { clock, type Album, type Summary } from '../lib/album';
 import { request } from '../lib/session';
 const props = defineProps<{
+  expanded?: boolean;
   requestError?: (message: string) => string;
   disabled: boolean;
   releaseId: number;
@@ -76,7 +77,7 @@ function copy() {
 }
 </script>
 <template>
-  <details class="album-import" :open="!!sourceId" @toggle="load">
+  <details class="album-import" :open="expanded ?? !!sourceId" @toggle="load">
     <summary>
       <Disc3 :size="19" />
       {{

@@ -69,7 +69,7 @@ const transcript=ref<{assetId:number;sourceInMs:number;words:CaptionCue[]}>();
 const approval=computed(()=>sources.value?.approved);
 const preferredApproval=computed(()=>props.preferSelection ? undefined : approval.value);
 defineExpose({isDirty});
-const dashboard='/workspace?release='+props.releaseId;
+const dashboard='/workspace/albums?release='+props.releaseId;
 const suggestedCuts=computed(()=>snapCuts(seq.value,beatGrid.value?.beats??[],props.assets));
 const lengthMs=computed(()=>requiredMs(slot.value,seq.value.cuts));
 const slotLabel=(key:Slot)=>{

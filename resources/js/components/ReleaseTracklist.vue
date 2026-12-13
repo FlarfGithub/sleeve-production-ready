@@ -10,7 +10,7 @@ const props = defineProps<{
   releaseId: number; sourceIds: number[]; releaseTitle: string; artistName: string;
   draftVersion: number; disabled?: boolean;
 }>();
-const emit = defineEmits<{ saved: [version: number] }>();
+const emit = defineEmits<{ saved: [version: number]; loaded: [] }>();
 const tracks = ref<Track[]>([]);
 const baseline = ref('[]');
 // Suggested rows still require saving for distribution, but can be rebuilt on navigation.
@@ -55,7 +55,10 @@ async function load() {
   } catch (e) {
     if (version === generation) error.value = e instanceof Error ? e.message : 'Tracklist unavailable.';
   } finally {
-    if (version === generation) loading.value = false;
+    if (version === generation) {
+      loading.value = false;
+      emit('loaded');
+    }
   }
 }
 function reorder(index: number, direction: -1 | 1) {

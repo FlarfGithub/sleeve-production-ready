@@ -162,7 +162,9 @@ Route::middleware(['auth', 'verified'])->group(function () use ($authPage) {
     Route::get('/workspace', [WorkspaceController::class, 'page']);
     Route::get('/workspace/jackpot', [WorkspaceController::class, 'page']);
     Route::get('/workspace/distribution', fn () => Inertia::render('DistributionWorkspace'));
-    Route::get('/workspace/albums', fn (Request $request) => Inertia::render('Albums', [
+    Route::get('/workspace/albums', fn (Request $request) => $request->has('release')
+        ? app(WorkspaceController::class)->page($request)
+        : Inertia::render('Albums', [
         'name' => \Illuminate\Support\Facades\DB::table('artists')->where('user_id', $request->user()->id)->value('name') ?: $request->user()->name,
     ]));
     Route::prefix('api/workspace/albums')->name('workspace.')->middleware('throttle:120,1,album:')
@@ -232,7 +234,7 @@ Route::middleware(['auth', 'verified'])->group(function () use ($authPage) {
             Route::put('/releases/{releaseId}/tracklist', [\App\Http\Controllers\ReleaseTracklistController::class, 'save'])->whereNumber('releaseId');
             require __DIR__.'/workspace-ai.php';
             Route::post('/releases/{releaseId}/album-track', \App\Http\Controllers\AlbumTrackImportController::class)
-                ->whereNumber('releaseId')->middleware('throttle:10,1,album-import:');
+                ->whereNumber('releaseId')->middleware('throttle:60,1,album-import:');
             Route::get('/releases/{releaseId}/distribution', [DistributionController::class, 'show'])->whereNumber('releaseId');
             Route::post('/releases/{releaseId}/distribution', [DistributionController::class, 'submit'])->whereNumber('releaseId')->middleware('throttle:10,10,demo-distribution:');
             Route::post('/releases/{releaseId}/distribution/{platform}/advance', [DistributionController::class, 'advance'])->whereNumber('releaseId')->where('platform', '[a-z0-9_]+');

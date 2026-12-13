@@ -22,8 +22,7 @@ onClickOutside(navigation, () => closeMenu());
 onKeyStroke('Escape', () => closeMenu(true));
 const groups = computed(() => [
   { title: tr('Create', 'Creație', 'Crear', 'Création'), links: [
-    { href: '/workspace', label: 'Release Studio' },
-    { href: '/workspace/albums', label: 'Album Engine' },
+    { href: '/workspace/albums', label: 'Release Studio' },
     { href: '/workspace/jackpot', label: 'Jackpot Studio' },
     { href: '/workspace/distribution', label: tr('Distribution', 'Distribuție', 'Distribución', 'Distribution') },
   ] },
@@ -63,7 +62,7 @@ async function logout() {
     <div class="sleeve-shell-bar">
       <a class="sleeve-shell-logo" href="/workspace" aria-label="Sleeve Studio">sleeve<span>.</span></a>
       <nav ref="navigation" class="sleeve-shell-nav" :aria-label="tr('Account navigation', 'Navigare cont', 'Navegación de cuenta', 'Navigation du compte')">
-        <a href="/workspace" :aria-current="path === '/workspace' ? 'page' : undefined">Studio</a>
+        <a href="/workspace" :aria-current="path === '/workspace' ? 'page' : undefined">{{ tr('Home','Acasă','Inicio','Accueil') }}</a>
         <details v-for="group in groups" :key="group.title" name="sleeve-workspace-nav" class="sleeve-shell-menu">
           <summary>{{ group.title }} <span aria-hidden="true">⌄</span></summary>
           <div class="sleeve-shell-options">

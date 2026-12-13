@@ -193,6 +193,10 @@ class WorkspaceSecurityTest extends TestCase
                 'youtube_music' => 'https://music.youtube.com/watch?v=AbC_123-XyZ'];
             $choice['streaming_links'] = $streaming;
             $hubUrl = $this->postJson($hubApi, $choice)->assertOk()->assertJsonPath('hub.streaming_links', $streaming)->json('hub.url');
+            $dashboard = fn () => collect($this->getJson('/api/v1/releases')->assertOk()->json('releases'))->firstWhere('id', $release);
+            $published = $dashboard();
+            $this->assertNotNull($published['published_at']);
+            $this->assertSame($choice['job_id'], $published['preview_job_id']);
             $this->postJson($hubApi, $choice)->assertOk()->assertJsonPath('hub.url', $hubUrl);
             $this->getJson('/highlights')->assertExactJson(['items' => []]);
             $this->postJson($hubApi, $choice + ['listed' => true])->assertOk()->assertJsonPath('hub.url', $hubUrl);
@@ -261,6 +265,9 @@ class WorkspaceSecurityTest extends TestCase
             $this->actingAs($owner);
             $this->get($updatedHub, ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(\Inertia\Middleware::class)->version(request())])->assertOk()->assertJsonPath('props.streamingLinks', $changed['streaming_links']);
             $this->deleteJson($hubApi)->assertOk()->assertJsonPath('hub', null);
+            $unpublished = $dashboard();
+            $this->assertNull($unpublished['published_at']);
+            $this->assertNull($unpublished['preview_job_id']);
             $this->getJson('/highlights')->assertExactJson(['items' => []]);
             $this->get($updatedHub)->assertNotFound();
             $this->get($hubUrl)->assertNotFound();

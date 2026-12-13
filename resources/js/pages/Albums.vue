@@ -41,7 +41,7 @@ import {
 import TrackCatalogFields from "@/components/TrackCatalogFields.vue";
 import Destinations from "./Destinations.vue";
 import ReleaseHandoff from "@/components/ReleaseHandoff.vue";
-import DistributionTerms from "@/components/DistributionTerms.vue";
+
 import type { CoverDraft } from "@/lib/coverDesign";
 import CoverTile from "../components/CoverTile.vue";
 import AlbumCoverStudio from "../components/AlbumCoverStudio.vue";
@@ -91,7 +91,7 @@ function saveTrack() {
 const dirty = computed(() => detailsChanged(form.value, album.value ?? blank()));
 const trackChanged = computed(() => editing.value !== undefined && JSON.stringify(draft.value) !== initialTrack.value);
 function guardTrack(event: BeforeUnloadEvent) {
-  if (trackChanged.value) event.preventDefault();
+  if (trackChanged.value || dirty.value || retry.value || coverChanged.value || importing.value) event.preventDefault();
 }
 onMounted(() => window.addEventListener("beforeunload", guardTrack));
 onBeforeUnmount(() => window.removeEventListener("beforeunload", guardTrack));
@@ -183,13 +183,13 @@ function open(record?: Album) {
   if (switched) {
     autoMaster.value = false;
     coverChanged.value = false;
-    coverMode.value = !record || record.has_cover ? "upload" : "studio";
+    coverMode.value = "upload";
     retry.value = undefined;
     resetDrag();
     history.replaceState(
       history.state,
       "",
-      "/workspace/albums" + (record ? `?album=${record.id}` : ""),
+      "/workspace/albums" + (record ? `?album=${record.id}` : "?new=1"),
     );
   }
 }
@@ -214,7 +214,8 @@ onMounted(() =>
   act(async () => {
     library.value = (await request<{ data: Summary[] }>(base)).data;
     const id = Number(new URLSearchParams(location.search).get("album"));
-    const item = library.value.find((a) => a.id === id) ?? library.value[0];
+    const item = new URLSearchParams(location.search).has('new') ? undefined
+      : library.value.find((a) => a.id === id) ?? library.value[0];
     if (item) open(await request<Album>(`${base}/${item.id}`));
   }),
 );
@@ -235,7 +236,9 @@ async function savePendingDetails() {
 function save() {
   if (detailsLocked.value || (album.value && !dirty.value)) return;
   return act(async () => {
+    const created = !album.value;
     open(await saveDetails());
+    if (created) await nextTick(() => document.getElementById("artwork")?.scrollIntoView({block:"start"}));
     message.value = () => tr('Album saved.', 'Album salvat.', 'Álbum guardado.', 'Album enregistré.');
   });
 }
@@ -252,15 +255,30 @@ function change(path: string, method = "POST", body?: object) {
 }
 
 const retry = ref<ReturnType<typeof uploadBatch>>();
-function openWorkspace(trackId?: number, extra = false) {
+const importing = ref('');
+function openWorkspace(trackId?: number, extra = false, all = false) {
   const record = album.value;
   if (!record || dirty.value || coverChanged.value || retry.value || editing.value !== undefined) return;
   return act(async () => {
     const result = await request<{ id: number }>(`/api/v1/releases/from-album/${record.id}`, 'POST');
-    const target = new URL('/workspace', location.origin);
+    const target = new URL('/workspace/albums', location.origin);
     target.searchParams.set('release', String(result.id));
     target.hash = 'release-import';
-    if (trackId) {
+    if (all) {
+      try {
+        for (const [i, track] of record.tracks.entries()) {
+          importing.value = `${i+1} / ${record.tracks.length} · ${track.title}`;
+          await request(`/api/v1/releases/${result.id}/album-track`, 'POST', {
+            album_id: record.id, track_id: track.id, rights_consent: true,
+          });
+        }
+      } catch (e) {
+        throw new Error(importing.value + ' · ' + (e instanceof Error ? e.message : 'Import failed'));
+      } finally {
+        importing.value = '';
+      }
+      target.hash = 'release-mastering';
+    } else if (trackId) {
       const copied = await request<{master_id:number;cover_id:number}>(`/api/v1/releases/${result.id}/album-track`, 'POST', {
         album_id: record.id, track_id: trackId, rights_consent: true,
       });
@@ -437,10 +455,10 @@ async function play(track?: Track, audition?: 'original' | 'master') {
 }
 </script>
 <template>
-  <Head title="Album Engine" />
+  <Head title="Release Studio" />
   <main class="albums" :class="{ designing: album && coverMode === 'studio' }">
     <header>
-      <h1>Album Engine<span>.</span></h1>
+      <h1>Release Studio<span>.</span></h1>
       <select
         :aria-label="tr('Album library', 'Bibliotecă de albume', 'Biblioteca de álbumes', 'Bibliothèque d’albums')"
         :value="album?.id ?? ''"
@@ -458,44 +476,16 @@ async function play(track?: Track, audition?: 'original' | 'master') {
       <span v-if="error" role="alert">{{ error }}</span
       ><template v-else>{{ message() || (busy ? tr('Loading…', 'Se încarcă…', 'Cargando…', 'Chargement…') : "") }}</template>
     </div>
-    <div v-if="album" class="album-journey" aria-label="Album production steps">
-      <span class="journey-step done">01 · {{ formats[form.release_type].name }}</span>
-      <span class="journey-step" :class="{done:album.has_cover}">02 · Art direction</span>
-      <span class="journey-step" :class="{done:album.tracks.length >= minTracks}">03 · Audio {{ album.tracks.length }}/{{ minTracks === 1 ? '1' : '2+' }}</span>
-      <span class="journey-step" :class="{done:album.status === 'ready'}">04 · Upload {{ album.status === 'ready' ? '✓' : '' }}</span>
-      <div class="cover-modes">
-        <button type="button" :disabled="detailsLocked" :aria-pressed="coverMode === 'upload'" @click="coverMode = 'upload'"><ImagePlus />{{ tr('Upload cover','Încarcă o copertă','Subir portada','Importer une pochette') }}</button>
-        <button type="button" :disabled="detailsLocked" :aria-pressed="coverMode === 'studio'" @click="coverMode = 'studio'"><Sparkles />{{ tr('Create with Sleeve','Creează cu Sleeve','Crea con Sleeve','Créer avec Sleeve') }}</button>
-      </div>
-    </div>
+    <nav class="steps" aria-label="Release Studio">
+      <a href="#details" :class="{complete:album}">01 {{tr('Details','Detalii','Detalles','Détails')}}</a>
+      <a :href="album?'#artwork':undefined" :class="{complete:album?.has_cover}">02 {{tr('Artwork','Copertă','Portada','Pochette')}}</a>
+      <a :href="album?'#audio':undefined" :class="{complete:album && album.tracks.length >= minTracks}">03 Audio</a>
+      <a :href="album?'#approval':undefined" :class="{complete:album?.status==='ready'}">04 {{tr('Review','Verificare','Revisar','Vérification')}}</a>
+      <a :href="album?.status==='ready'?'#release-next':undefined">05 Mastering · {{tr('Distribution','Distribuție','Distribución','Distribution')}}</a>
+      <a :href="album?.status==='ready'?'#release-next':undefined">06 Jackpot · Hub</a>
+    </nav>
     <div class="desk" :class="{ 'design-desk': coverMode === 'studio' && !!album }">
-      <section class="sleeve">
-        <AlbumCoverStudio ref="studio" v-if="album" v-show="coverMode === 'studio'" :key="`${album.id}:${revision}`" :endpoint="url" :saved="album.cover_design" :title="form.title" :artist="form.artist" :disabled="detailsLocked" @save="saveCover" @changed="coverChanged = $event" />
-        <template v-if="coverMode === 'upload'">
-        <div class="art" :class="{ playing }">
-          <img
-            v-if="album?.has_cover"
-            :key="revision"
-            :src="`${url}/cover?v=${revision}`"
-            :alt="tr('Album cover', 'Coperta albumului', 'Portada del álbum', 'Pochette de l’album')"
-          />
-          <CoverTile v-else :size="720" id="6-0" class="placeholder" :fonts-ready="true" :title="form.title || tr('Untitled','Fără titlu','Sin título','Sans titre')" :artist="form.artist" />
-        </div>
-        <label v-if="album" class="picker"
-          ><ImagePlus />{{ album.has_cover ? tr('Replace cover', 'Schimbă coperta', 'Cambiar portada', 'Changer la pochette') : tr('Add cover', 'Adaugă copertă', 'Añadir portada', 'Ajouter une pochette')
-          }}<input
-            type="file"
-            accept="image/jpeg,image/png"
-            :aria-label="tr('Cover file', 'Fișierul copertei', 'Archivo de portada', 'Fichier de la pochette')"
-            :disabled="detailsLocked"
-            @change="upload($event, 'cover')"
-        /></label>
-        <small v-if="album">{{ tr('Square JPG or PNG · 300–5000 px · 10 MB max', 'JPG sau PNG pătrat · 300–5000 px · maximum 10 MB', 'JPG o PNG cuadrado · 300–5000 px · máximo 10 MB', 'JPG ou PNG carré · 300–5000 px · 10 Mo maximum') }}</small>
-        <img v-if="album?.has_cover" class="cover-thumb" :src="`${url}/cover?v=${revision}`" width="64" height="64" :alt="tr('64 pixel thumbnail', 'Miniatură de 64 pixeli', 'Miniatura de 64 píxeles', 'Miniature de 64 pixels')" />
-        </template>
-      </section>
-      <section>
-        <form ref="detailsForm" @submit.prevent="save">
+        <form id="details" ref="detailsForm" @submit.prevent="save">
           <h2>{{ album ? formats[form.release_type].name : newRelease }}</h2>
           <fieldset class="release-types" :disabled="detailsLocked || !!retry">
             <legend>{{ tr('Release type', 'Tipul lansării', 'Tipo de lanzamiento', 'Type de sortie') }}</legend>
@@ -530,7 +520,7 @@ async function play(track?: Track, audition?: 'original' | 'master') {
           </div>
           <div class="actions">
             <button :disabled="detailsLocked || (!!album && !dirty)">
-              <Save />{{ album ? tr('Save details', 'Salvează detaliile', 'Guardar detalles', 'Enregistrer les détails') : tr('Create album', 'Creează albumul', 'Crear álbum', 'Créer l’album') }}
+              <Save />{{ album ? tr('Save details', 'Salvează detaliile', 'Guardar detalles', 'Enregistrer les détails') : tr('Create release', 'Creează lansarea', 'Crear lanzamiento', 'Créer la sortie') }}
             </button>
             <button
               v-if="album && dirty"
@@ -543,8 +533,40 @@ async function play(track?: Track, audition?: 'original' | 'master') {
             </button>
           </div>
         </form>
-        <template v-if="album">
-          <section class="tracks">
+      <section v-if="album" class="sleeve" id="artwork">
+      <div class="album-journey">
+      <div class="cover-modes">
+        <button type="button" :disabled="detailsLocked" :aria-pressed="coverMode === 'upload'" @click="coverMode = 'upload'"><ImagePlus />{{ tr('Upload cover','Încarcă o copertă','Subir portada','Importer une pochette') }}</button>
+        <button type="button" :disabled="detailsLocked" :aria-pressed="coverMode === 'studio'" @click="coverMode = 'studio'"><Sparkles />{{ tr('Create with Sleeve','Creează cu Sleeve','Crea con Sleeve','Créer avec Sleeve') }}</button>
+      </div>
+    </div>
+
+        <AlbumCoverStudio ref="studio" v-if="album" v-show="coverMode === 'studio'" :key="`${album.id}:${revision}`" :endpoint="url" :saved="album.cover_design" :title="form.title" :artist="form.artist" :disabled="detailsLocked" @save="saveCover" @changed="coverChanged = $event" />
+        <template v-if="coverMode === 'upload'">
+        <div class="art" :class="{ playing }">
+          <img
+            v-if="album?.has_cover"
+            :key="revision"
+            :src="`${url}/cover?v=${revision}`"
+            :alt="tr('Album cover', 'Coperta albumului', 'Portada del álbum', 'Pochette de l’album')"
+          />
+          <CoverTile v-else :size="720" id="6-0" class="placeholder" :fonts-ready="true" :title="form.title || tr('Untitled','Fără titlu','Sin título','Sans titre')" :artist="form.artist" />
+        </div>
+        <label v-if="album" class="picker"
+          ><ImagePlus />{{ album.has_cover ? tr('Replace cover', 'Schimbă coperta', 'Cambiar portada', 'Changer la pochette') : tr('Add cover', 'Adaugă copertă', 'Añadir portada', 'Ajouter une pochette')
+          }}<input
+            type="file"
+            accept="image/jpeg,image/png"
+            :aria-label="tr('Cover file', 'Fișierul copertei', 'Archivo de portada', 'Fichier de la pochette')"
+            :disabled="detailsLocked"
+            @change="upload($event, 'cover')"
+        /></label>
+        <small v-if="album">{{ tr('Square JPG or PNG · 300–5000 px · 10 MB max', 'JPG sau PNG pătrat · 300–5000 px · maximum 10 MB', 'JPG o PNG cuadrado · 300–5000 px · máximo 10 MB', 'JPG ou PNG carré · 300–5000 px · 10 Mo maximum') }}</small>
+        <img v-if="album?.has_cover" class="cover-thumb" :src="`${url}/cover?v=${revision}`" width="64" height="64" :alt="tr('64 pixel thumbnail', 'Miniatură de 64 pixeli', 'Miniatura de 64 píxeles', 'Miniature de 64 pixels')" />
+        </template>
+      </section>
+        <section v-if="album" class="sound">
+          <section id="audio" class="tracks">
             <h2>
               {{ tr('Tracklist', 'Lista pieselor', 'Lista de pistas', 'Liste des pistes') }}
               <small
@@ -673,7 +695,7 @@ async function play(track?: Track, audition?: 'original' | 'master') {
               </li>
             </TransitionGroup>
           </section>
-          <section class="approval">
+          <section class="approval" id="approval">
             <h2>{{ album.status === "ready" ? tr('Approved · Private', 'Aprobat · Privat', 'Aprobado · Privado', 'Approuvé · Privé') : tr('Release checklist', 'Verificări înainte de lansare', 'Revisión del lanzamiento', 'Vérifications avant la sortie') }}</h2>
             <template v-if="album.status === 'draft'">
               <p v-if="includeDesign">{{ tr('Upload includes the current Studio cover.', 'Upload include coperta curentă din Studio.', 'La carga incluye la portada actual de Studio.', 'L’envoi inclut la pochette actuelle de Studio.') }}</p>
@@ -689,35 +711,36 @@ async function play(track?: Track, audition?: 'original' | 'master') {
               >
               <div class="actions">
                 <button type="button" :disabled="busy" :aria-busy="busy" aria-describedby="upload-checklist" @click="submitUpload">
-                  <Upload />{{ busy ? tr('Saving…', 'Se salvează…', 'Guardando…', 'Enregistrement…') : 'Upload' }}
+                  <Upload />{{ busy ? tr('Saving…', 'Se salvează…', 'Guardando…', 'Enregistrement…') : tr('Approve privately','Aprobă în privat','Aprobar en privado','Approuver en privé') }}
                 </button>
                 <small>{{ tr('Private upload', 'Încărcare privată', 'Carga privada', 'Envoi privé') }}</small>
               </div>
             </template>
             <template v-else>
-              <ReleaseHandoff id="release-next" :key="album.id" :tracks="album.tracks"
+              <div id="release-next">
+                <button type="button" :disabled="locked || coverChanged || !!retry || album.tracks.some(t=>t.duration_ms<15000)" @click="openWorkspace(undefined,false,true)">
+                  <ArrowUpRight />{{ tr('Continue with all tracks','Continuă cu toate piesele','Continuar con todas las pistas','Continuer avec tous les titres') }}
+                </button>
+                <p role="status" v-if="importing">{{ importing }}</p>
+                <small>{{tr('Private copy for mastering and distribution · MP3 or WAV · 15 s minimum · 200 MiB per track',
+                  'Copie privată pentru mastering și distribuție · MP3 sau WAV · minimum 15 s · 200 MiB pe piesă',
+                  'Copia privada para mastering y distribución · MP3 o WAV · mínimo 15 s · 200 MiB',
+                  'Copie privée pour mastering et distribution · MP3 ou WAV · 15 s minimum · 200 Mio')}}</small>
+              </div>
+              <ReleaseHandoff :key="album.id" :tracks="album.tracks"
                 :disabled="locked || coverChanged || !!retry" :busy="busy" @prepare="openWorkspace" />
               <p v-if="error" role="alert" class="missing">{{error}}</p>
               <button type="button" :disabled="locked || coverChanged || !!retry" @click="openWorkspace()">
                 <ArrowUpRight />{{ tr('Open release in Studio', 'Deschide lansarea în Studio', 'Abrir lanzamiento en Studio', 'Ouvrir la sortie dans Studio') }}
               </button>
               <p>{{ tr('Edits reset approval and simulation.', 'Modificările anulează aprobarea și simularea.', 'Los cambios anulan la aprobación y la simulación.', 'Les modifications annulent l’approbation et la simulation.') }}</p>
-              <DistributionTerms v-if="album.terms" :terms="album.terms" />
-              <button
-                v-if="album.distribution.status === 'draft'"
-                :disabled="locked || !!retry || album.terms?.allowed === false"
-                @click="change('/distribution')"
-              >
-                {{ tr('Simulate distribution', 'Simulează distribuția', 'Simular distribución', 'Simuler la distribution') }}
-              </button>
-              <Destinations :key="album.id" :distribution="album.distribution" />
+              <Destinations v-if="album.distribution.status !== 'draft'" :key="album.id" :distribution="album.distribution" />
             </template>
           </section>
           <button class="danger" :disabled="locked" @click="remove()">
             <Trash2 />{{ tr('Delete album', 'Șterge albumul', 'Eliminar álbum', 'Supprimer l’album') }}
           </button>
-        </template>
-      </section>
+        </section>
     </div>
   </main>
 </template>
@@ -877,7 +900,7 @@ small {
 }
 .albums.designing {width:min(1580px,100%)}
 .design-desk .sleeve {position:static}
-.desk>section:last-child {padding:clamp(16px,2vw,28px);background:var(--card);border:1px solid var(--border);border-radius:16px}
+.desk>section:last-child {min-width:0}
 .design-desk>section:last-child {width:min(940px,100%);margin:auto}
 @media(max-width:760px) {
   .albums.designing {padding:10px}
@@ -1103,4 +1126,15 @@ li input,
     padding: 11px;
   }
 }
+.steps{gap:8px 18px;justify-content:flex-start;margin-bottom:22px;border-bottom:1px solid var(--border);padding-bottom:14px}
+.steps a{padding-block:6px;font-size:13px}
+.steps a:not([href]){color:var(--muted-foreground)}
+.steps .complete{color:var(--success)}
+.desk{grid-template-columns:minmax(0,1fr);gap:26px}
+#details{width:100%;max-width:780px;margin:auto}
+.desk .sleeve{position:static;min-width:0}
+.desk:not(.design-desk) .sleeve,.sound{width:100%;max-width:780px;margin:auto;min-width:0}
+.desk:not(.design-desk) .art{width:min(78%,280px);margin:0 auto 18px;translate:-10% 0}
+.desk :is(form,section,#release-next){scroll-margin-top:76px}
+.sound .tracks{margin-top:0}
 </style>

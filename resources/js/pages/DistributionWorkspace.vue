@@ -138,7 +138,7 @@ function submit() {
     const response=await request<Detail>(`/api/v1/releases/${id}/distribution`, 'POST', {
       ...metadata(), platforms: platforms.value, cover_asset_id: coverAssetId.value, artwork_approved: coverApproved.value, jackpot,
     });
-    if(jackpot) location.assign(`/workspace?release=${id}#release-ads`);
+    if(jackpot) location.assign(`/workspace/albums?release=${id}#release-ads`);
     return response;
   });
 }
@@ -182,8 +182,7 @@ onBeforeUnmount(() => window.removeEventListener('popstate', restoreRelease));
     <header class="topbar">
       <a class="brand" href="/">sleeve<span>.</span></a>
       <nav aria-label="Workspace">
-        <a href="/workspace">← {{ tr('Studio', 'Studio', 'Studio', 'Studio') }}</a>
-        <a href="/workspace/albums">Album Engine</a>
+        <a :href="selectedReleaseId ? '/workspace/albums?release='+selectedReleaseId+'#release-distribution' : '/workspace/albums'">← Release Studio</a>
         <LanguagePicker />
       </nav>
     </header>
@@ -197,12 +196,12 @@ onBeforeUnmount(() => window.removeEventListener('popstate', restoreRelease));
         <div class="disclaimer">{{ tr('No songs, metadata, or payments are sent to any streaming platform. Every status and revision here is stored in your Sleeve database.', 'Nu trimitem muzică, metadate sau plăți către platforme. Stările și reviziile sunt păstrate în baza de date Sleeve.', 'No se envía música ni información a plataformas. Los estados se guardan en la base de datos.', 'Aucune musique ni donnée n’est envoyée aux plateformes. Les statuts sont enregistrés localement.') }}</div>
       </section>
 
-      <p v-if="error" class="alert" role="alert">{{ error }} <a href="/workspace">{{ tr('Open Studio', 'Deschide Studio', 'Abrir Studio', 'Ouvrir Studio') }} ↗</a></p>
+      <p v-if="error" class="alert" role="alert">{{ error }} <a href="/workspace/albums">{{ tr('Open Studio', 'Deschide Studio', 'Abrir Studio', 'Ouvrir Studio') }} ↗</a></p>
       <p v-if="loading" role="status">{{ tr('Loading…', 'Se încarcă…', 'Cargando…', 'Chargement…') }}</p>
       <section v-else-if="!releases.length" class="card empty">
         <h2>{{ tr('Create a release first.', 'Creează mai întâi o lansare.', 'Crea primero un lanzamiento.', 'Créez d’abord une sortie.') }}</h2>
         <p>{{ tr('Upload your audio and cover in Studio, then compare and approve mastering candidates.', 'Încarcă audio și coperta în Studio, apoi compară și aprobă variantele de mastering.', 'Sube el audio y la portada en Studio.', 'Importez vos fichiers audio et votre pochette dans Studio.') }}</p>
-        <a class="button" href="/workspace">{{ tr('Go to Studio', 'Mergi la Studio', 'Ir a Studio', 'Ouvrir Studio') }} ↗</a>
+        <a class="button" href="/workspace/albums">{{ tr('Go to Studio', 'Mergi la Studio', 'Ir a Studio', 'Ouvrir Studio') }} ↗</a>
           <a href="/workspace/royalties">{{ tr('Royalties', 'Venituri muzicale', 'Regalías', 'Redevances') }} ↗</a>
       </section>
       <div v-else class="layout">
@@ -213,7 +212,7 @@ onBeforeUnmount(() => window.removeEventListener('popstate', restoreRelease));
               <option v-for="item in releases" :key="item.id" :value="item.id">{{ item.title }}</option>
             </select>
           </label>
-          <a :href="`/workspace?release=${selectedReleaseId}#release-mastering`" class="studio-link">↗ {{ tr('Audio, mastering & artwork', 'Audio, mastering și copertă', 'Audio, mastering y portada', 'Audio, mastering et pochette') }}</a>
+          <a :href="`/workspace/albums?release=${selectedReleaseId}#release-mastering`" class="studio-link">↗ {{ tr('Audio, mastering & artwork', 'Audio, mastering și copertă', 'Audio, mastering y portada', 'Audio, mastering et pochette') }}</a>
           <div class="steps">
             <div><span>01</span>{{ tr('Media & rights', 'Fișiere și drepturi', 'Archivos y derechos', 'Médias et droits') }}</div>
             <div><span>02</span>{{ tr('Approve mastering', 'Aprobă masteringul', 'Aprobar mastering', 'Approuver le mastering') }}</div>
@@ -252,7 +251,7 @@ onBeforeUnmount(() => window.removeEventListener('popstate', restoreRelease));
             </div>
             <p v-if="status !== 'draft'" class="saved">✓ {{ tr('Snapshot saved', 'Versiune salvată', 'Versión guardada', 'Version enregistrée') }} · v{{ detail.distribution.revision }}</p>
             <div v-if="status !== 'draft'" class="jackpot-next">
-              <a :href="`/workspace?release=${selectedReleaseId}#release-ads`">Jackpot AI · A/B ↗</a>
+              <a :href="`/workspace/albums?release=${selectedReleaseId}#release-ads`">Jackpot AI · A/B ↗</a>
             </div>
           </section>
 
@@ -268,7 +267,7 @@ onBeforeUnmount(() => window.removeEventListener('popstate', restoreRelease));
                 </label>
               </div>
               <JackpotConsent v-if="options" :key="selectedReleaseId+'-'+coverAssetId" :assets="assets" :modes="options.modes" :disabled="busy" distribution v-model="pair"/>
-              <a :href="`/workspace?release=${selectedReleaseId}#release-materials`" class="studio-link">+ {{tr('Jackpot footage & audio','Filmări și audio Jackpot','Vídeo y audio Jackpot','Vidéos et audio Jackpot')}}</a>
+              <a :href="`/workspace/albums?release=${selectedReleaseId}#release-materials`" class="studio-link">+ {{tr('Jackpot footage & audio','Filmări și audio Jackpot','Vídeo y audio Jackpot','Vidéos et audio Jackpot')}}</a>
               <button type="button" class="button primary" :disabled="busy || !title.trim() || !platforms.length || !ready" @click="submit">
                 {{ tr('Submit simulated release', 'Trimite lansarea simulată', 'Enviar lanzamiento simulado', 'Envoyer la sortie simulée') }} ↗
               </button>

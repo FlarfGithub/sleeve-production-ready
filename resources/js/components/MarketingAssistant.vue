@@ -14,7 +14,7 @@ const { state, temporary } = usePromotionState(props.scope + ':plan', {
 })
 const { status, copy } = useCopy()
 const sample = !props.releaseId
-const studio = '/workspace?release=' + props.releaseId
+const studio = '/workspace/albums?release=' + props.releaseId
 const projects = [...new Set(props.hub?.links.map(l => l.project_id))].sort((a, b) => b - a)
 const project = ref(projects[0])
 const stats = computed(() => compareLinks(props.hub?.links ?? [], project.value))

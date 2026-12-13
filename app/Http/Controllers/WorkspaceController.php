@@ -28,14 +28,17 @@ final class WorkspaceController extends Controller
     public function index(Request $request)
     {
         $releases = DB::table('releases as r')->join('artists as a', 'a.id', '=', 'r.artist_id')
+            ->leftJoin('release_hubs as h', 'h.release_id', '=', 'r.id')
             ->where('a.user_id', $request->user()->id)->orderByDesc('r.id')
-            ->get(['r.id', 'r.title', 'r.release_type', 'r.created_at', 'r.demo_distributed_at', 'r.release_date', 'r.draft_version', 'r.source_album_id']);
+            ->get(['r.id', 'r.title', 'r.release_type', 'r.created_at', 'r.demo_distributed_at', 'r.release_date', 'r.draft_version', 'r.source_album_id', 'r.published', 'h.published_at', 'h.render_job_id']);
         $receipts = DistributionWorkflow::receipts($releases->pluck('demo_distributed_at', 'id')->all());
         return ['releases' => $releases->map(fn ($release) => [
                 'id' => $release->id, 'title' => $release->title, 'release_type' => $release->release_type,
                 'created_at' => $release->created_at, 'release_date' => $release->release_date,
                 'draft_version' => $release->draft_version,
                 'source_album_id' => $release->source_album_id,
+                'published_at' => $release->published ? $release->published_at : null,
+                'preview_job_id' => $release->published ? $release->render_job_id : null,
                 'distribution' => $receipts[$release->id],
             ])];
     }

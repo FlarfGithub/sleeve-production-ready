@@ -109,7 +109,7 @@ function choose(event: Event, isTrack = false) {
       <label>{{ tr('Release date','Data lansării','Fecha de salida','Date de sortie') }}
       <input type="date" :value="song.date" :readonly="!!release?.date" @input="profile.date = ($event.target as HTMLInputElement).value" />
       </label>
-      <a v-if="release" class="tool-link" :href="'/workspace?release=' + release.id + '#release-hub'">Hub <ArrowUpRight /></a>
+      <a v-if="release" class="tool-link" :href="'/workspace/albums?release=' + release.id + '#release-hub'">Hub <ArrowUpRight /></a>
     </div>
     <p v-if="sample && userId" class="notice">{{ tr('Sample song','Piesă demonstrativă','Canción de ejemplo','Titre fictif') }} · <a href="/workspace#release-library">{{ tr('Add your release','Adaugă o lansare','Añadir lanzamiento','Ajouter une sortie') }}</a></p>
     <p v-if="failed" role="alert">{{ tr('Hub unavailable','Hub indisponibil','Hub no disponible','Hub indisponible') }} · <button @click="loadHub">{{ tr('Retry','Reîncearcă','Reintentar','Réessayer') }}</button></p>
