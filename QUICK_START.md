@@ -22,7 +22,7 @@ Verifică baza selectată și fă backup înainte de modificări. Folosește `DB
 php artisan serve --host=127.0.0.1 --port=8000
 ```
 
-Pentru fișiere mari folosește în locul comenzii de mai sus `composer dev:media` pe portul 8010. În ambele cazuri, folosește aceeași origine pentru browser, `APP_URL` și `FRONTEND_URL`. Cu `QUEUE_CONNECTION=database`, pornește în alt terminal `php artisan queue:work --timeout=2400`. Repornește workerul după schimbări de configurare.
+Serverul local acceptă fișiere de până la 200 MiB pentru Jackpot în workspace. Pentru fișiere mai mari în alte module folosește în locul comenzii de mai sus `composer dev:media` pe portul 8010. În ambele cazuri, folosește aceeași origine pentru browser, `APP_URL` și `FRONTEND_URL`. Cu `QUEUE_CONNECTION=database`, pornește în alt terminal `php artisan queue:work --timeout=2400`. Repornește workerul după schimbări de configurare.
 
 ## 3. Ce deschizi
 

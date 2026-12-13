@@ -9,7 +9,7 @@ use Illuminate\Validation\ValidationException;
 
 class AssetController extends Controller
 {
-    public const MAX_UPLOAD_KIB = 102400;
+    public const MAX_UPLOAD_KIB = 200 * 1024;
 
     public function upload(Request $request, int $releaseId)
     {
