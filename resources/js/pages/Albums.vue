@@ -549,9 +549,9 @@ async function play(track?: Track) {
 .release-types { min-width:0;margin:0 0 4px;padding:0;border:0 }
 .release-types legend { font-weight:750;font-size:13px;margin-bottom:8px }
 .release-types > div { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--border);border-radius:8px;overflow:hidden }
-.release-types label { position:relative;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;min-height:54px;background:var(--card);font-size:14px;letter-spacing:0 }
+.albums form .release-types label { position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;margin:0;padding:8px;cursor:pointer;min-height:54px;background:var(--card);font-size:14px;letter-spacing:0;box-sizing:border-box }
 .release-types label + label { border-left:1px solid var(--border) }
-.release-types input[type=radio] { position:absolute;inset:0;z-index:1;opacity:0;width:100%;height:100%;cursor:inherit;margin:0;padding:0 }
+.release-types input[type=radio] { position:absolute;inset:0;z-index:1;opacity:0;width:100%;height:100%;min-width:0;max-width:none;box-sizing:border-box;border:0;background:transparent;cursor:inherit;margin:0;padding:0 }
 .release-types label > :is(strong,span) { pointer-events:none }
 .release-types label:has(:checked) { background:var(--ice-blue);color:var(--deep-blue) }
 .release-types label:has(:focus-visible) { outline:2px solid var(--ring);outline-offset:-3px }
