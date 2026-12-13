@@ -23,9 +23,12 @@ pnpm build
 ## Deploy command
 
 ```sh
-php artisan migrate --force
-php artisan optimize
+sh scripts/deploy.sh
 ```
+
+Configurează comanda în **Deploy command** pe mediul conectat la baza aplicației. Scriptul aplică migrările, verifică existența coloanei `albums.release_type` și rulează optimizarea numai dacă verificarea trece.
+
+Dacă Album Creator întoarce 500 la creare, verifică `php artisan migrate:status`. Dacă `2026_12_17_000002_add_release_type_to_albums` apare ca `Pending`, verifică baza și backupul, apoi aplică migrarea cu `php artisan migrate --force --path=database/migrations/2026_12_17_000002_add_release_type_to_albums.php`. Albumele existente primesc tipul `album`. Confirmă cu `php artisan sleeve:check-albums`.
 
 ## Variabile
 

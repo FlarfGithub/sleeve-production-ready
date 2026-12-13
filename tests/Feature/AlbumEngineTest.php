@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -15,6 +16,30 @@ class AlbumEngineTest extends TestCase
     use RefreshDatabase;
 
     private const ROOT = '/api/v1/albums';
+
+    public function test_album_upgrade_preserves_old_records_and_allows_creation_of_each_format(): void
+    {
+        $this->actingAs($owner = User::factory()->create());
+        $base = '/api/workspace/albums';
+        $migration = require database_path('migrations/2026_12_17_000002_add_release_type_to_albums.php');
+        $migration->down();
+        $id = DB::table('albums')->insertGetId([
+            'user_id' => $owner->id, 'title' => 'Original', 'artist' => 'Mira',
+        ]);
+        $this->artisan('sleeve:check-albums')->assertFailed();
+
+        $migration->up();
+        $this->artisan('sleeve:check-albums')->assertSuccessful();
+        $this->getJson("$base/$id")->assertOk()
+            ->assertJsonPath('title', 'Original')->assertJsonPath('release_type', 'album');
+
+        foreach (['single', 'ep', 'album'] as $type) {
+            $draft = $this->postJson($base, [
+                'title' => 'Echo', 'artist' => 'Mira', 'release_type' => $type, 'release_date' => null,
+            ])->assertCreated()->assertJsonPath('release_type', $type)->assertJsonPath('status', 'draft');
+            $this->getJson($base.'/'.$draft->json('id'))->assertOk()->assertJsonPath('release_type', $type);
+        }
+    }
 
     public function test_release_type_controls_approval_capacity_and_changes_without_losing_tracks(): void
     {

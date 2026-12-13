@@ -6,6 +6,19 @@ use Illuminate\Support\Facades\DB;
 use App\Services\Shows;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Facades\Schema;
+
+Artisan::command('sleeve:check-albums', function () {
+    if (! Schema::hasColumn('albums', 'release_type')) {
+        $this->error('Missing albums.release_type. Check the database connection and run php artisan migrate.');
+
+        return 1;
+    }
+
+    $this->info('Album release types are available.');
+
+    return 0;
+})->purpose('Verify that Album Creator can store the selected release type');
 
 Artisan::command('sleeve:shows-expire', function () {
     $this->info(Shows::expire().' proposed show(s) expired.');
