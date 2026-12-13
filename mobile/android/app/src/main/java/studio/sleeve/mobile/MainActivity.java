@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.View;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -15,6 +16,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.ProgressBar;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
@@ -43,8 +45,13 @@ public class MainActivity extends Activity {
         });
         webView = new WebView(this);
         content.addView(webView);
+        ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        content.addView(progress, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                Math.round(4 * getResources().getDisplayMetrics().density)));
         setContentView(content);
 
+        webView.getSettings().setUserAgentString(webView.getSettings().getUserAgentString() + " SleeveAndroid/1");
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setAllowFileAccess(false);
@@ -69,11 +76,21 @@ public class MainActivity extends Activity {
         });
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
+            public void onProgressChanged(WebView view, int value) {
+                progress.setProgress(value);
+                progress.setVisibility(value >= 100 ? View.GONE : View.VISIBLE);
+            }
+
+            @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileSelection != null) fileSelection.onReceiveValue(null);
                 fileSelection = callback;
                 try {
-                    startActivityForResult(params.createIntent(), PICK_FILES);
+                    Intent picker = params.createIntent();
+                    if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    }
+                    startActivityForResult(picker, PICK_FILES);
                 } catch (ActivityNotFoundException error) {
                     finishFileSelection(null);
                 }
@@ -114,7 +131,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == PICK_FILES) finishFileSelection(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+        if (requestCode != PICK_FILES) return;
+        if (resultCode == RESULT_OK && data != null && data.getClipData() != null) {
+            android.content.ClipData items = data.getClipData();
+            Uri[] files = new Uri[items.getItemCount()];
+            for (int i = 0; i < files.length; i++) files[i] = items.getItemAt(i).getUri();
+            finishFileSelection(files);
+        } else {
+            finishFileSelection(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+        }
     }
 
     private void goBack() {

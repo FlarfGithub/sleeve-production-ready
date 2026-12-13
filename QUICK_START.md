@@ -59,6 +59,19 @@ O apăsare scurtă pe hartă face roboțelul să sară spre punctul ales. Butonu
 
 ## Sleeve Studio pe desktop și telefon
 
+Pe pagina principală, `/#downloads` prezintă pachetele de prototip disponibile. Rutele `/downloads/android`, `/downloads/linux` și `/downloads/windows` trimit fișierele complete cu suport pentru reluare. Aplicațiile instalate deschid site-ul de producție și ascund aceste butoane.
+
+Buildurile sunt artefacte separate de Git. Pentru publicarea pe alt server, transferă fișierele din `storage/app/downloads` în același director sau într-un volum persistent indicat prin `SLEEVE_DOWNLOAD_DIRECTORY`. Păstrează versiunea și numele din `config/downloads.php`. Pentru a pregăti local versiunea 0.2.1 din buildurile finalizate, rulează în rădăcina proiectului următoarele comenzi.
+
+```sh
+install -d storage/app/downloads
+install -m 0644 mobile/android/app/build/outputs/apk/prototype/app-prototype.apk storage/app/downloads/Sleeve-Studio-0.2.1-android.apk
+install -m 0755 "release-desktop/Sleeve Studio-0.2.1.AppImage" storage/app/downloads/Sleeve-Studio-0.2.1-linux-x64.AppImage
+install -m 0644 "release-desktop/Sleeve Studio Setup 0.2.1.exe" storage/app/downloads/Sleeve-Studio-0.2.1-windows-x64-setup.exe
+```
+
+Pe Linux, marchează AppImage ca executabil înainte de lansare. Installerul Windows al prototipului este nesemnat. APK-ul Android 8+ folosește cheia de test locală. Actualizarea în loc a APK-ului necesită aceeași cheie la compilare.
+
 Cu Node 24 și pnpm 12, rulează `pnpm install --frozen-lockfile`, apoi `pnpm desktop`. Aplicația Electron deschide [Sleeve în producție](https://sleeve-production-fwm9xb.laravel.cloud/). **Sleeve → Offline Demo** deschide demo-ul cu date fictive fără conexiune. Aplicația folosește o sesiune separată de browser.
 
 Pentru dezvoltare cu Laravel local, pornește serverul ca în secțiunea 2 și selectează **Sleeve → Local Workspace (8000)**. Pentru serverul media (`composer dev:media`), selectează **Local Workspace (8010)**.

@@ -1,5 +1,6 @@
 /dist-desktop/
 /release-desktop/
+/storage/app/downloads/
 # Local dependencies and generated frontend bundles.
 **/node_modules/
 **/vendor/

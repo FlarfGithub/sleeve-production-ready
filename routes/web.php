@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\SessionController;
+use App\Http\Controllers\AppDownloadController;
 use App\Http\Controllers\DemoController;
 use App\Services\Ai\DemoAiVideo;
 use App\Services\TicketAtlas;
@@ -34,7 +35,12 @@ $marketing = fn (string $section, array $extra = []) => Inertia::render('Marketi
     'workspaceUrl' => auth()->check() ? (auth()->user()->emailVerificationSatisfied() ? '/workspace' : '/verify-email') : null,
 ])->toResponse(request())->header('Cache-Control', 'private, no-store');
 
-Route::get('/', fn () => $marketing('home'));
+Route::get('/', fn () => $marketing('home', [
+    'downloads' => AppDownloadController::packages(),
+    'appVersion' => config('downloads.version'),
+]));
+Route::get('/downloads/{platform}', AppDownloadController::class)
+    ->whereIn('platform', array_keys(config('downloads.packages')))->name('app.download');
 Route::get('/highlights', [HubController::class, 'highlights'])->middleware('throttle:45,1,highlights:');
 Route::get('/studio', fn () => $marketing('studio'));
 Route::get('/jackpot', fn () => $marketing('jackpot'));

@@ -2,6 +2,7 @@
 import { locale, tr } from '@/lib/i18n';
 import ThemeToggle from '@/components/ThemeToggle.vue';
 import ReleaseHighlights from '@/components/ReleaseHighlights.vue';
+import AppDownloads from '@/components/AppDownloads.vue';
 import LanguagePicker from '@/components/LanguagePicker.vue';
 import { computed, ref } from "vue";
 import type { Catalog } from '@/lib/subscriptions';
@@ -15,7 +16,12 @@ import mira from "../assets/mira.webp";
 import coast from "../assets/coast.webp";
 import concert from "../assets/concert.webp";
 import actions from "../assets/actions.webp";
-const props = defineProps<{ section: string; workspaceUrl: string | null; catalog?: Catalog }>();
+const props = defineProps<{
+  section: string; workspaceUrl: string | null; catalog?: Catalog;
+  downloads?: {platform:'android'|'linux'|'windows'; name:string; bytes:number; url:string}[];
+  appVersion?: string;
+}>();
+const installed = /Sleeve(?:Android|Desktop)\//.test(navigator.userAgent);
 const workspaceLabel = computed(() => props.workspaceUrl === '/verify-email'
   ? tr('Verify email', 'Verifică emailul', 'Verificar correo', 'Vérifier l’e-mail')
   : tr('Open workspace', 'Deschide spațiul de lucru', 'Abrir espacio de trabajo', 'Ouvrir l’espace de travail'));
@@ -163,6 +169,7 @@ function move(e: PointerEvent) {
           <a v-if="hasHighlights && section === 'home'" class="watch" href="#highlights">
             {{ tr('Watch new releases','Vezi lansările noi','Ver novedades','Voir les nouveautés') }} ↓
           </a>
+          <AppDownloads v-if="!installed && section==='home' && downloads?.length" :packages="downloads" :version="appVersion" />
         </div>
         <div
           class="scene"
@@ -367,6 +374,7 @@ nav a[aria-current="page"] {
   z-index: -1;
 }
 .copy {
+  min-width: 0;
   position: relative;
   z-index: 2;
 }
@@ -671,6 +679,7 @@ footer .brand {
   .copy > .button {
     animation-delay: 165ms;
   }
+  .copy > #downloads { animation-delay:220ms }
   .object {
     animation: frame-in 0.8s var(--sleeve-ease) backwards;
   }
@@ -714,6 +723,13 @@ footer .brand {
   .hero h1 {
     font-size: 6.4rem;
   }
+}
+@media (min-width:851px) and (max-width:1100px) {
+  .top { padding-block:10px;gap:8px }
+  .top nav { order:3;width:100%;justify-content:space-evenly }
+  .market[data-section="home"] .hero { padding-block:24px }
+  .market[data-section="home"] .copy p { margin-bottom:15px }
+  .market[data-section="home"] #downloads { margin-top:15px }
 }
 @media (max-width: 1040px) {
   .hero h1 {
@@ -820,6 +836,14 @@ footer .brand {
   }
 }
 @media (max-width: 380px) {
+  .access { margin-left:auto }
+  .access :deep(.language-picker) { width:42px }
+  .access :deep(.language-picker svg:first-child) { display:none }
+  .access .small { padding:6px }
+  .market[data-section="home"] .hero { padding-block:18px }
+  .market[data-section="home"] .copy p { margin-bottom:12px;line-height:1.45 }
+  .market[data-section="home"] #downloads { margin-top:16px }
+  .market[data-section="home"] nav a { min-height:38px }
   .access .small { white-space:normal;max-width:155px;text-align:center }
   .hero h1 {
     font-size: 3.25rem;

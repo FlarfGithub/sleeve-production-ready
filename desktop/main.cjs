@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, screen, shell } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -40,13 +40,25 @@ function guardNavigation(window) {
 }
 
 function createWindow() {
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   const window = new BrowserWindow({
     title: 'Sleeve Studio',
-    width: 1280,
-    height: 850,
+    width: Math.min(width, 1280),
+    height: Math.min(height, 850),
+    minWidth: Math.min(width, 420),
+    minHeight: Math.min(height, 480),
+    backgroundColor: '#10243d',
     webPreferences,
   });
   guardNavigation(window);
+  const contents = window.webContents;
+  contents.setUserAgent(contents.getUserAgent() + ' SleeveDesktop/' + app.getVersion());
+  contents.on('did-start-loading', () => window.setProgressBar(2));
+  contents.on('did-stop-loading', () => window.setProgressBar(-1));
+  window.on('app-command', (event, command) => {
+    if (command === 'browser-backward') contents.navigationHistory.goBack();
+    if (command === 'browser-forward') contents.navigationHistory.goForward();
+  });
 
   function showDemo() {
     void window.loadURL(demo.href).catch((error) => {
@@ -78,6 +90,9 @@ function createWindow() {
     {
       label: 'Sleeve',
       submenu: [
+        { label: 'Back', accelerator: 'Alt+Left', click: () => contents.navigationHistory.goBack() },
+        { label: 'Forward', accelerator: 'Alt+Right', click: () => contents.navigationHistory.goForward() },
+        { type: 'separator' },
         { label: 'Open Sleeve', click: () => void showSite(liveSite) },
         { label: 'Offline Demo', click: showDemo },
         { label: 'Local Workspace (8000)', click: () => void showSite(workspace) },
