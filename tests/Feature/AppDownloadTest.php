@@ -20,6 +20,9 @@ final class AppDownloadTest extends TestCase
         $this->get('/downloads/android')->assertNotFound();
         $disk->put('other.zip', 'unlisted');
         $this->get('/downloads/other.zip')->assertNotFound();
+        foreach (['linux-deb', 'linux-rpm'] as $format) {
+            $this->get("/downloads/$format")->assertNotFound();
+        }
         foreach (config('downloads.packages') as $platform => $package) {
             $name = 'Sleeve-Studio-'.config('downloads.version').'-'.$package['suffix'];
             $disk->put($name, '123456789');
@@ -27,8 +30,10 @@ final class AppDownloadTest extends TestCase
             $this->get("/downloads/$platform", ['Range' => 'bytes=2-4'])->assertStatus(206)
                 ->assertHeader('Content-Range', 'bytes 2-4/9');
         }
-        $this->get('/', $headers)->assertJsonCount(3, 'props.downloads')
+        $this->get('/', $headers)->assertJsonCount(5, 'props.downloads')
             ->assertJsonPath('props.downloads.0.url', '/downloads/android')
-            ->assertJsonPath('props.downloads.1.bytes', 9)->assertDontSee($disk->path(''));
+            ->assertJsonPath('props.downloads.1.bytes', 9)
+            ->assertJsonPath('props.downloads.3.url', '/downloads/linux-deb')
+            ->assertJsonPath('props.downloads.4.url', '/downloads/linux-rpm')->assertDontSee($disk->path(''));
     }
 }
