@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, provide, ref } from 'vue';
+import {
+  AudioLines, ChartNoAxesCombined, Clapperboard, CreditCard, Globe, LayoutGrid, LogOut,
+  Megaphone, Menu, PanelsTopLeft, Radio, ShieldCheck, ShoppingBag, Tickets, X, ListMusic, Link2,
+} from '@lucide/vue';
 import { onClickOutside, onKeyStroke } from '@vueuse/core';
 import { usePage } from '@inertiajs/vue3';
 import { tr } from '@/lib/i18n';
@@ -9,7 +13,25 @@ import ThemeToggle from '@/components/ThemeToggle.vue';
 import { request, navigate } from '@/lib/session';
 
 const page = usePage();
-const path = computed(() => page.url.split('?')[0]);
+const path = computed(() => page.url.split(/[?#]/)[0]);
+const withSidebar = computed(() => ['Workspace', 'Albums'].includes(page.component));
+const selectedRelease = ref<number>();
+provide('workspaceRelease', selectedRelease);
+const expanded = ref(false);
+const menuToggle = ref<HTMLButtonElement>();
+const sidebar = ref<HTMLElement>();
+onClickOutside(sidebar, () => expanded.value = false);
+onKeyStroke('Escape', () => {
+  if (!expanded.value) return;
+  expanded.value = false;
+  menuToggle.value?.focus();
+});
+const icons: Record<string, typeof AudioLines> = {
+  '/workspace/albums': AudioLines, '/workspace/jackpot': Clapperboard, '/workspace/distribution': Radio,
+  '/workspace/pitch': ListMusic, '/workspace/marketing': Megaphone, '/workspace/artist': Globe,
+  '/workspace/site': PanelsTopLeft, '/workspace/merch': ShoppingBag, '/tickets/artist': Tickets,
+  '/workspace/subscription': CreditCard, '/workspace/royalties': ChartNoAxesCombined, '/account': ShieldCheck,
+};
 const signingOut = ref(false);
 const navigation = ref<HTMLElement>();
 function closeMenu(restoreFocus = false) {
@@ -41,8 +63,9 @@ const groups = computed(() => [
   ] },
 ]);
 function destination(href:string){
-  const release=new URLSearchParams(location.search).get('release');
-  return href==='/workspace/jackpot'&&release&&/^\d+$/.test(release)?href+'?release='+release:href;
+  const release = selectedRelease.value || Number(new URLSearchParams(location.search).get('release'));
+  const scoped = ['/workspace/jackpot', '/workspace/albums', '/workspace/distribution', '/workspace/pitch', '/workspace/marketing'];
+  return Number.isSafeInteger(release) && release > 0 && scoped.includes(href) ? href+'?release='+release : href;
 }
 async function logout() {
   if (signingOut.value) return;
@@ -57,9 +80,43 @@ async function logout() {
 </script>
 
 <template>
-  <div class="sleeve-auth-layout">
+  <div class="sleeve-auth-layout" :class="{'with-sidebar':withSidebar}">
     <a class="sleeve-skip" href="#sleeve-content">{{ tr('Skip to content', 'Sari la conținut', 'Saltar al contenido', 'Aller au contenu') }}</a>
-    <div class="sleeve-shell-bar">
+    <aside v-if="withSidebar" class="studio-sidebar" ref="sidebar">
+      <div class="sidebar-top">
+        <a class="sleeve-shell-logo" href="/" aria-label="Sleeve">sleeve<span>.</span></a>
+        <button ref="menuToggle" type="button" class="menu-toggle" :aria-expanded="expanded" aria-controls="workspace-nav"
+          :aria-label="tr('Workspace menu','Meniu studio','Menú del estudio','Menu du studio')" @click="expanded = !expanded">
+          <X v-if="expanded" :size="22"/><Menu v-else :size="22"/>
+        </button>
+      </div>
+      <div id="workspace-nav" :class="{expanded}">
+        <div class="sidebar-settings"><LanguagePicker/><ThemeToggle/></div>
+        <nav :aria-label="tr('Your workspace','Spațiul tău de lucru','Tu espacio','Votre espace')" @click="expanded = false">
+          <small>{{ tr('Your workspace','Spațiul tău de lucru','Tu espacio','Votre espace') }}</small>
+          <a href="/workspace" :aria-current="path === '/workspace' ? 'page' : undefined">
+            <LayoutGrid/>{{ tr('Overview','Prezentare generală','Vista general','Vue d’ensemble') }}
+          </a>
+          <template v-for="group in groups" :key="group.title">
+            <template v-for="link in group.links" :key="link.href">
+              <a :href="destination(link.href)" :aria-current="path === link.href ? 'page' : undefined">
+                <component :is="icons[link.href]"/>{{ link.label }}
+              </a>
+              <a v-if="link.href === '/workspace/jackpot' && selectedRelease"
+                :href="'/workspace/albums?release='+selectedRelease+'#release-hub'"><Link2/>Artist Hub</a>
+            </template>
+          </template>
+        </nav>
+        <div class="sidebar-account">
+          <small>{{tr('Signed in as','Conectat ca','Sesión iniciada como','Connecté en tant que')}}</small>
+          <strong>{{ page.props.name }}</strong>
+          <button type="button" :disabled="signingOut" @click="logout">
+            <LogOut :size="16"/>{{tr('Sign out','Deconectare','Cerrar sesión','Déconnexion')}}
+          </button>
+        </div>
+      </div>
+    </aside>
+    <div v-else class="sleeve-shell-bar">
       <a class="sleeve-shell-logo" href="/workspace" aria-label="Sleeve Studio">sleeve<span>.</span></a>
       <nav ref="navigation" class="sleeve-shell-nav" :aria-label="tr('Account navigation', 'Navigare cont', 'Navegación de cuenta', 'Navigation du compte')">
         <a href="/workspace" :aria-current="path === '/workspace' ? 'page' : undefined">{{ tr('Home','Acasă','Inicio','Accueil') }}</a>
@@ -127,5 +184,36 @@ async function logout() {
   .sleeve-shell-nav { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 6px }
   .sleeve-shell-nav .sleeve-shell-menu>summary,.sleeve-shell-nav>a { padding:10px 8px;min-height:40px;overflow-wrap:anywhere }
   .sleeve-shell-end :deep(.sleeve-theme-toggle span) { display:none }
+}
+.studio-sidebar{background:var(--navy);color:white;min-width:0;padding:24px 16px;z-index:20}
+.sidebar-top,.sidebar-settings{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sidebar-top .sleeve-shell-logo{font-size:38px;color:white;letter-spacing:0;padding:0 10px}
+.sidebar-settings{padding:18px 10px 12px}
+.sidebar-settings :deep(.sleeve-theme-toggle){background:transparent;color:white;border-color:#486387}
+.sidebar-settings :deep(.sleeve-theme-toggle span){display:none}
+.studio-sidebar button{display:flex;align-items:center;justify-content:center;gap:9px;color:white;background:#223b64;padding:11px;border:0;border-radius:8px;cursor:pointer;font-size:14px;font-weight:700}
+.studio-sidebar .menu-toggle{display:none}
+#workspace-nav{display:flex;flex-direction:column;flex:1}
+.studio-sidebar nav{display:grid;gap:3px}
+.studio-sidebar small{color:#a6bad7;font-size:12px;font-weight:700}
+.studio-sidebar nav small{text-transform:uppercase;color:var(--light-blue);padding:8px 10px;font-size:11px}
+.studio-sidebar nav a{display:flex;align-items:center;gap:11px;padding:11px 10px;min-height:42px;border-radius:8px;color:#c1d0e7;text-decoration:none;font-size:14px;font-weight:700;line-height:1.3;transition:background .15s,color .15s}
+.studio-sidebar nav :deep(svg){width:18px;height:18px;flex:none}
+.studio-sidebar nav a:hover,.studio-sidebar button:hover{background:#1b3459;color:white}
+.studio-sidebar nav a[aria-current]{background:#223b64;box-shadow:inset 3px 0 var(--light-blue);color:white}
+.studio-sidebar :focus-visible{outline:2px solid var(--light-blue);outline-offset:2px}
+.sidebar-account{display:grid;gap:6px;margin-top:auto;padding:24px 8px 0;overflow-wrap:anywhere;font-size:14px}
+.sidebar-account button{margin-top:6px}
+@media(min-width:901px){
+  .with-sidebar{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);grid-template-rows:1fr auto}
+  .studio-sidebar{grid-row:1/3;position:sticky;top:0;align-self:start;display:flex;flex-direction:column;height:100dvh;overflow-y:auto;scrollbar-width:thin}
+  .with-sidebar .sleeve-shell-footer{grid-column:2;min-width:0}
+}
+@media(max-width:900px){
+  .studio-sidebar{position:relative;padding:10px 16px}
+  .sidebar-top .sleeve-shell-logo{font-size:30px;padding:0}
+  .studio-sidebar .menu-toggle{display:flex}
+  #workspace-nav{display:none}
+  #workspace-nav.expanded{display:flex;position:absolute;inset:100% 0 auto auto;background:var(--navy);width:min(100%,330px);max-height:calc(100dvh - 64px);padding:0 16px 18px;overflow-y:auto;box-shadow:0 14px 20px #101f3e33}
 }
 </style>

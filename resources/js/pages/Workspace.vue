@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowUpRight, Plus, Music2, Radio, Mic2, ChartNoAxesCombined, Tickets, ShoppingBag } from '@lucide/vue';
 import { tr } from '@/lib/i18n';
-import { defineAsyncComponent, computed, nextTick, onMounted, onBeforeUnmount, ref } from 'vue';
+import { defineAsyncComponent, inject, watchEffect, computed, nextTick, onMounted, onBeforeUnmount, ref } from 'vue';
 import { AudioLines, Clapperboard, Globe, LayoutGrid, Play, Trash2, X } from '@lucide/vue';
 import ActivityPulse from '@/components/ActivityPulse.vue';
 import { request } from '../lib/session';
@@ -66,6 +66,10 @@ const releases = ref<Release[]>([]),
   release = ref<Release | null>(null),
   assets = ref<Asset[]>([]),
   projects = ref<Project[]>([]);
+const sidebarRelease = inject('workspaceRelease', ref<number>());
+watchEffect(() => {
+  sidebarRelease.value = release.value?.id ?? featured.value?.id ?? releases.value[0]?.id;
+});
 const role = ref('master'),
   file = ref<File | null>(null),
   consent = ref(false),
