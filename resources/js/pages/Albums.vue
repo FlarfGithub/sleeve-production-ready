@@ -6,7 +6,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
-
+  Upload,
   ImagePlus,
   GripVertical,
   RotateCcw,
@@ -27,6 +27,7 @@ import {
   moveTrack,
   nextTrack,
   uploadBatch,
+  uploadIssues,
   dropOrder,
   type Album,
   type Details,
@@ -51,6 +52,8 @@ const coverChanged = ref(false);
 const coverMode = ref<"upload" | "studio">("upload");
 const busy = ref(false);
 const consent = ref(false);
+const attempted = ref(false);
+const detailsForm = ref<HTMLFormElement>();
 const error = ref("");
 const message = ref<() => string>(() => "");
 
@@ -69,6 +72,7 @@ const renamed = computed(
 );
 const detailsLocked = computed(() => busy.value || editing.value !== undefined);
 const locked = computed(() => detailsLocked.value || dirty.value);
+const checklist = computed(() => album.value ? uploadIssues(album.value, form.value) : {});
 
 const current = ref<number>();
 const player = ref<HTMLAudioElement>();
@@ -95,6 +99,7 @@ function open(record?: Album) {
   if (switched || !record?.tracks.some((track) => track.id === current.value)) stop();
   editing.value = undefined;
   consent.value = false;
+  attempted.value = false;
   album.value = record;
   form.value = record
     ? { title: record.title, artist: record.artist, release_date: record.release_date ?? null, release_type: record.release_type ?? "album" }
@@ -142,13 +147,15 @@ onMounted(() =>
   }),
 );
 
+function saveDetails() {
+  const data = { ...form.value, release_date: form.value.release_date || null };
+  return request<Album>(album.value ? url.value : base, album.value ? "PATCH" : "POST", data);
+}
+
 function save() {
   if (detailsLocked.value || (album.value && !dirty.value)) return;
   return act(async () => {
-    const data = { ...form.value, release_date: form.value.release_date || null };
-    open(
-      await request<Album>(album.value ? url.value : base, album.value ? "PATCH" : "POST", data),
-    );
+    open(await saveDetails());
     message.value = () => tr('Album saved.', 'Album salvat.', 'Álbum guardado.', 'Album enregistré.');
   });
 }
@@ -165,6 +172,28 @@ function change(path: string, method = "POST", body?: object) {
 }
 
 const retry = ref<ReturnType<typeof uploadBatch>>();
+function submitUpload() {
+  if (busy.value || album.value?.status !== 'draft') return;
+  attempted.value = true;
+  if (editing.value !== undefined || retry.value || !consent.value ||
+      Object.keys(checklist.value).length || !detailsForm.value?.reportValidity()) return;
+  return act(async () => {
+    if (dirty.value) {
+      const saved = await saveDetails();
+      if (Object.keys(saved.issues).length) {
+        open(saved);
+        attempted.value = true;
+        return;
+      }
+      album.value = saved;
+      const index = library.value.findIndex(item => item.id === saved.id);
+      if (index !== -1) library.value[index] = saved;
+    }
+    open(await request<Album>(url.value + '/ready', 'POST', { rights_consent: consent.value }));
+    message.value = () => tr('Upload complete · Private', 'Încărcare finalizată · Privat', 'Carga completada · Privado', 'Envoi terminé · Privé');
+  });
+}
+
 function upload(event: Event, kind: "cover" | "audio") {
   const input = event.target as HTMLInputElement;
   const files = Array.from(input.files ?? []);
@@ -316,7 +345,7 @@ async function play(track?: Track) {
       <span class="journey-step done">01 · {{ formats[form.release_type].name }}</span>
       <span class="journey-step" :class="{done:album.has_cover}">02 · Art direction</span>
       <span class="journey-step" :class="{done:album.tracks.length >= minTracks}">03 · Audio {{ album.tracks.length }}/{{ minTracks === 1 ? '1' : '2+' }}</span>
-      <span class="journey-step" :class="{done:album.status === 'ready'}">04 · Private approval {{ album.status === 'ready' ? '✓' : '' }}</span>
+      <span class="journey-step" :class="{done:album.status === 'ready'}">04 · Upload {{ album.status === 'ready' ? '✓' : '' }}</span>
       <div class="cover-modes">
         <button type="button" :disabled="locked" :aria-pressed="coverMode === 'upload'" @click="coverMode = 'upload'"><ImagePlus />{{ tr('Upload cover','Încarcă o copertă','Subir portada','Importer une pochette') }}</button>
         <button type="button" :disabled="locked" :aria-pressed="coverMode === 'studio'" @click="coverMode = 'studio'"><Sparkles />{{ tr('Create with Sleeve','Creează cu Sleeve','Crea con Sleeve','Créer avec Sleeve') }}</button>
@@ -349,15 +378,17 @@ async function play(track?: Track) {
         </template>
       </section>
       <section>
-        <form @submit.prevent="save">
+        <form ref="detailsForm" @submit.prevent="save">
           <h2>{{ album ? formats[form.release_type].name : newRelease }}</h2>
           <fieldset class="release-types" :disabled="detailsLocked || !!retry">
             <legend>{{ tr('Release type', 'Tipul lansării', 'Tipo de lanzamiento', 'Type de sortie') }}</legend>
             <div>
               <label v-for="(format, key) in formats" :key="key">
                 <input type="radio" name="release_type" v-model="form.release_type" :value="key" :disabled="!!album && album.tracks.length > format.max" />
-                <strong>{{ format.name }}</strong>
-                <span>{{ format.min === format.max ? `1 ${tr('track', 'piesă', 'pista', 'piste')}` : `${format.min}–${format.max} ${tr('tracks', 'piese', 'pistas', 'pistes')}` }}</span>
+                <span class="format-option">
+                  <strong><Check aria-hidden="true" />{{ format.name }}</strong>
+                  <span>{{ format.min === format.max ? `1 ${tr('track', 'piesă', 'pista', 'piste')}` : `${format.min}–${format.max} ${tr('tracks', 'piese', 'pistas', 'pistes')}` }}</span>
+                </span>
               </label>
             </div>
           </fieldset>
@@ -500,17 +531,22 @@ async function play(track?: Track) {
           </section>
           <section class="approval">
             <h2>{{ album.status === "ready" ? tr('Approved · Private', 'Aprobat · Privat', 'Aprobado · Privado', 'Approuvé · Privé') : tr('Release checklist', 'Verificări înainte de lansare', 'Revisión del lanzamiento', 'Vérifications avant la sortie') }}</h2>
-            <p v-for="(issue, key) in album.issues" :key="key">{{ albumIssue(key, issue, album.tracks) }}</p>
             <template v-if="album.status === 'draft'">
+              <div id="upload-checklist" aria-live="polite" :class="{ missing: attempted }">
+                <p v-for="(issue, key) in checklist" :key="key">{{ albumIssue(key, issue, album.tracks) }}</p>
+                <p v-if="editing !== undefined">{{ tr('Save or cancel the track edit.', 'Salvează sau anulează editarea piesei.', 'Guarda o cancela la edición de la pista.', 'Enregistrez ou annulez la modification du titre.') }}</p>
+                <p v-if="retry">{{ tr('Retry or cancel the pending uploads.', 'Reia sau anulează încărcările în așteptare.', 'Reintenta o cancela las cargas pendientes.', 'Relancez ou annulez les envois en attente.') }}</p>
+                <p v-if="attempted && !consent">{{ tr('Confirm your rights to continue.', 'Confirmă că deții drepturile pentru a continua.', 'Confirma tus derechos para continuar.', 'Confirmez vos droits pour continuer.') }}</p>
+              </div>
               <label class="consent"
-                ><input type="checkbox" v-model="consent" :disabled="locked" /> {{ tr('I have rights to the tracks and artwork.', 'Dețin drepturile asupra pieselor și copertei.', 'Tengo los derechos de las pistas y la portada.', 'Je détiens les droits sur les pistes et la pochette.') }}</label
+                ><input type="checkbox" v-model="consent" :disabled="busy" :aria-invalid="attempted && !consent" /> {{ tr('I have rights to the tracks and artwork.', 'Dețin drepturile asupra pieselor și copertei.', 'Tengo los derechos de las pistas y la portada.', 'Je détiens les droits sur les pistes et la pochette.') }}</label
               >
-              <button
-                :disabled="locked || !!retry || !consent || !!Object.keys(album.issues).length"
-                @click="change('/ready', 'POST', { rights_consent: consent })"
-              >
-                <Check />{{ tr('Approve album', 'Aprobă albumul', 'Aprobar álbum', 'Approuver l’album') }}
-              </button>
+              <div class="actions">
+                <button type="button" :disabled="busy" aria-describedby="upload-checklist" @click="submitUpload">
+                  <Upload />Upload
+                </button>
+                <small>{{ tr('Private upload', 'Încărcare privată', 'Carga privada', 'Envoi privé') }}</small>
+              </div>
             </template>
             <template v-else>
               <p>{{ tr('Edits reset approval and simulation.', 'Modificările anulează aprobarea și simularea.', 'Los cambios anulan la aprobación y la simulación.', 'Les modifications annulent l’approbation et la simulation.') }}</p>
@@ -546,18 +582,41 @@ async function play(track?: Track) {
 .retry {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px}
 .retry span {flex:1;overflow-wrap:anywhere;min-width:100px}
 .actions {flex-wrap:wrap}
-.release-types { min-width:0;margin:0 0 4px;padding:0;border:0 }
-.release-types legend { font-weight:750;font-size:13px;margin-bottom:8px }
-.release-types > div { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--border);border-radius:8px;overflow:hidden }
-.albums form .release-types label { position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;margin:0;padding:8px;cursor:pointer;min-height:54px;background:var(--card);font-size:14px;letter-spacing:0;box-sizing:border-box }
-.release-types label + label { border-left:1px solid var(--border) }
-.release-types input[type=radio] { position:absolute;inset:0;z-index:1;opacity:0;width:100%;height:100%;min-width:0;max-width:none;box-sizing:border-box;border:0;background:transparent;cursor:inherit;margin:0;padding:0 }
-.release-types label > :is(strong,span) { pointer-events:none }
-.release-types label:has(:checked) { background:var(--ice-blue);color:var(--deep-blue) }
-.release-types label:has(:focus-visible) { outline:2px solid var(--ring);outline-offset:-3px }
-.release-types label:has(:disabled) { opacity:.52;cursor:not-allowed }
-.release-types span { font-size:11px;opacity:.84 }
-@media(max-width:600px){.release-types label{flex-direction:column;gap:1px;min-height:60px}}
+.release-types { min-width: 0; margin: 0 0 16px; padding: 0; border: 0 }
+.release-types legend { font-weight: 750; font-size: 13px; margin-bottom: 8px }
+.release-types > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--muted);
+  border-radius: 8px;
+}
+.release-types label { position: relative; margin: 0; cursor: pointer }
+.release-types input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
+.format-option {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-height: 58px;
+  border-radius: 6px;
+  line-height: 1.35;
+  font-size: 14px;
+  transition: background .15s, color .15s;
+}
+.format-option strong { display: flex; align-items: center; gap: 4px }
+.format-option svg { display: none; width: 14px; height: 14px; stroke-width: 3 }
+.format-option span { font-size: 11px; font-weight: 600; opacity: .85 }
+.release-types label:hover input:enabled + .format-option { background: var(--card) }
+.release-types label input:checked + .format-option,
+.release-types label:hover input:checked + .format-option { background: var(--primary); color: var(--primary-foreground) }
+.release-types input:checked + .format-option svg { display: block }
+.release-types input:focus-visible + .format-option { outline: 2px solid var(--ring); outline-offset: 2px }
+.release-types input:disabled + .format-option { opacity: .55; cursor: not-allowed }
+.consent { cursor: pointer; min-height: 44px }
+.consent input { flex: none; width: 20px; height: 20px; accent-color: var(--primary); cursor: inherit }
+.missing { color: var(--destructive) }
 
 .albums {
   width: min(1140px, 100%);
@@ -740,7 +799,7 @@ svg {
   height: 100%;
 }
 select,
-input:not([type="checkbox"]) {
+input:not([type="checkbox"], [type="radio"], [type="file"]) {
   min-width: 0;
   max-width: 100%;
   border: 1px solid var(--input);

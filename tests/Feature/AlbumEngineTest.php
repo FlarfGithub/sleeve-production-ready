@@ -21,7 +21,7 @@ class AlbumEngineTest extends TestCase
     {
         $this->actingAs($owner = User::factory()->create());
         $base = '/api/workspace/albums';
-        $migration = require database_path('migrations/2026_12_17_000002_add_release_type_to_albums.php');
+        $migration = require database_path('migrations/2026_12_13_000000_add_release_type_to_albums.php');
         $migration->down();
         $id = DB::table('albums')->insertGetId([
             'user_id' => $owner->id, 'title' => 'Original', 'artist' => 'Mira',
