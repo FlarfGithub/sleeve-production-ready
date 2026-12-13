@@ -40,7 +40,7 @@ const assetRoles = computed<Record<string, string>>(() => ({
   ai_insert:'B-roll · fal AI',voice_note:'Voice note', early_demo:'Early demo', music_video:'Music video', bts:'Behind the scenes',
   phone_clip: tr('opening clip', 'clip de început', 'clip de apertura', 'clip d’ouverture'),
 }));
-const props = defineProps<{ name: string; userId: number; uploadMaxBytes: number }>();
+const props = defineProps<{ name: string; artistName: string; userId: number; uploadMaxBytes: number }>();
 const studio=location.pathname==='/workspace/jackpot';
 const dashboard=computed(()=>release.value?'/workspace?release='+release.value.id:'/workspace');
 const editorUrl=computed(()=>'/workspace/jackpot?release='+release.value?.id);
@@ -903,7 +903,7 @@ onBeforeUnmount(() => {
           <JackpotMaterials ref="materials" :key="'materials-' + release.id" :release-id="release.id" :title="release.title"
             :assets="assets" :max-bytes="uploadMaxBytes" :disabled="busy" :editing="!!jackpot?.isDirty()"
             :refresh="materialsChanged" @edit-video="openVideo($event)" @change="focusRelease" />
-          <ReleaseTracklist :key="release.id" ref="tracklistEditor" :release-id="release.id" :source-ids="originalMasters.map(a => a.id)" :release-title="release.title" :artist-name="props.name" :draft-version="release.draft_version" :disabled="busy || draftDirty" @saved="version => { if (release) release.draft_version = version; readinessRevision++ }" />
+          <ReleaseTracklist :key="release.id" ref="tracklistEditor" :release-id="release.id" :source-ids="originalMasters.map(a => a.id)" :release-title="release.title" :artist-name="props.artistName" :draft-version="release.draft_version" :disabled="busy || draftDirty" @saved="version => { if (release) release.draft_version = version; readinessRevision++ }" />
           <MasteringPanel :key="'mastering-' + release.id" :release-id="release.id" :sources="originalMasters" :disabled="busy" @approved="masterApproved" />
           <WorkspaceAi :key="'ai-' + release.id" :release-id="release.id" />
         </div>

@@ -92,6 +92,7 @@ final class AlbumTrackImportController
                     'release_id' => $releaseId, 'source_asset_id' => $ids['master_id'],
                     'position' => $position, 'title' => $track->title,
                     'primary_artist' => $album->artist,
+                    'credits' => $album->artist,
                     'explicit' => false, 'created_at' => now(), 'updated_at' => now(),
                 ]);
                 DB::table('releases')->where('id', $releaseId)->update([

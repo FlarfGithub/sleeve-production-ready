@@ -19,6 +19,7 @@ final class WorkspaceController extends Controller
     {
         return Inertia::render('Workspace', [
             'name' => $request->user()->name,
+            'artistName' => DB::table('artists')->where('user_id', $request->user()->id)->value('name') ?: $request->user()->name,
             'userId' => $request->user()->id,
             'uploadMaxBytes' => min(AssetController::MAX_UPLOAD_KIB * 1024, UploadedFile::getMaxFilesize()),
         ]);

@@ -268,6 +268,7 @@ class AlbumEngineTest extends TestCase
         $this->getJson("$target/tracklist")->assertOk()
             ->assertJsonCount(1, 'tracks')->assertJsonPath('tracks.0.title', 'Tide')
             ->assertJsonPath('tracks.0.primary_artist', 'Iris')
+            ->assertJsonPath('tracks.0.credits', 'Iris')
             ->assertJsonPath('tracks.0.position', 2)
             ->assertJsonPath('tracks.0.source_asset_id', $assets['master_id']);
         $this->getJson('/api/v1/releases')->assertJsonPath('releases.0.draft_version', 2);
