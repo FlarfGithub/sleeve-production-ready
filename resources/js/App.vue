@@ -25,6 +25,7 @@ import {
   Users,
   AudioLines,
   X,
+  CircleAlert,
 } from "@lucide/vue";
 import { toast } from "vue-sonner";
 import { api, mock, type State, type Action } from "./data";
@@ -273,6 +274,16 @@ async function send(action: Action) {
                 ></DropdownMenuTrigger>
                 <DropdownMenuContent align="end" class="max-w-[90vw] p-2">
                   <DropdownMenuLabel>{{ tr('Recent activity', 'Activitate recentă', 'Actividad reciente', 'Activité récente') }}</DropdownMenuLabel>
+                  <DropdownMenuItem
+                    @select="seen = true"
+                  ><CircleAlert />{{
+                    tr(
+                      'Password reset and email verification are unavailable on the current Laravel Cloud plan.',
+                      'Resetarea parolei și verificarea emailului nu sunt disponibile în planul actual Laravel Cloud.',
+                      'El restablecimiento de contraseña y la verificación por correo no están disponibles en el plan actual de Laravel Cloud.',
+                      'La réinitialisation du mot de passe et la vérification e-mail ne sont pas disponibles avec le plan Laravel Cloud actuel.',
+                    )
+                  }}</DropdownMenuItem>
                   <DropdownMenuItem @select="go(0)"
                     ><AudioLines />{{ draft.title }} ·
                     {{
