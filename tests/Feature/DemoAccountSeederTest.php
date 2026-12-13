@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\User;
 use Database\Seeders\DemoAccountSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -17,18 +19,8 @@ class DemoAccountSeederTest extends TestCase
 
     private function seedArtist(string $password): void
     {
-        $old = [];
-        foreach (['SLEEVE_DEMO_EMAIL' => 'demo@sleeve.test', 'SLEEVE_DEMO_PASSWORD' => $password] as $key => $value) {
-            $old[$key] = getenv($key);
-            putenv("$key=$value");
-        }
-        try {
-            $this->seed(DemoAccountSeeder::class);
-        } finally {
-            foreach ($old as $key => $value) {
-                putenv($value === false ? $key : "$key=$value");
-            }
-        }
+        config(['demo-account.jury_email' => 'demo@sleeve.test', 'demo-account.jury_password' => $password]);
+        $this->seed(DemoAccountSeeder::class);
     }
 
     public function test_private_artist_signs_in_and_can_use_the_seeded_workspace(): void
@@ -70,6 +62,52 @@ class DemoAccountSeederTest extends TestCase
         $this->getJson($assets)->assertNotFound();
         $this->getJson($album)->assertNotFound();
         $this->getJson('/api/v1/events')->assertJsonCount(0, 'events');
+    }
+
+    public function test_deploy_creates_a_private_artist_once_and_never_prints_the_generated_password(): void
+    {
+        Storage::fake('local');
+        Notification::fake();
+        Http::preventStrayRequests();
+        $this->app['env'] = 'production';
+        config(['demo-account.provision' => true, 'demo-account.jury_email' => 'demo@sleeve.test',
+            'demo-account.jury_password' => null]);
+        $disk = Storage::disk('local');
+        $path = 'jury/demo.txt';
+
+        $this->assertSame(0, Artisan::call('sleeve:provision-demo'));
+        $password = $disk->get($path);
+        $this->assertSame(32, strlen($password));
+        $this->assertStringNotContainsString($password, Artisan::output());
+        $this->assertSame(0600, fileperms($disk->path($path)) & 0777);
+        $user = User::where('email', 'demo@sleeve.test')->sole();
+        $this->assertTrue($user->hasVerifiedEmail());
+        $this->assertTrue(Hash::check($password, $user->password));
+        $disk->delete($path);
+        $this->artisan('sleeve:provision-demo')->assertSuccessful();
+        $disk->assertMissing($path);
+        $this->assertSame($user->password, $user->fresh()->password);
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('albums', 1);
+        Notification::assertNothingSent();
+    }
+
+    public function test_deploy_respects_environment_opt_out_and_operator_password(): void
+    {
+        Storage::fake('local');
+        $password = Str::random(28);
+        config(['demo-account.jury_email' => 'panel@sleeve.test', 'demo-account.jury_password' => $password]);
+        $this->artisan('sleeve:provision-demo')->assertSuccessful();
+        $this->assertDatabaseCount('users', 0);
+        $this->app['env'] = 'production';
+        config(['demo-account.provision' => false]);
+        $this->artisan('sleeve:provision-demo')->assertSuccessful();
+        $this->assertDatabaseCount('users', 0);
+        config(['demo-account.provision' => true]);
+        $this->artisan('sleeve:provision-demo')->assertSuccessful();
+        Storage::disk('local')->assertMissing('jury/panel.txt');
+        $user = User::where('email', 'panel@sleeve.test')->sole();
+        $this->assertTrue(Hash::check($password, $user->password));
     }
 
     public function test_existing_account_is_never_claimed_or_verified(): void

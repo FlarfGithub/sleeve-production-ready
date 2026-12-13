@@ -52,6 +52,20 @@ Artisan::command('sleeve:publish-sites', function () {
 })->purpose('Publish approved artist site revisions at their scheduled time');
 Schedule::command('sleeve:publish-sites')->everyMinute();
 
+Artisan::command('sleeve:provision-demo', function () {
+    if (! app()->environment('production') || ! config('demo-account.provision')) {
+        $this->info('Production demo provisioning skipped.');
+
+        return 0;
+    }
+
+    return $this->call('db:seed', [
+        '--class' => \Database\Seeders\DemoAccountSeeder::class,
+        '--force' => true,
+        '--no-interaction' => true,
+    ]);
+})->purpose('Prepare the private prototype artist on production deploys');
+
 Artisan::command('sleeve:demo-account {--verify-existing : Verify the configured local demo account}', function () {
     if (! app()->environment('local')) {
         $this->error('The default demo account is only available in the local environment.');

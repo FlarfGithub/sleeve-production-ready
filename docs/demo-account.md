@@ -1,32 +1,23 @@
-# Sleeve · cont de jurizare în aplicația principală
+# Cont de prezentare Sleeve
 
-Contul se autentifică prin `/login` și deschide `/workspace`. Folosește aceleași permisiuni, editor, API-uri private și coadă de randare ca orice artist. Nu are rol de administrator. Nu folosiți contul pe un sistem care conține materiale reale ale juriului. Persoanele cu aceeași parolă pot modifica aceleași date, inclusiv setările contului.
+În producție, `sh scripts/deploy.sh` execută `php artisan sleeve:provision-demo --no-interaction` după migrări. Comanda creează implicit un artist verificat, fără rol administrativ. Accesul se face la `/login`, prin autentificarea obișnuită, inclusiv hCaptcha. După autentificare se deschide `/workspace`. API-urile demonstrative locale rămân inaccesibile în producție.
 
-## Crearea contului
+## Primul deploy
 
-Rulați din rădăcina aplicației, după instalarea dependențelor și migrare. Seederul cere o parolă nouă de 15–72 de octeți în terminal. Pentru automatizare acceptă variabila de proces temporară `SLEEVE_DEMO_PASSWORD`. Nu puneți parola în Git, client, capturi sau fișiere de configurare partajate.
+- Adresa implicită este `demo@sleeve.test`. Pentru o adresă separată, setează `SLEEVE_DEMO_EMAIL` înainte de deploy, de exemplu `juriu2@sleeve.test`.
+- În Laravel Cloud configurează `SLEEVE_DEMO_PASSWORD` ca secret privat de 15–72 de octeți înainte de primul deploy. Nu salva parola în Git sau în configurația frontend.
+- Dacă parola lipsește, la crearea contului în producție se generează 32 de caractere aleatorii. Fișierul are permisiuni `0600` și se află în `jury/demo.txt` pe discul privat `local`, implicit `storage/app/private/jury/demo.txt`. Pentru altă adresă, numele fișierului este partea dinaintea lui @. Mută parola într-un manager de parole și șterge fișierul. Nu afișa conținutul în loguri.
+- Verifică persistența discului privat și accesul comun din deploy, web și worker. Pe o instanță efemeră se pot pierde fișierul cu parola și materialele. Vezi [Laravel Cloud](laravel-cloud.md). Sunt necesare FFmpeg și FFprobe.
+- Un cont existent își păstrează parola, starea verificării și toate materialele. Modificarea variabilelor de mediu nu resetează parola. Dacă adresa este deja ocupată de alt utilizator, folosește o altă adresă fictivă.
 
-```sh
-php backend/artisan db:seed --class=DemoAccountSeeder
-```
+## Ce conține
 
-Adresa implicită este `demo@sleeve.test`. Seederul creează un utilizator verificat cu o adresă fictivă, fără emailuri sau apeluri AI. Dacă adresa există deja, comanda păstrează parola, proprietarul și toate modificările. Seederul standard rămâne independent. Pentru sesiuni de jurizare fără interferențe, puteți crea încă un cont cu date proprii.
+- Mira Vale are lansarea privată „Unde scurte”, cu master MP3 și copertă pregătite. Albumul „Unde scurte · Sessions” conține două piste independente și este aprobat privat.
+- Concertul „Unde scurte Live” la Club Atlas, București, este o schiță cu 40 de locuri gratuite. Site-ul, lansarea și concertul nu se publică automat.
+- Pregătirea contului nu lansează randări, emailuri sau generări AI. Pentru o prezentare fără costuri, configurează mediul cu furnizorii externi dezactivați și `SLEEVE_AI_MODE=mock`. Testează exportul în Jackpot înaintea prezentării.
 
-```sh
-SLEEVE_DEMO_EMAIL=juriu2@sleeve.test php backend/artisan db:seed --class=DemoAccountSeeder
-```
+## După prezentare
 
-- **Workspace** deschide lansarea privată „Unde scurte” a Mirei Vale cu masterul MP3 și coperta deja selectate. Datele provin din `contracts/demo.json`, `frontend/src/demo.mp3` și `frontend/src/assets/mira.webp`. Imaginile de prezentare sunt generate cu AI.
-- **Album Engine** conține „Unde scurte · Sessions”, cu originalul și un montaj scurt al aceleiași piese, pregătite pentru import. Copiile albumului sunt independente de fișierele Jackpot.
-- **Tickets** conține „Unde scurte Live” la Club Atlas, București, în draft, cu 40 de locuri gratuite.
-- **Jackpot** generează cele două MP4-uri la cerere. Pe o instalare nouă, intrați o dată în cont, porniți randarea A/B și așteptați finalizarea ambelor variante înainte de prezentare. Seederul singur nu lansează joburi. Site-ul artistei, Hub și evenimentul rămân nepublicate.
+Setează `SLEEVE_DEMO_ENABLED=false` pentru a opri crearea automată. Această opțiune păstrează accesul contului existent. Schimbă parola din cont și revocă sesiunile de jurizare după prezentare. Toți cei care folosesc aceeași parolă pot modifica aceleași date și setări.
 
-## Instalarea pachetului pe un server
-
-Pachetul este cod privat Laravel + Inertia, cu interfața compilată. Publicați prin HTTPS numai directorul `backend/public`, cu rutare către `index.php`. Nu încărcați arhiva într-un serviciu de fișiere statice. Asigurați PHP 8.3+, Composer, extensiile necesare inclusiv PDO, GD și fileinfo, FFmpeg cu suport MP3/WebP și FFprobe, o bază persistentă și același disc privat persistent pentru aplicație și worker. Directorul `backend/storage` și `backend/bootstrap/cache` trebuie să fie inscriptibile.
-
-1. Instalați dependențele cu `composer --working-dir=backend install --no-dev --optimize-autoloader`. Pentru o instalare complet nouă, porniți de la `backend/.env.example` și configurați o cheie Laravel unică. Păstrați cheia pe durata instalării și la actualizări.
-2. Configurați `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL` și `FRONTEND_URL` pe aceeași origine HTTPS, `SESSION_SECURE_COOKIE=true`, conexiunea bazei de date, `QUEUE_CONNECTION=database` și `DB_QUEUE_RETRY_AFTER=660`. Pentru SQLite folosiți un fișier persistent în afara rădăcinii publice. Configurați hCaptcha pentru domeniul respectiv prin `HCAPTCHA_SITE_KEY` și `HCAPTCHA_SECRET`. Mențineți `HCAPTCHA_ALLOW_LOCAL_BYPASS=false`. Păstrați `SLEEVE_AI_MODE=mock`.
-3. După verificarea bazei și backup, rulați `php backend/artisan migrate --force` și apoi `php backend/artisan db:seed --class=DemoAccountSeeder --force` dintr-un terminal privat. Serverul își creează propriile date și credențiale.
-4. Porniți un worker supravegheat cu `php backend/artisan queue:work --sleep=1 --timeout=600`. Reporniți-l la schimbări de cod. Verificați autentificarea, previzualizarea media, exporturile și izolarea conturilor. Pentru o reconstrucție a interfeței folosiți `pnpm --dir frontend install --frozen-lockfile` și `pnpm --dir frontend build:inertia`.
-5. Partajați privat datele de acces, numai pentru perioada jurizării. Verificați drepturile de utilizare ale piesei și copertei. Dezactivați accesul după eveniment. Păstrați rutele locale de test și directoarele private inaccesibile publicului.
+În mediul local poți pregăti explicit același exemplu cu `php artisan db:seed --class=DemoAccountSeeder`. Comanda de dezvoltare `php artisan sleeve:demo-account` este separată și rămâne exclusiv locală.

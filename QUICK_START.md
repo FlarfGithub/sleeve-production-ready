@@ -47,6 +47,8 @@ Pentru fișiere mari folosește în locul comenzii de mai sus `composer dev:medi
 | Două clipuri MP4 montate local | `/jackpot-demo` |
 | Reclame cu filmări generate prin API fal, dacă au fost importate | `/demo` → Jackpot (vezi `docs/demo-ai-video.md`) |
 
+În producție, [contul de prezentare](docs/demo-account.md) se creează automat prin `sh scripts/deploy.sh`. Pentru Cloud, setează secretul `SLEEVE_DEMO_PASSWORD` înainte de primul deploy. Autentificarea se face la `/login` cu `demo@sleeve.test`.
+
 Paginile `/demo`, `/album-demo` și `/jackpot-demo` sunt pentru mediul local sau de test. Separat, `pnpm dev` pornește numai interfața demonstrativă cu date în memorie, nu workspace-ul Laravel.
 
 Vezi [integrările și verificarea funcțiilor](docs/integrations.md) pentru email, hCaptcha, AI, fișiere și teste. [Ghidul de dezvoltare](docs/development.md) explică modurile frontend și contractul demonstrativ.
