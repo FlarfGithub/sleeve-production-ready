@@ -3,6 +3,7 @@ import { tr } from '@/lib/i18n';
 import { ref } from 'vue';
 import { apiClient } from '../../api/apiClient';
 import { useAuth } from '../../composables/useAuth';
+import LegalLinks from '../LegalLinks.vue';
 import CaptchaField from './CaptchaField.vue';
 import NewPassword from './NewPassword.vue';
 
@@ -22,7 +23,8 @@ function submit() {
     <label>{{ tr('Full name', 'Nume complet', 'Nombre completo', 'Nom complet') }}<input v-model.trim="form.name" autocomplete="name" required maxlength="255" /></label>
     <label>{{ tr('Email', 'Email', 'Correo electrónico', 'E-mail') }}<input v-model.trim="form.email" type="email" autocomplete="username" required /></label>
     <NewPassword v-model:password="form.password" v-model:confirmation="form.password_confirmation" />
-    <label class="check"><input v-model="form.terms_accepted" type="checkbox" required />{{ tr('I accept the terms and privacy policy.', 'Accept termenii și politica de confidențialitate.', 'Acepto las condiciones y la política de privacidad.', 'J’accepte les conditions et la politique de confidentialité.') }}</label>
+    <label class="check"><input v-model="form.terms_accepted" type="checkbox" required />{{ tr('I accept the Terms of Service.', 'Accept termenii și condițiile.', 'Acepto los términos del servicio.', 'J’accepte les conditions d’utilisation.') }}</label>
+    <LegalLinks new-tab />
     <CaptchaField v-model="form.captcha_token" :key="retry" />
     <button class="primary" :disabled="!form.captcha_token || form.password !== form.password_confirmation">{{ tr('Create account', 'Creează cont', 'Crear cuenta', 'Créer un compte') }}</button>
   </form>

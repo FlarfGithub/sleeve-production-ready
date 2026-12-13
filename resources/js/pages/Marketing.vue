@@ -2,9 +2,10 @@
 import { locale, tr } from '@/lib/i18n';
 import ThemeToggle from '@/components/ThemeToggle.vue';
 import ReleaseHighlights from '@/components/ReleaseHighlights.vue';
+import SiteFooter from '@/components/SiteFooter.vue';
 import AppDownloads from '@/components/AppDownloads.vue';
 import LanguagePicker from '@/components/LanguagePicker.vue';
-import { computed, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import type { Catalog } from '@/lib/subscriptions';
 import PlanPicker from '@/components/PlanPicker.vue';
 import { ArrowUpRight } from "@lucide/vue";
@@ -16,10 +17,12 @@ import mira from "../assets/mira.webp";
 import coast from "../assets/coast.webp";
 import concert from "../assets/concert.webp";
 import actions from "../assets/actions.webp";
+const LegalDocument = defineAsyncComponent(() => import('@/components/LegalDocument.vue'));
 const props = defineProps<{
   section: string; workspaceUrl: string | null; catalog?: Catalog;
   downloads?: {platform:'android' | 'linux' | 'windows' | 'linux-deb' | 'linux-rpm'; name:string; bytes:number; url:string}[];
   appVersion?: string;
+  operator?: string | null; contact?: string | null;
 }>();
 const installed = /Sleeve(?:Android|Desktop)\//.test(navigator.userAgent);
 const workspaceLabel = computed(() => props.workspaceUrl === '/verify-email'
@@ -112,8 +115,8 @@ function move(e: PointerEvent) {
 </script>
 <template>
   <AccountMenu v-if="tokenEmailLink" />
-  <div class="market" :lang="locale" :data-section="page.id">
-    <header class="top">
+  <div class="market" :lang="locale" :data-section="section">
+    <header class="top" id="top" tabindex="-1">
       <a class="brand" href="/">sleeve<span>.</span></a>
       <nav :aria-label="tr('Main navigation', 'Navigare principală', 'Navegación principal', 'Navigation principale')">
         <a
@@ -134,7 +137,8 @@ function move(e: PointerEvent) {
         /></a></template>
       </div>
     </header>
-    <PlanPicker v-if="section === 'pricing' && catalog" :catalog="catalog" />
+    <LegalDocument v-if="section === 'terms' || section === 'privacy'" :kind="section" :operator="operator" :contact="contact" />
+    <PlanPicker v-else-if="section === 'pricing' && catalog" :catalog="catalog" />
     <main v-else>
       <section class="hero" :key="page.id">
         <img
@@ -218,13 +222,7 @@ function move(e: PointerEvent) {
         </div>
       </section>
     </main>
-    <footer>
-      <a class="brand" href="/">sleeve<span>.</span></a
-      ><span>{{ tr('Independent by nature.', 'Independent prin natură.', 'Independiente por naturaleza.', 'Indépendant par nature.') }}</span
-      ><a :href="workspaceUrl ?? '/login'"
-        >{{ workspaceUrl ? workspaceLabel : tr('Artist access', 'Acces artiști', 'Acceso para artistas', 'Accès artistes') }} <ArrowUpRight :size="16" aria-hidden="true"
-      /></a>
-    </footer>
+    <SiteFooter :current="section" :workspace-url="workspaceUrl" :workspace-label="workspaceLabel" />
   </div>
 </template>
 <style scoped>
@@ -634,18 +632,6 @@ nav a[aria-current="page"] {
   font-weight: 800;
 }
 .tile h3 svg { flex: none; }
-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  flex-wrap: wrap;
-  padding: 35px clamp(22px, 6vw, 88px);
-  color: #b6c6df;
-}
-footer .brand {
-  color: white;
-}
 @media (prefers-reduced-motion: no-preference) {
   nav a[aria-current]::after {
     view-transition-name: market-cursor;
@@ -792,13 +778,7 @@ footer .brand {
   .cover-caption {
     padding: 10px;
   }
-  footer {
-    gap: 8px;
-  }
-  footer > span {
-    order: 3;
-    width: 100%;
-  }
+
 }
 @media (max-width: 640px) {
   .cards {
@@ -865,8 +845,8 @@ footer .brand {
   --ring:var(--deep-blue);
 }
 [data-theme="light"] .top { border-color:var(--border); }
-[data-theme="light"] .market :is(nav a,.access>a:not(.button),.copy p,.note,footer) {color:var(--muted-foreground)}
-[data-theme="light"] .market :is(.brand,.top a[aria-current],.top a:not(.button):hover,footer .brand) {color:var(--foreground)}
+[data-theme="light"] .market :is(nav a,.access>a:not(.button),.copy p,.note) {color:var(--muted-foreground)}
+[data-theme="light"] .market :is(.brand,.top a[aria-current],.top a:not(.button):hover) {color:var(--foreground)}
 [data-theme="light"] .market :is(.kicker,.hero h1 em,.note b,.brand span) {color:var(--deep-blue)}
 [data-theme="light"] .hero:before {
   background:linear-gradient(105deg,#f8fbff 8%,#f0f6ffed 42%,#c4deff50 100%),linear-gradient(transparent 65%,#f6f7fa);

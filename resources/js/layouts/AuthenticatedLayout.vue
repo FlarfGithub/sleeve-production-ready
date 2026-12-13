@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { onClickOutside, onKeyStroke } from '@vueuse/core';
 import { usePage } from '@inertiajs/vue3';
 import { tr } from '@/lib/i18n';
+import LegalLinks from '@/components/LegalLinks.vue';
 import LanguagePicker from '@/components/LanguagePicker.vue';
 import ThemeToggle from '@/components/ThemeToggle.vue';
 import { request, navigate } from '@/lib/session';
@@ -85,7 +86,7 @@ async function logout() {
           <div><a href="/">{{ tr('Public website', 'Site public', 'Sitio público', 'Site public') }}</a><a href="/account">{{ tr('Account settings', 'Setări cont', 'Ajustes de cuenta', 'Paramètres du compte') }}</a><button type="button" :disabled="signingOut" @click="logout">{{ tr('Sign out', 'Deconectare', 'Cerrar sesión', 'Déconnexion') }}</button></div>
         </details>
       </nav>
-      <div class="sleeve-footer-bottom"><span>© {{ new Date().getFullYear() }} Sleeve</span><span>Creat de Stan Eric Andrei și Stan David Alexandru</span></div>
+      <div class="sleeve-footer-bottom"><span>© {{ new Date().getFullYear() }} Sleeve</span><LegalLinks new-tab /><span>Creat de Stan Eric Andrei și Stan David Alexandru</span></div>
     </footer>
   </div>
 </template>
@@ -108,7 +109,7 @@ async function logout() {
 .sleeve-footer-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
 .sleeve-footer-links details{border-top:1px solid #426080;padding-top:12px}.sleeve-footer-links summary{font-weight:750;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 0}.sleeve-footer-links details[open] summary span{transform:rotate(180deg)}
 .sleeve-footer-links details>div{display:grid;gap:9px;padding:10px 0}.sleeve-footer-links a,.sleeve-footer-links button{color:#c4d6eb;text-align:left;font:inherit;font-size:13px;text-decoration:none;background:none;border:0;padding:4px 0;cursor:pointer}.sleeve-footer-links a:hover,.sleeve-footer-links button:hover{text-decoration:underline;color:white}
-.sleeve-footer-bottom{border-top:1px solid #426080;padding-top:20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#b9cee2;font-size:12px}
+.sleeve-footer-bottom{align-items:center;border-top:1px solid #426080;padding-top:20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#b9cee2;font-size:12px}
 .sleeve-shell-bar :is(a,summary,button):focus-visible,.sleeve-shell-footer :is(a,summary,button):focus-visible{outline:2px solid #9ed5ff;outline-offset:3px}
 @media(max-width:850px){.sleeve-shell-end{margin-left:auto}.sleeve-shell-nav{order:3;flex-basis:100%;flex-wrap:wrap}.sleeve-shell-menu{flex:none}.sleeve-footer-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.sleeve-shell-bar{gap:7px}.sleeve-shell-menu:last-child .sleeve-shell-options{left:auto;right:0}.sleeve-shell-nav{gap:1px;justify-content:space-between}.sleeve-shell-nav .sleeve-shell-menu>summary,.sleeve-shell-nav>a{font-size:12px;padding:7px 4px}.sleeve-shell-end{gap:6px}.sleeve-shell-nav>a,.sleeve-shell-menu>summary,.sleeve-account-link{padding:8px}.sleeve-footer-links{grid-template-columns:1fr}}

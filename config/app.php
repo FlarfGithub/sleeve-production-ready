@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'legal_operator' => env('SLEEVE_LEGAL_OPERATOR'),
+    'legal_contact' => env('SLEEVE_LEGAL_CONTACT'),
 
     /*
     |--------------------------------------------------------------------------
