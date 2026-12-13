@@ -17,6 +17,52 @@ class AlbumEngineTest extends TestCase
 
     private const ROOT = '/api/v1/albums';
 
+    public function test_approved_album_opens_one_private_release_without_copying_files(): void
+    {
+        $this->actingAs($owner = User::factory()->create());
+        $details = ['title'=>'Orbits', 'release_type'=>'single', 'release_date'=>'2029-06-01'];
+        $base = '/api/workspace/albums';
+        $id = $this->postJson($base, $details + ['artist'=>'Iris'])->assertCreated()->json('id');
+        $open = "/api/v1/releases/from-album/$id";
+        $this->postJson($open)->assertUnprocessable();
+        $this->postJson("$base/$id/cover", ['cover'=>UploadedFile::fake()->image('art.png', 400, 400)])->assertOk();
+        $this->postJson("$base/$id/tracks", $this->audio('Song'))->assertCreated();
+        $this->postJson("$base/$id/ready", ['rights_consent'=>true])->assertOk();
+        $this->actingAs(User::factory()->create())->postJson($open)->assertNotFound();
+        $release = $this->actingAs($owner)->postJson($open)->assertCreated()->json('id');
+        $this->postJson($open)->assertOk()->assertJsonPath('id', $release);
+        $this->getJson('/api/v1/releases')->assertJsonCount(1, 'releases')->assertJsonPath('releases.0.source_album_id', $id);
+        $this->assertDatabaseHas('releases', $details + ['id'=>$release, 'published'=>false]);
+        $this->getJson("/api/v1/releases/$release/assets")->assertJsonCount(0, 'assets');
+        $this->deleteJson("$base/$id")->assertNoContent();
+        $this->assertDatabaseHas('releases', ['id'=>$release, 'source_album_id'=>null]);
+    }
+
+    public function test_jackpot_source_removal_respects_owner_release_and_revision_history(): void
+    {
+        $this->actingAs($owner = User::factory()->create());
+        $new = fn () => $this->postJson('/api/v1/releases', ['title'=>'Echo','release_type'=>'ep'])->assertCreated()->json('id');
+        $release = $new();
+        $other = $new();
+        $base = "/api/v1/releases/$release/assets";
+        $upload = fn ($role, $size = 400) => $this->postJson($base, ['role'=>$role,'rights_consent'=>true,
+            'file'=>UploadedFile::fake()->image('image.png', $size, $size)])->assertCreated()->json('asset_id');
+        $cover = $upload('cover');
+        $this->deleteJson("$base/$cover")->assertConflict();
+        $id = $upload('mockup');
+        $this->deleteJson("/api/v1/releases/$other/assets/$id")->assertNotFound();
+        $this->actingAs(User::factory()->create())->deleteJson("$base/$id")->assertNotFound();
+        $this->actingAs($owner);
+        DB::table('jackpot_drafts')->insert(['release_id'=>$release,'settings'=>json_encode(['history'=>[
+            ['draft'=>[]], ['draft'=>['sequence'=>['shots'=>[['assetId'=>$id]]]]],
+        ]])]);
+        $this->deleteJson("$base/$id")->assertConflict();
+        $unused = $upload('mockup', 500);
+        $this->deleteJson("$base/$unused")->assertNoContent();
+        $this->assertDatabaseMissing('media_assets', ['id'=>$unused]);
+        $this->getJson("$base/$id/preview")->assertOk();
+    }
+
     public function test_failed_preview_does_not_leave_a_duplicate_draft_on_retry(): void
     {
         $this->actingAs($owner = User::factory()->create());

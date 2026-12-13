@@ -2,7 +2,7 @@
 import {computed,ref,watch,onBeforeUnmount,nextTick} from 'vue';
 import {Pause, Play, Volume2,VolumeX, SkipBack, ShieldCheck, Music2,Clapperboard, Captions, Image as ImageIcon} from '@lucide/vue';
 import {frameAt,palettes} from '@/lib/jackpotEditor';
-import {profiles,displayCaption,sampleLevels,shotAt,type Media,type StudioEdit,type Slot} from '@/lib/jackpotStudio';
+import {boundaries,startAt,profiles,displayCaption,sampleLevels,shotAt,type Media,type StudioEdit,type Slot} from '@/lib/jackpotStudio';
 import {tr} from '@/lib/i18n';
 const props=defineProps<{edit:StudioEdit;assets:Media[];base:string;beats:number[];bins:number[];busy:string;title:string}>();
 const variant=defineModel<'A'|'B'|'C'>('variant',{required:true});
@@ -14,8 +14,12 @@ const elapsed=ref(0),playing=ref(false),muted=ref(false),guides=ref('off');
 const audio=ref<HTMLAudioElement>(),intro=ref<HTMLAudioElement>(),movie=ref<HTMLVideoElement>();
 const issue=ref(''),waiting=ref(false);
 const src=(id:number)=>props.base+'/assets/'+id+'/preview';
-const slot=computed(()=>shotAt(elapsed.value,variant.value));
+const times=computed(()=>boundaries(seq.value.cuts));
+const columns=computed(()=>({gridTemplateColumns:times.value.slice(1).map((time,i)=>(time-times.value[i])+'fr').join(' ')}));
+const slot=computed(()=>shotAt(elapsed.value,variant.value,seq.value.cuts));
+const localTime=computed(()=>slot.value?elapsed.value-startAt(slot.value,seq.value.cuts):0);
 const shot=computed(()=>canvas.value?undefined:seq.value.shots.find(s=>s.slot===slot.value));
+const still=computed(()=>props.assets.find(a=>a.id===shot.value?.assetId&&['cover','mockup'].includes(a.role)));
 const introRole=computed(()=>props.assets.find(a=>a.id===seq.value.intro?.assetId)?.role);
 const motion=computed(()=>canvas.value?{scale:1+0.055*(1-Math.cos(2*Math.PI*Math.min(179,Math.floor(elapsed.value*30))/179))}:frameAt(elapsed.value,variant.value==='B'?'B':'A'));
 const caption=computed(()=>canvas.value?'':displayCaption(seq.value,elapsed.value*1000));
@@ -31,7 +35,7 @@ function videoError(){
  proxy.value=true;
 }
 watch(()=>seq.value.placement,p=>{guides.value=p&&['Reels','Shorts','TikTok'].includes(p)?p:'off'},{immediate:true});
-const offset=computed(()=>shot.value?shot.value.sourceInMs/1000+elapsed.value%3:0);
+const offset=computed(()=>shot.value?shot.value.sourceInMs/1000+localTime.value:0);
 const levels=computed(()=>sampleLevels(props.bins.slice(Math.floor(props.edit.cue*4),Math.floor(props.edit.cue*4)+60),114));
 let raf=0;
 function pause(){
@@ -49,10 +53,10 @@ function sync(el:HTMLMediaElement|undefined,time:number,force:boolean){
 }
 function layers(force=false){
   const voice=seq.value.intro,active=!canvas.value&&voice&&elapsed.value<3;
-  if(audio.value)audio.value.volume=active?(introRole.value==='early_demo'?0:.18):1;
+  if(audio.value)audio.value.volume=active?(introRole.value==='voice_note'?.18:0):1;
   if(active&&intro.value){intro.value.volume=voice.level/100;sync(intro.value,voice.sourceInMs/1000+elapsed.value,force)}
   else intro.value?.pause();
-  if(shot.value)sync(movie.value,proxy.value?elapsed.value%3:offset.value,force);
+  if(shot.value)sync(movie.value,proxy.value?localTime.value:offset.value,force);
 }
 function seek(t:number){
   elapsed.value=Math.min(canvas.value?6:15,Math.max(0,t));
@@ -99,7 +103,7 @@ function finishCaption(event:PointerEvent){
  if(moved)emit('move',index,event.type==='pointercancel'?start:seq.value.captions[index].startMs,true);
 }
 function pick(index:number){
- pause();seek(index*3);
+ pause();seek(times.value[index]);
  if(index===4)emit('select','end');else if(slot.value)emit('select',slot.value);
 }
 watch(canvas,()=>{pause();seek(0)});
@@ -120,16 +124,17 @@ defineExpose({seek,pause,toggle,elapsed});
       <strong v-if="canvas" class="safe">Spotify Canvas</strong><div v-else class="selector"><button v-for="name in (seq.batch?['A','B','C']:['A','B'])" :key="name" :aria-pressed="variant===name" :aria-label="'Preview '+name" @click="variant=name as 'A'|'B'|'C'">{{name}}</button></div>
       <label class="safe" v-if="profile.label==='9:16'"><ShieldCheck/><select v-model="guides" aria-label="Safe areas"><option value="off">{{tr('Guides','Ghidaje','Guías','Guides')}}</option><option>Reels</option><option>Shorts</option><option>TikTok</option></select></label>
     </div>
-    <div class="screen" :class="seq.profile" :style="{'--ratio':profile.size[0]/profile.size[1],background:shot?'#000':palettes[edit.palette]}" @click="toggle">
+    <div class="screen" :class="seq.profile" :style="{'--ratio':profile.size[0]/profile.size[1],background:shot&&!still?'#000':palettes[edit.palette]}" @click="toggle">
       <img v-if="edit.cover && !shot" :key="edit.cover" :src="src(edit.cover)" :alt="title" @error="fail" :style="{objectFit:!canvas&&edit.layout==='fill'?'cover':'contain',transform:'scale('+motion.scale*(canvas?.8:edit.zoom/100*(edit.layout==='inset'?.8:1))+')'}"/>
-      <video v-if="shot" ref="movie" :key="movieSrc" :src="movieSrc" muted playsinline preload="auto" @loadedmetadata="layers(true)" @error="videoError" :style="{objectFit:shot.fit,objectPosition:shot.focus+'% center'}"/>
+      <img v-if="still" :src="src(still.id)" alt="" :style="{objectFit:'contain',transform:'scale('+(motion.scale*.8)+')'}"/>
+      <video v-else-if="shot" ref="movie" :key="movieSrc" :src="movieSrc" muted playsinline preload="auto" @loadedmetadata="layers(true)" @error="videoError" :style="{objectFit:shot.fit,objectPosition:shot.focus+'% center'}"/>
       <div v-if="!edit.cover&&!shot" class="empty"><ImageIcon/>{{tr('Add artwork','Adaugă coperta','Añadir portada','Ajouter la pochette')}}</div>
       <div v-if="!canvas&&variant!=='A'&&elapsed<3" :class="['border-frame',{framed:variant==='C',footage:!!shot}]"></div>
       <div v-if="caption" :key="seq.style==='words'?'words':caption" :class="['subtitle',seq.style]" :style="{top:elapsed>=12?'70%':{top:'20%',middle:'50%',bottom:'70%'}[seq.position]}">{{caption}}</div>
       <div v-if="guides!=='off'" :class="['guide',guides]"><span>{{guides}} · ~</span></div>
       <div v-if="busy" class="shimmer"><Clapperboard/>{{busy}}</div>
     </div>
-    <div class="source" v-if="edit.cover">{{shot?'Video #'+shot.assetId+' · '+offset.toFixed(2)+'s':'Cover #'+edit.cover}}<br/>{{elapsed<3?'Hook '+variant:elapsed<12?'Shared':'Outro'}}</div>
+    <div class="source" v-if="edit.cover">{{still?still.role+' #'+still.id:shot?'Video #'+shot.assetId+' · '+offset.toFixed(2)+'s':'Cover #'+edit.cover}}<br/>{{elapsed<3?'Hook '+variant:elapsed<12?'Shared':'Outro'}}</div>
     <p v-if="issue" role="alert">{{issue}}</p>
     <audio v-if="edit.master" :key="edit.master" ref="audio" :src="src(edit.master)" :muted="muted||canvas" preload="metadata" @error="fail" @loadedmetadata="seek(elapsed)" @waiting="waiting=true" @playing="waiting=false"/>
     <audio v-if="!canvas&&seq.intro" :key="'i'+seq.intro.assetId" ref="intro" :src="src(seq.intro.assetId)" :muted="muted" preload="metadata" @error="fail"/>
@@ -144,10 +149,10 @@ defineExpose({seek,pause,toggle,elapsed});
   <input v-if="canvas" type="range" min="0" max="6" step=".01" aria-label="Canvas" :value="elapsed" @input="seek(($event.target as HTMLInputElement).valueAsNumber)"/>
   <div v-else class="timeline">
     <div class="row"><Clapperboard/><div class="tracks">
-      <i class="beat" v-for="ms in beats" :key="ms" :style="{left:ms/150+'%'}"></i><div class="scale"><span v-for="i in [0,3,6,9,12]" :key="i">{{i}}s</span></div>
+      <i class="beat" v-for="ms in beats" :key="ms" :style="{left:ms/150+'%'}"></i><div class="scale" :style="columns"><span v-for="i in times.slice(0,5)" :key="i">{{+i.toFixed(2)}}s</span></div>
       <input type="range" min="0" max="15" step=".01" aria-label="Scrub timeline" :value="elapsed" @input="seek(($event.target as HTMLInputElement).valueAsNumber)"/>
-      <div class="cuts"><button v-for="(label,i) in ['Hook '+variant,'01','02','03','Outro']" :key="i" :class="{pinned:seq.pins?.includes(shotAt(i*3,variant)!),active:Math.min(4,Math.floor(elapsed/3))===i}" @click="pick(i)"><span>{{label}}</span>
-      <small>{{seq.shots.some(s=>s.slot===shotAt(i*3,variant))?'Video':i===4?'CTA':'Art'}}</small></button></div>
+      <div class="cuts" :style="columns"><button v-for="(label,i) in ['Hook '+variant,'01','02','03','Outro']" :key="i" :class="{pinned:seq.pins?.includes(shotAt(times[i],variant,seq.cuts)!),active:elapsed>=times[i]&&(elapsed<times[i+1]||i===4)}" @click="pick(i)"><span>{{label}}</span>
+      <small>{{seq.shots.some(s=>s.slot===shotAt(times[i],variant,seq.cuts))?'#'+seq.shots.find(s=>s.slot===shotAt(times[i],variant,seq.cuts))?.assetId:i===4?'CTA':'Art'}}</small></button></div>
       <i class="head" :style="{left:elapsed/15*100+'%'}"></i>
     </div></div>
     <div class="row"><Captions/><div class="text-track"><button v-for="(cue,i) in seq.captions" :key="i" class="movable" :title="cue.text" @pointerdown="beginCaption($event,i)" @pointermove="shiftCaption" @pointerup="finishCaption" @pointercancel="finishCaption" @lostpointercapture="finishCaption" :style="{left:cue.startMs/150+'%',width:(cue.endMs-cue.startMs)/150+'%'}" @click="pause();seek(cue.startMs/1000);emit('caption',i)">{{cue.text}}</button><button v-if="seq.cta" style="left:80%;width:20%" @click="pick(4)">{{seq.cta}}</button></div></div>

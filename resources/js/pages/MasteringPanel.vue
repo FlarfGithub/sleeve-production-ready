@@ -7,7 +7,7 @@ type Source = { id: number; duration_ms: number | null };
 type Run = { id: number; source_asset_id: number; status: string; error_message: string | null };
 type Candidate = {
   id: number; run_id: number; source_asset_id: number; asset_id: number;
-  profile: 'reference' | 'warm' | 'clear';
+  profile: 'reference' | 'warm' | 'clear' | 'automatic';
   measurements: { input_lufs: number; output_lufs: number; output_true_peak_db: number; loudness_range_lu: number };
 };
 type Approval = { source_asset_id: number; candidate_id: number; asset_id: number; approved_at: string };
@@ -33,9 +33,10 @@ const candidates = computed(() =>
     .sort((a, b) => ['reference', 'warm', 'clear'].indexOf(a.profile) - ['reference', 'warm', 'clear'].indexOf(b.profile)),
 );
 const approval = computed(() => state.value.approvals.find(a => a.source_asset_id === chosen.value));
-const selected = computed(() => candidates.value.find(candidate => candidate.profile === profile.value));
+const automatic = computed(() => candidates.value.find(candidate => candidate.profile === 'automatic'));
+const selected = computed(() => automatic.value ?? candidates.value.find(candidate => candidate.profile === profile.value));
 const assetUrl = (candidate: Candidate) => `/api/v1/releases/${props.releaseId}/assets/${candidate.asset_id}/preview`;
-const label = (profile: string) => profile === 'reference'
+const label = (profile: string) => profile === 'automatic' ? 'Auto Master · Album Engine' : profile === 'reference'
     ? tr('Reference', 'Referință', 'Referencia', 'Référence')
   : profile === 'warm'
     ? tr('Warm · softer presence', 'Warm · prezență delicată', 'Cálido · presencia suave', 'Chaud · présence douce')
@@ -66,7 +67,7 @@ function restorePlayback(event: Event) {
 }
 
 async function load(): Promise<void> {
-  const id = props.releaseId, version = generation;
+  const id = props.releaseId, version = ++generation;
   try {
     const data = await request<State>(`/api/v1/releases/${id}/mastering`);
     if (version !== generation) return;
@@ -106,8 +107,9 @@ watch(() => props.releaseId, () => {
   chosen.value = sourceIds.value[0] ?? null;
   void load();
 });
-watch(sourceIds, ids => {
+watch(sourceIds, (ids, previous) => {
   if (!ids.includes(chosen.value ?? -1)) chosen.value = ids[0] ?? null;
+  if (ids.some(id => !previous.includes(id))) void load();
 });
 watch(chosen, () => {
   profile.value = 'reference';
@@ -121,7 +123,7 @@ onBeforeUnmount(() => { generation++; clearTimeout(timer); });
 <template>
   <section class="mastering card" id="release-mastering">
     <h2>Mastering</h2>
-    <p>{{ tr('Compare three private 24-bit WAVs at a target of −14 LUFS and a peak ceiling of −1 dBTP.', 'Compară trei WAV-uri private pe 24 de biți, cu țintă de −14 LUFS și plafon de vârf de −1 dBTP.', 'Compara tres WAV privados de 24 bits con un objetivo de −14 LUFS y un límite de pico de −1 dBTP.', 'Comparez trois WAV privés 24 bits avec une cible de −14 LUFS et un plafond de crête de −1 dBTP.') }}</p>
+    <p v-if="!automatic">{{ tr('Compare three private 24-bit WAVs at a target of −14 LUFS and a peak ceiling of −1 dBTP.', 'Compară trei WAV-uri private pe 24 de biți, cu țintă de −14 LUFS și plafon de vârf de −1 dBTP.', 'Compara tres WAV privados de 24 bits con un objetivo de −14 LUFS y un límite de pico de −1 dBTP.', 'Comparez trois WAV privés 24 bits avec une cible de −14 LUFS et un plafond de crête de −1 dBTP.') }}</p>
     <div class="controls">
       <label>{{ tr('Original audio', 'Audio original', 'Audio original', 'Audio original') }}
         <select v-model="chosen" :disabled="busy || disabled">
@@ -131,7 +133,7 @@ onBeforeUnmount(() => { generation++; clearTimeout(timer); });
           </option>
         </select>
       </label>
-      <button v-if="run?.status !== 'completed' || audioUnavailable" type="button" :disabled="busy || disabled || chosen === null || ['queued', 'running'].includes(run?.status ?? '')" @click="start">
+      <button v-if="!automatic && (run?.status !== 'completed' || audioUnavailable)" type="button" :disabled="busy || disabled || chosen === null || ['queued', 'running'].includes(run?.status ?? '')" @click="start">
         {{ run?.status === 'failed' || audioUnavailable ? tr('Retry mastering', 'Reia masteringul', 'Reintentar masterización', 'Relancer le mastering') : tr('Generate masters', 'Generează masterele', 'Generar másters', 'Générer les masters') }} ↗
       </button>
     </div>
@@ -143,7 +145,7 @@ onBeforeUnmount(() => { generation++; clearTimeout(timer); });
     <div v-if="error" role="alert" class="error">{{ error }}</div>
     <div v-if="run?.status === 'completed' && selected" class="audition">
       <div class="presets" role="group" :aria-label="tr('Compare masters', 'Compară masterele', 'Comparar másters', 'Comparer les masters')">
-        <button v-for="candidate in candidates" :key="candidate.id" type="button" :aria-pressed="profile === candidate.profile" @click="selectProfile(candidate)">
+        <button v-for="candidate in candidates" :key="candidate.id" type="button" :aria-pressed="selected.id === candidate.id" @click="selectProfile(candidate)">
           {{ label(candidate.profile) }}
           <span v-if="approval?.candidate_id === candidate.id">✓ {{ tr('Approved', 'Aprobat', 'Aprobado', 'Approuvé') }}</span>
         </button>

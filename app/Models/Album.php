@@ -61,7 +61,10 @@ class Album extends Model
             $issues['track_limit'] = 'Too many tracks for this release type.';
         }
         foreach ($this->tracks as $track) {
-            if (! $disk->exists($track->audio_path)) {
+            if (in_array($track->master_status, ['queued', 'running', 'failed'], true)) {
+                $issues['master.'.$track->id] = "Finish mastering or choose the original for track {$track->position}.";
+            }
+            if (! $track->audioPath() || ! $disk->exists($track->audioPath())) {
                 $issues['tracks.'.$track->id] = "Audio missing for track {$track->position}.";
             }
         }

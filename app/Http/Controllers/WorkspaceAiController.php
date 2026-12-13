@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Ai\MediaDuration;
 use App\Services\Ai\WorkspaceAi;
+use App\Services\MockSubscription;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Validator;
 
 final class WorkspaceAiController extends Controller
 {
-    public function __construct(private WorkspaceAi $ai) {}
+    public function __construct(private WorkspaceAi $ai, private MockSubscription $subscription) {}
 
     private function ensureScope(Request $request, string $id): void
     {
@@ -69,6 +70,7 @@ final class WorkspaceAiController extends Controller
         }
         $data = Validator::make($request->post() + $request->allFiles(), $rules)->validate();
         $durationMs = $action === 'transcribe' ? MediaDuration::check('audio', $data['audio']->getPathname(), 60) : null;
+        $this->subscription->reserve($request->user()->id, $action, $live);
         if (! $live) {
             return ['provider' => 'mock', 'status' => 'COMPLETED'];
         }

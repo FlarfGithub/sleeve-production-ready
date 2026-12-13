@@ -22,13 +22,14 @@ Verifică baza selectată și fă backup înainte de modificări. Pentru Postgre
 php artisan serve --host=127.0.0.1 --port=8000
 ```
 
-Pentru fișiere mari folosește în locul comenzii de mai sus `composer dev:media` pe portul 8010. În ambele cazuri, folosește aceeași origine pentru browser, `APP_URL` și `FRONTEND_URL`. Cu `QUEUE_CONNECTION=database`, pornește în alt terminal `php artisan queue:work --timeout=600`. Repornește workerul după schimbări de configurare.
+Pentru fișiere mari folosește în locul comenzii de mai sus `composer dev:media` pe portul 8010. În ambele cazuri, folosește aceeași origine pentru browser, `APP_URL` și `FRONTEND_URL`. Cu `QUEUE_CONNECTION=database`, pornește în alt terminal `php artisan queue:work --timeout=2400`. Repornește workerul după schimbări de configurare.
 
 ## 3. Ce deschizi
 
 | Scop | Adresă pe serverul Laravel |
 | --- | --- |
 | Site și cont web | `/`, `/register`, `/login`, `/workspace` |
+| [Abonamente simulate](docs/subscriptions.md), calculator AI și plată de test | `/pricing`, apoi `/workspace/subscription` |
 | Sleeve Tickets: glob 3D, săli și concerte publicate | `/tickets` |
 | Prezentare distribuție simulată | `/distribution`, apoi `/workspace/distribution` pentru utilizatorul conectat |
 | Evenimente gratuite | `/workspace/tickets` |

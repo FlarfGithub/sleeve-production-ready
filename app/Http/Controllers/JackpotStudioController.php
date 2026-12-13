@@ -33,15 +33,42 @@ final class JackpotStudioController extends Controller
         $snapshot = ApprovedReleaseInput::latest($releaseId,$this->artist($releaseId));
         return response()->json([
             'approved'=>$snapshot ? ['revision'=>$snapshot['number'],'master'=>$snapshot['assets']['master']['id'],'cover'=>$snapshot['assets']['cover']['id']] : null,
+            'event'=>StudioSequence::event($this->artist($releaseId)),
+            'products'=>DB::table('merch_products')->where('release_id',$releaseId)->where('artist_id',$this->artist($releaseId))
+                ->whereNotNull('mockup_url')->orderByDesc('id')->limit(12)->get(['id','product_type']),
             'inserts'=>$this->enabled('cover-draft'),
             'planner'=>$this->enabled('brief'),'speech'=>$this->enabled('transcribe'),
         ])->header('Cache-Control','private, no-store');
     }
 
-    public function requests(int $releaseId, StudioGeneration $generation)
+    public function mockup(Request $request, int $releaseId)
+    {
+        $input = $request->validate(['product'=>'required|integer:strict|min:1','consent'=>'required|accepted']);
+        $artist = $this->artist($releaseId);
+        $product = DB::table('merch_products')->where('release_id',$releaseId)->where('artist_id',$artist)->find($input['product']);
+        abort_unless($product && str_starts_with($product->mockup_url??'', "merch/$releaseId/"),404);
+        $disk = \Illuminate\Support\Facades\Storage::disk(config('media.disk'));
+        abort_unless($disk->exists($product->mockup_url),404);
+        $path = tempnam(sys_get_temp_dir(),'jp-product-');
+        try {
+            file_put_contents($path,$disk->get($product->mockup_url));
+            $upload = new \Illuminate\Http\UploadedFile($path,'preview.png',null,null,true);
+            $id=DB::transaction(function () use ($upload,$artist,$releaseId) {
+                DB::table('artists')->where('id',$artist)->lockForUpdate()->first();
+                return app(\App\Services\Media\AssetIngestService::class)->ingest($upload,$artist,$releaseId,'mockup',true,100)['asset_id'];
+            });
+            return ['id'=>$id];
+        } finally {
+            if (is_file($path)) unlink($path);
+        }
+    }
+
+    public function requests(Request $request, int $releaseId, StudioGeneration $generation)
     {
         return response()->json([
             'items'=>$generation->history($releaseId),
+            'credits'=>app(\App\Services\MockSubscription::class)->summary($request->user()->id),
+            'creditCosts'=>\App\Services\SubscriptionPlans::COST,
             'reserved'=>$generation->reserved($releaseId),
             'limit'=>StudioGeneration::LIMIT, 'cost'=>StudioGeneration::COST,
         ])->header('Cache-Control','private, no-store');
@@ -52,7 +79,10 @@ final class JackpotStudioController extends Controller
         $input = $request->validate([
             'operation'=>'required|in:ideas,insert',
             'version'=>'required|integer:strict|min:1',
-            'video'=>'sometimes|integer:strict|min:1|prohibited_if:operation,insert',
+            'video'=>'sometimes|integer:strict|min:1|prohibited_if:operation,insert|prohibits:videos',
+            'videos'=>'sometimes|array|list|min:1|max:4|prohibited_if:operation,insert',
+            'videos.*'=>'required|integer:strict|distinct:strict|min:1',
+            'shareLines'=>'sometimes|boolean:strict|prohibited_if:operation,insert',
             'frames'=>'sometimes|boolean:strict|prohibited_if:operation,insert',
             'consent'=>'required|accepted',
             'brief'=>'required_if:operation,insert|nullable|string|max:800',
@@ -62,10 +92,10 @@ final class JackpotStudioController extends Controller
         $type = $input['operation'];
         abort_unless($this->enabled($type==='ideas'?'brief':'cover-draft'),503);
         abort_unless($input['estimate']===StudioGeneration::COST[$type],409,'Check the current estimate.');
-        abort_if(!empty($input['frames']) && empty($input['video']),422);
+        abort_if(!empty($input['frames']) && empty($input['video']) && empty($input['videos']),422);
         $head = JackpotDraftController::revisions($releaseId)[0] ?? null;
         abort_unless($head && $head['version']===$input['version'],409,'Reload the latest draft.');
-        $receipt = $generation->create($releaseId,$this->artist($releaseId),$head['draft'],$input);
+        $receipt = $generation->create($releaseId,$this->artist($releaseId),$head['draft'],$input,$request->user()->id);
         return response()->json($receipt)->header('Cache-Control','private, no-store');
     }
 
@@ -126,12 +156,24 @@ final class JackpotStudioController extends Controller
             }
             if ($live) {
                 $data['sourceKey'] = [$releaseId, $master->sha256, $clip?->sha256];
-                $data = $this->planner->propose($artist,$data,$input);
+                $data = $this->planner->propose($artist,$data,$input,$request->user()->id);
             }
             return response()->json($data)->header('Cache-Control','private, no-store');
+        } catch (ValidationException $exception) {
+            throw $exception;
         } catch (\Throwable) {
             abort(502, $live ? 'No valid direction received.' : 'Media analysis unavailable.');
         }
+    }
+
+    public function focus(Request $request, int $releaseId)
+    {
+        $input = $request->validate(['asset'=>'required|integer|min:1','ms'=>'required|integer|between:0,3600000',
+            'profile'=>'required|in:'.implode(',',array_keys(StudioSequence::SIZES))]);
+        $clip = StudioSequence::asset($releaseId,$this->artist($releaseId),$input['asset'],StudioSequence::VIDEO);
+        abort_if($input['ms']+3000>$clip->duration_ms,422);
+        return response()->json($this->planner->focus($clip,(int)$input['ms'],$input['profile']))
+            ->header('Cache-Control','private, no-store');
     }
 
     public function beats(Request $request,int $releaseId)
@@ -142,6 +184,34 @@ final class JackpotStudioController extends Controller
         return response()->json($this->planner->beats($asset,(int)$input['ms']))->header('Cache-Control','private, no-store');
     }
 
+    public function lyricTiming(Request $request, int $releaseId)
+    {
+        abort_unless($this->enabled('transcribe'),503);
+        $input = $request->validate([
+            'version'=>'required|integer:strict|min:1','consent'=>'required|accepted',
+            'master'=>'required|integer:strict|min:1','ms'=>'required|integer:strict|between:0,3600000',
+        ]);
+        $head = JackpotDraftController::revisions($releaseId)[0] ?? null;
+        $draft = $head['draft'] ?? [];
+        abort_unless(($head['version'] ?? null)===$input['version']
+            && ($draft['asset_selections']['master']['id'] ?? null)===$input['master']
+            && ($draft['music_cues']['chorus_start_ms'] ?? null)===$input['ms']
+            && ($draft['sequence']['profile'] ?? '')!=='canvas',409,'Save and review the selected excerpt.');
+        $artist = $this->artist($releaseId);
+        $master = StudioSequence::asset($releaseId,$artist,$input['master'],['master','mastered']);
+        abort_if($input['ms']+15000>$master->duration_ms,422);
+        try {
+            $result = $this->planner->transcript($master,$input['ms'],$request->user()->id,12000);
+        } catch (ValidationException $exception) {
+            throw $exception;
+        } catch (\Throwable) {
+            abort(502,'No usable word timings. Use LRC or manual timing.');
+        }
+        abort_unless((JackpotDraftController::revisions($releaseId)[0]['version'] ?? null)===$input['version']
+            && StudioSequence::asset($releaseId,$artist,$master->id,[$master->role])->sha256===$master->sha256,409);
+        return response()->json($result)->header('Cache-Control','private, no-store');
+    }
+
     public function speech(Request $request, int $releaseId)
     {
         abort_unless($this->enabled('transcribe'),503);
@@ -149,7 +219,9 @@ final class JackpotStudioController extends Controller
         $asset = StudioSequence::asset($releaseId,$this->artist($releaseId),$data['assetId'],['voice_note']);
         if ($data['sourceInMs']+3000 > $asset->duration_ms) throw ValidationException::withMessages(['sourceInMs'=>'Insufficient audio.']);
         try {
-            return response()->json($this->planner->transcript($asset,$data['sourceInMs']))->header('Cache-Control','private, no-store');
+            return response()->json($this->planner->transcript($asset,$data['sourceInMs'],$request->user()->id))->header('Cache-Control','private, no-store');
+        } catch (ValidationException $exception) {
+            throw $exception;
         } catch (\Throwable) {
             abort(502,'No usable transcript.');
         }

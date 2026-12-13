@@ -48,6 +48,8 @@ return [
         'base_url' => env('FAL_BASE_URL', 'https://queue.fal.run'),
         'timeout' => 30,
         'editorial_model' => env('FAL_EDITORIAL_MODEL', 'google/gemini-3.5-flash-lite'),
+        'callback_origin' => env('FAL_CALLBACK_ORIGIN'),
+        'callback_user' => env('FAL_CALLBACK_USER_ID'),
         'demo_video_model' => 'fal-ai/kling-video/v3/standard/image-to-video',
     ],
 

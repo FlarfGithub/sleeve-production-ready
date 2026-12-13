@@ -21,7 +21,7 @@ final class FalGateway
         'demo-video' => 'fal-ai/kling-video/v3/standard/image-to-video',
     ];
 
-    public function submit(string $operation, array $input): array
+    public function submit(string $operation, array $input, ?string $callback = null): array
     {
         $endpoint = $this->endpoint($operation);
         $payload = $this->payload($operation, $input);
@@ -30,6 +30,9 @@ final class FalGateway
             return ['provider' => 'mock', 'operation' => $operation, 'requestId' => (string) Str::uuid(), 'status' => 'COMPLETED'];
         }
 
+        if ($operation === 'demo-video' && $callback !== null) {
+            $endpoint .= '?'.http_build_query(['fal_webhook'=>$callback], '', '&', PHP_QUERY_RFC3986);
+        }
         $response = $this->request('POST', $endpoint, $payload);
         $id = $response['request_id'] ?? '';
         if (! is_string($id) || ! Str::isUuid($id)) {

@@ -18,7 +18,7 @@ export const placements = ['Reels','TikTok','Shorts'] as const;
 export type Sequence = {
   shots:Shot[]; intro?:Intro; captions:CaptionCue[]; cta:string|null;
   style:'clean'|'pulse'|'type'|'words';position:'top'|'middle'|'bottom'; batch:boolean;revision?:number;
-  pins?:Slot[]; turns?:Turn[]; profile?:Profile;posterMs?:number;placement?:typeof placements[number]|'Feed'|'YouTube'|'Canvas'; copy?:string|null;burn?:boolean;
+  cuts?:[number,number];recipe?:number;eventId?:number;proof?:boolean;pins?:Slot[]; turns?:Turn[]; profile?:Profile;posterMs?:number;placement?:typeof placements[number]|'Feed'|'YouTube'|'Canvas'; copy?:string|null;burn?:boolean;
 };
 export type StudioEdit = Design & {cue:number;master:number;cover:number;sequence:Sequence};
 export type StudioDraft = Omit<JackpotDraft,'variant'> & {variant:'A'|'B'|'C';sequence?:Sequence};
@@ -34,9 +34,38 @@ export const slotTimes = {a:0,b:0,one:3,two:6,three:9} as const;
 export function defaultSequence():Sequence {
   return {shots:[],captions:[],cta:'Listen now',position:'bottom',style:'clean',batch:false};
 }
-export function shotAt(t:number,variant:'A'|'B'|'C'):Slot|undefined {
-  if (t<3) return variant==='C'?undefined:variant==='A'?'a':'b';
-  return slots[1+Math.floor(t/3)];
+export function boundaries(cuts?:Sequence['cuts']){
+ const [first,second]=cuts??[180,270];
+ return [0,3,first/30,second/30,12,15];
+}
+export function startAt(slot:Slot,cuts?:Sequence['cuts']){
+ return boundaries(cuts)[Math.max(0,slots.indexOf(slot)-1)];
+}
+export function requiredMs(slot:Slot,cuts?:Sequence['cuts']){
+ const times=boundaries(cuts);
+ const i=Math.max(0,slots.indexOf(slot)-1);
+ return Math.max(3000,Math.round(times[i+1]*1000)-Math.round(times[i]*1000));
+}
+export function shotAt(t:number,variant:'A'|'B'|'C',cuts?:Sequence['cuts']):Slot|undefined {
+ if(t<3)return variant==='C'?undefined:variant==='A'?'a':'b';
+ const times=boundaries(cuts);
+ return t<times[2]?'one':t<times[3]?'two':t<12?'three':undefined;
+}
+export function snapCuts(sequence:Sequence,beats:number[],media:Media[]):Sequence['cuts'] {
+ if(!beats.length||sequence.pins?.some(s=>slotTimes[s]>0))return;
+ const body=sequence.shots.filter(s=>slotTimes[s.slot]>0);
+ if(!body.length||body.some(s=>media.find(a=>a.id===s.assetId)?.role==='music_video'))return;
+ const frame=(target:number)=>{
+  const nearest=beats.map(ms=>Math.round(ms*.03)).sort((a,b)=>Math.abs(a-target)-Math.abs(b-target))[0];
+  return Math.abs(nearest-target)<=12?nearest:target;
+ };
+ const changed:[number,number]=[frame(180),frame(270)];
+ if(changed[0]===180&&changed[1]===270)return;
+ const fits=body.every(s=>{
+  const asset=media.find(a=>a.id===s.assetId);
+  return asset&&(asset.duration_ms===null||s.sourceInMs+requiredMs(s.slot,changed)<=asset.duration_ms);
+ });
+ return fits?changed:undefined;
 }
 export function withShot(seq:Sequence,slot:Slot,assetId:number,sourceInMs=0) {
   const shots=seq.shots.filter(s=>s.slot!==slot);
@@ -99,7 +128,7 @@ export function displayCaption(seq:Sequence,timeMs:number){
 export function respectPins(before:Sequence,next:Sequence):Sequence{
  const pins=before.pins??[];
  if(!pins.length)return next;
- return {...next,pins,shots:slots.flatMap(slot=>{
+ return {...next,pins,cuts:pins.some(s=>slotTimes[s]>0)?before.cuts:next.cuts,shots:slots.flatMap(slot=>{
    const source=pins.includes(slot)?before:next;
    return source.shots.filter(shot=>shot.slot===slot);
  })};
@@ -136,8 +165,17 @@ export function concepts(media:Media[],title:string):Concept[]{
    diaryShots(media).length?'montage':film?'video':voice||titleFits?'story':'framed'];
 }
 
+export function freshMontage(before:Sequence):Sequence{
+ const next:Sequence={...before,cuts:undefined,shots:[],intro:undefined,batch:false};
+ if(before.recipe){
+  Object.assign(next,defaultSequence(),{recipe:undefined,proof:undefined,eventId:undefined,copy:null,burn:true});
+ }
+ if(before.profile==='canvas')Object.assign(next,{profile:'vertical',placement:'Reels'});
+ return next;
+}
+
 export function automaticEdit(before:StudioEdit,kind:Concept,media:Media[],title:string,peak?:number):StudioEdit{
- const sequence:Sequence={...before.sequence,shots:[],intro:undefined,batch:false};
+ const sequence=freshMontage(before.sequence);
  const next:StudioEdit={...before,sequence,layout:'inset',zoom:100,palette:'ink'};
  if(kind==='voice_note'){
    const voice=media.find(m=>m.role==='voice_note'&&(m.duration_ms??0)>=3000);

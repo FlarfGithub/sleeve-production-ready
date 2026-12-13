@@ -4,6 +4,8 @@ import ThemeToggle from '@/components/ThemeToggle.vue';
 import LanguagePicker from '@/components/LanguagePicker.vue';
 import { computed, defineAsyncComponent, ref } from "vue";
 import type { Concert } from '@/lib/ticketWorld';
+import type { Catalog } from '@/lib/subscriptions';
+import PlanPicker from '@/components/PlanPicker.vue';
 import { ArrowUpRight } from "@lucide/vue";
 import AccountMenu from "../components/auth/AccountMenu.vue";
 const tokenEmailLink = /^#(verify-email|reset-password)\?/.test(
@@ -14,7 +16,7 @@ import coast from "../assets/coast.webp";
 import concert from "../assets/concert.webp";
 import actions from "../assets/actions.webp";
 const TicketWorld = defineAsyncComponent(() => import('@/components/TicketWorld.vue'));
-const props = defineProps<{ section: string; workspaceUrl: string | null; concerts?: Concert[] }>();
+const props = defineProps<{ section: string; workspaceUrl: string | null; concerts?: Concert[]; catalog?: Catalog }>();
 const workspaceLabel = computed(() => props.workspaceUrl === '/verify-email'
   ? tr('Verify email', 'Verifică emailul', 'Verificar correo', 'Vérifier l’e-mail')
   : tr('Open workspace', 'Deschide spațiul de lucru', 'Abrir espacio de trabajo', 'Ouvrir l’espace de travail'));
@@ -112,9 +114,10 @@ function move(e: PointerEvent) {
           v-for="p in pages"
           :key="p.id"
           :href="p.path"
-          :aria-current="page.id === p.id ? 'page' : undefined"
+          :aria-current="section === p.id ? 'page' : undefined"
           >{{ p.name }}</a
         >
+        <a href="/pricing" :aria-current="section === 'pricing' ? 'page' : undefined">{{ tr('Plans', 'Abonamente', 'Planes', 'Offres') }}</a>
       </nav>
       <div class="access">
         <LanguagePicker /><ThemeToggle />
@@ -126,6 +129,7 @@ function move(e: PointerEvent) {
       </div>
     </header>
     <TicketWorld v-if="page.id === 'tickets'" :concerts="concerts ?? []" />
+    <PlanPicker v-else-if="section === 'pricing' && catalog" :catalog="catalog" />
     <main v-else>
       <section class="hero" :key="page.id">
         <img
@@ -791,9 +795,9 @@ footer .brand {
     flex-wrap: wrap;
   }
   .top nav {
-    flex-wrap: wrap;
-    column-gap: 10px;
-    row-gap: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
   }
   .small {
     padding: 8px;

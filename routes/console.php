@@ -4,9 +4,25 @@ use App\Services\Ai\FalGateway;
 use App\Services\Ai\DemoAiVideo;
 use Illuminate\Support\Facades\DB;
 use App\Services\Shows;
+use App\Services\SubscriptionPlans;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Schema;
+
+Artisan::command('sleeve:plans', function () {
+    $euro = static fn (int $cents) => number_format($cents / 100, 2);
+    $rows = [];
+    foreach (SubscriptionPlans::PLANS as $name => $plan) {
+        $model = SubscriptionPlans::economics($name);
+        $rows[] = [
+            $name, $euro($plan['price']), $euro($model['fee']), $euro($plan['overhead']),
+            $euro($model['average']), $euro($plan['credits']), $euro($model['contribution']), $euro($model['atLimit']),
+            $plan['price'] ? round($model['atLimit'] * 100 / $plan['price'], 1).'%' : '-',
+        ];
+    }
+    $this->info('Monthly simulation per account in EUR, excluding VAT and fixed costs.');
+    $this->table(['Plan', 'Price', 'Fees', 'Other costs', 'AI avg', 'AI cap', 'Net avg', 'Net at cap', 'Margin at cap'], $rows);
+})->purpose('Estimate subscription contribution at expected and maximum AI usage');
 
 Artisan::command('sleeve:check-albums', function () {
     if (! Schema::hasColumn('albums', 'release_type')) {
@@ -15,10 +31,15 @@ Artisan::command('sleeve:check-albums', function () {
         return 1;
     }
 
-    $this->info('Album release types are available.');
+    if (! Schema::hasColumns('album_tracks', ['master_status', 'master_attempt', 'master_path', 'master_metrics', 'use_master'])) {
+        $this->error('Missing album mastering columns. Run php artisan migrate.');
+
+        return 1;
+    }
+    $this->info('Album release types and mastering are available.');
 
     return 0;
-})->purpose('Verify that Album Creator can store the selected release type');
+})->purpose('Verify Album Creator release types and mastering columns');
 
 Artisan::command('sleeve:shows-expire', function () {
     $this->info(Shows::expire().' proposed show(s) expired.');

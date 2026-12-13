@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch, watchEffect, onBeforeUnmount } from 'vue';
 import { ArrowUp, Sparkles, Pause } from '@lucide/vue';
-import { request } from '@/lib/session';
+import { AiCreditError, request } from '@/lib/session';
 import { downloadLayer, type CoverImage } from '@/lib/coverImage';
 import { pollCover } from '@/lib/coverGeneration';
 import { draw, preset, matchConcept, templateCatalog, type Design } from '@/lib/coverDesign';
@@ -134,9 +134,9 @@ async function generate() {
     job.value = response.requestId;
     templateId.value = response.templateId;
     if (options.value) options.value.coverStatus = response.status;
-  } catch {
+  } catch (cause) {
     phase.value = '';
-    error.value = 'Submission not confirmed. Reload to recover any queued request before trying again.';
+    error.value = cause instanceof AiCreditError ? cause.message : 'Submission not confirmed. Reload to recover any queued request before trying again.';
     return;
   }
   await follow();
@@ -239,7 +239,9 @@ async function follow(previous = false) {
         Match template locally
       </button>
     </div>
-    <small v-if="live">LIVE · {{ auto ? 'Gemini + fal' : 'fal' }} · Generation may incur charges.</small>
+    <small v-if="live">LIVE · {{ auto ? 'Gemini + fal' : 'fal' }} · Generation may incur charges.
+      <a href="/workspace/subscription" target="_blank" rel="noopener">AI credits</a>
+    </small>
     <p v-else-if="options">Local matching uses keywords. No prompt is sent or photo generated.</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p role="status" :class="{ 'sr-only': !message }">{{ phase || message }}</p>

@@ -35,7 +35,7 @@ final class AlbumTrackImportController
 
             $disk = Storage::disk('local');
             $files = [];
-            foreach (['master' => $track->audio_path, 'cover' => $album->cover_path] as $role => $path) {
+            foreach (['master' => $track->audioPath(), 'cover' => $album->cover_path] as $role => $path) {
                 // Album paths are private server-side records, never client-supplied file names.
                 if (!$disk->fileExists($path)) {
                     throw ValidationException::withMessages(['track_id' => 'The album audio or artwork is unavailable. Reupload it before importing.']);
@@ -51,12 +51,20 @@ final class AlbumTrackImportController
 
             $ids = $created = [];
             try {
+                if ($track->use_master) {
+                    // Keep the two release roles independent, using identical approved audio.
+                    $files['mastered'] = $files['master'];
+                }
                 foreach ($files as $role => $file) {
                     $asset = $ingest->ingest($file, $artist->id, $releaseId, $role, true, artistAssetLimit: 100);
                     if (!$asset['existed']) {
                         $created[] = $asset['object_key'];
                     }
                     $ids[$role.'_id'] = $asset['asset_id'];
+                }
+                if ($track->use_master) {
+                    $this->registerMaster($releaseId, $ids['master_id'], $ids['mastered_id'], $track->master_metrics);
+                    unset($ids['mastered_id']);
                 }
             } catch (\Throwable $error) {
                 // Clean up new copies before releasing the artist lock. Never remove a reused asset.
@@ -93,5 +101,19 @@ final class AlbumTrackImportController
 
             return $ids + ['draft_version' => (int) $release->draft_version + ($existing ? 0 : 1)];
         });
+    }
+
+    private function registerMaster(int $releaseId, int $source, int $asset, array $metrics): void
+    {
+        $identity = ['release_id' => $releaseId, 'source_asset_id' => $source];
+        if (DB::table('mastering_candidates')->where($identity)->where('profile', 'automatic')->exists()) {
+            return;
+        }
+        $record = $identity + ['created_at' => now(), 'updated_at' => now()];
+        $run = DB::table('mastering_runs')->insertGetId($record + ['status' => 'completed']);
+        DB::table('mastering_candidates')->insert($record + [
+            'run_id' => $run, 'asset_id' => $asset, 'profile' => 'automatic',
+            'measurements' => json_encode($metrics, JSON_THROW_ON_ERROR),
+        ]);
     }
 }

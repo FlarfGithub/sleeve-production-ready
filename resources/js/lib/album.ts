@@ -8,7 +8,12 @@ export const formats = {
 export type ReleaseType = keyof typeof formats;
 export type Details = { title: string; artist: string; release_date: string | null; release_type: ReleaseType };
 export type Summary = Details & { id: number; status: "draft" | "ready" };
-export type Track = { id: number; position: number; title: string; duration_ms: number };
+export type Track = {
+  id: number; position: number; title: string; duration_ms: number;
+  master_status?: "off" | "queued" | "running" | "completed" | "failed";
+  use_master?: boolean;
+  master_metrics?: { input_lufs: number; output_lufs: number; output_true_peak_db: number } | null;
+};
 export type Album = Summary & {
   tracks: Track[];
   has_cover: boolean;
@@ -77,8 +82,8 @@ function uploadId() {
   return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
 }
 
-export function uploadBatch(files: File[]) {
-  const pending = files.map(file => ({ file, id: uploadId() }));
+export function uploadBatch(files: File[], autoMaster = false) {
+  const pending = files.map(file => ({ file, id: uploadId(), autoMaster }));
   return {
     pending,
     async run(save: (item: (typeof pending)[number]) => Promise<void>) {

@@ -7,6 +7,8 @@ test('web auth can resume a local signed verification link, never an external re
   const signature = 'b'.repeat(64);
   const path = `/verify-email/12/${hash}?expires=1900000000&signature=${signature}`;
   assert.equal(canNavigate(path), true);
+  assert.equal(canNavigate('/workspace/subscription'), true);
+  assert.equal(canNavigate('/workspace/subscription?next=//outside.example'), false);
   for (const bad of [`https://outside.example${path}`, `//outside.example${path}`, `/verify-email/12/${hash}`, `/workspace?next=//outside.example`, `/events/${'a'.repeat(32)}?via=bad`, `/events/${'a'.repeat(32)}?via=${'b'.repeat(32)}&next=//outside.example`]) {
     assert.equal(canNavigate(bad), false);
   }

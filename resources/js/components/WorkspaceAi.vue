@@ -60,6 +60,9 @@ function downloadCaptions() {
       <RefreshCw :size="16" /> {{ tr('Reload AI tools', 'Reîncarcă instrumentele AI', 'Recargar herramientas de IA', 'Recharger les outils IA') }}
     </button>
     <div v-if="ai" class="tools">
+      <a href="/workspace/subscription" target="_blank" rel="noopener">
+        {{ tr('AI credits and usage', 'Credite și consum AI', 'Créditos y consumo IA', 'Crédits et utilisation IA') }} <ArrowUpRight :size="15" />
+      </a>
       <div class="choices">
         <button v-for="(label, key) in labels" :key="key" type="button" :aria-pressed="ai.action === key"
           :disabled="ai.busy" @click="ai.action = key">
@@ -102,7 +105,8 @@ function downloadCaptions() {
               : tr('Test locally', 'Testează local', 'Probar localmente', 'Tester localement') }}
           </button>
         </template>
-        <p v-if="ai.failed" role="alert">{{ ai.live
+        <p v-if="ai.creditError" role="alert">{{ ai.creditError }}</p>
+        <p v-else-if="ai.failed" role="alert">{{ ai.live
           ? tr('No result. Check the input and provider history before trying again.', 'Fără rezultat. Verifică datele și istoricul furnizorului înainte de a reîncerca.', 'Sin resultado. Revisa los datos y el historial del proveedor antes de reintentar.', 'Aucun résultat. Vérifiez les données et l’historique du fournisseur avant de réessayer.')
           : tr('Check your input and session.', 'Verifică datele și sesiunea.', 'Revisa los datos y la sesión.', 'Vérifiez les données et la session.') }}</p>
         <div v-else-if="ai.result">

@@ -17,6 +17,34 @@ export function parseLyrics(source:string,offset:number,beats:number[]):Lyric[]{
   return {ms,text};
  }).sort((a,b)=>a.ms-b.ms);
 }
+// Match the artist's lines in order. ASR supplies time references only.
+export function alignLyrics(source:string,words:CaptionCue[]):CaptionCue[] {
+ const normalize=(text:string)=>text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)??[];
+ const lines=parseLyrics(source,0,[]);
+ if(lines.length>16)throw Error('Line count');
+ const expected=lines.flatMap((line,i)=>normalize(line.text).map(word=>({word,i})));
+ const heard=words.filter(w=>Number.isFinite(w.startMs)&&w.startMs>=0&&w.startMs<w.endMs&&w.endMs<=12000)
+  .slice(0,120).flatMap(w=>normalize(w.text).map(word=>({...w,word}))).slice(0,240);
+ const scores=Array.from({length:expected.length+1},()=>new Uint16Array(heard.length+1));
+ for(let i=expected.length-1;i>=0;i--)for(let j=heard.length-1;j>=0;j--){
+  scores[i][j]=expected[i].word===heard[j].word?1+scores[i+1][j+1]:Math.max(scores[i+1][j],scores[i][j+1]);
+ }
+ const hits=lines.map(()=>[] as CaptionCue[]);
+ for(let i=0,j=0;i<expected.length&&j<heard.length;){
+  if(expected[i].word===heard[j].word)hits[expected[i++].i].push(heard[j++]);
+  else if(scores[i+1][j]>scores[i][j+1])i++;
+  else j++;
+ }
+ return lines.map((line,i)=>{
+  const matches=hits[i];
+  if(!matches.length||matches.length*3<normalize(line.text).length*2)throw Error('Uncertain alignment');
+  const startMs=Math.round(matches[0].startMs);
+  const endMs=Math.min(12000,Math.round(hits[i+1]?.[0]?.startMs??matches.at(-1)!.endMs+350));
+  if(endMs-startMs<200||endMs<Math.round(matches.at(-1)!.startMs))throw Error('Uncertain timing');
+  return {text:line.text,startMs,endMs};
+ });
+}
+
 export function lyricsAt(source:Lyric[],offset:number):CaptionCue[]{
  const cues=source.flatMap(({ms,text},index)=>{
   const startMs=Math.max(0,ms-offset);

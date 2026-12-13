@@ -2,6 +2,10 @@
 
 ## Verified web workspace
 
+Approved albums appear in **Your releases** in the workspace. **Open release in Studio** and the dashboard entry both open the same private release draft. The first open copies the title, format and date and links the draft by album ID. Later opens preserve edits in Studio. Select a track and confirm rights to import private media copies. Deleting the source album removes the link and keeps the release and its imported files.
+
+**Jackpot → Source library** accepts multiple files of one type per upload. The editor updates its available ideas from the current release. Unused supplementary files can be previewed and deleted. Saved Jackpot versions and rendered timelines protect their sources. Mastering, distribution and Hub publication remain separate actions.
+
 Open `/workspace/albums` with a verified web session. `/api/workspace/albums` uses the same controller and actions as the Sanctum API below, but requires web authentication, verification and CSRF on mutations. Both use private account storage, not IndexedDB. The standalone editor still uses its own token client.
 
 In `/workspace/albums`, drag the handle to a different track or use the arrow buttons to save the new order. An interrupted audio batch keeps the first unconfirmed file and the remaining files in memory. **Retry** resends whole files with their original upload IDs. Canceling the queue or leaving the page discards these pending files, not the tracks already saved. This is not a resumable byte stream. Use a new ID for every different file.
@@ -12,7 +16,17 @@ From a selected release in `/workspace`, choose **Import from Album Engine**. `P
 
 ## Artwork in the connected workspace
 
-In a draft, **Upload** records private approval. With **Create with Sleeve** visible, Upload renders and saves the current design first if the album has no cover or the design has changed. A failed export or save stops approval. In file upload mode, only the saved artwork counts. Mastering belongs to the separate release workflow after explicit import.
+In a draft, **Upload** records private approval. With **Create with Sleeve** visible, Upload renders and saves the current design first if the album has no cover or the design has changed. A failed export or save stops approval. In file upload mode, only the saved artwork counts.
+
+### Automatic mastering
+
+Enable **Automatically master songs** before selecting files in the connected editor. The switch starts off when opening an album. Each new track in that batch queues a private render after commit. Retries keep the original choice and upload ID. The multipart flag is `auto_master=1` and the binary PUT header is `X-Auto-Master: 1`.
+
+The worker measures the stereo signal, aims for −14 LUFS with a ceiling of −1 dBTP, limits gain on very quiet material and only engages a 4× oversampled limiter when needed. Dynamic mixes can finish quieter. It checks the rendered 24-bit stereo 48 kHz WAV for peak level and duration. Silence or a failed render keeps the original available. Use a database queue with a running worker and a retry interval above the 2400-second job timeout.
+
+Compare Original and Master at the same playback position. Optional loudness matching affects playback only. A completed master is selected by default. Switching the saved version resets private approval. The audio and waveform endpoints use that selection by default and accept `?version=original` or `?version=master`. Send `action` to `POST /{album}/tracks/{track}/mastering` to select `master`, choose `original` (also cancels pending work), or `retry` a failure. Approval waits for completion or an explicit choice of original.
+
+Explicit Studio import copies the selected audio. A selected automatic WAV, including one rendered from FLAC, becomes an existing Studio candidate for separate approval without another render. The 100 MiB release limit applies to the rendered WAV. For original audio the existing Studio presets remain available.
 
 Save the album details first. **Upload cover** keeps a finished JPG or PNG as supplied. **Create with Sleeve** opens the layered canvas. Saving an edited design replaces the private cover and resets approval. Neither path publishes anything.
 

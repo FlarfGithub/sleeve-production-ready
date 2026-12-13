@@ -11,10 +11,13 @@ import HubPanel from './HubPanel.vue';
 import ReleaseOverview from './ReleaseOverview.vue';
 import JackpotEditor from './JackpotEditor.vue';
 import AlbumImport from './AlbumImport.vue';
+import JackpotMaterials from '@/components/JackpotMaterials.vue';
+import type { Summary } from '@/lib/album';
 import MasteringPanel from './MasteringPanel.vue';
 import type { RenderProject as Project } from '../lib/jackpotStudio';
 import type { Distribution } from '../lib/distribution';
 type Release = {
+  source_album_id: number | null;
   id: number;
   title: string;
   release_type: string;
@@ -200,8 +203,23 @@ async function perform(fn: () => Promise<void>) {
     busy.value = false;
   }
 }
+const approvedAlbums = ref<Summary[]>([]);
+const unlinked = computed(() => approvedAlbums.value.filter(album =>
+  !releases.value.some(item => item.source_album_id === album.id)));
 async function loadReleases() {
   releases.value = (await request<{ releases: Release[] }>('/api/v1/releases')).releases;
+}
+function openAlbum(album: Summary) {
+  if (!canLeaveDraft()) return;
+  return perform(async () => {
+    const result = await request<{ id: number }>(`/api/v1/releases/from-album/${album.id}`, 'POST');
+    await loadReleases();
+    const item = releases.value.find(row => row.id === result.id);
+    if (!item) return;
+    await select(item, true, true);
+    await nextTick();
+    document.getElementById('release-import')?.scrollIntoView({ block: 'center' });
+  });
 }
 async function refreshAssets(id: number, version: number) {
   const result = await request<{ assets: Asset[] }>(`/api/v1/releases/${id}/assets`);
@@ -241,8 +259,8 @@ function writeSelection(id: number, push: boolean) {
   if (push) history.pushState(history.state, '', url);
   else history.replaceState(history.state, '', url);
 }
-async function select(item: Release, push = false) {
-  if (release.value?.id !== item.id && !canLeaveDraft()) return;
+async function select(item: Release, push = false, confirmed = false) {
+  if (!confirmed && release.value?.id !== item.id && !canLeaveDraft()) return;
   if (push) selectionNotice.value = false;
   writeSelection(item.id, push);
   clearTimeout(timer);
@@ -384,6 +402,7 @@ onMounted(async () => {
     await loadReleases();
     const item = requestedRelease();
     if (item) await select(item);
+    approvedAlbums.value = (await request<{ data: Summary[] }>('/api/workspace/albums')).data.filter(a => a.status === 'ready');
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Unable to load workspace.';
   } finally {
@@ -417,7 +436,7 @@ onBeforeUnmount(() => {
           <AudioLines :size="18" aria-hidden="true" />
           Release Studio
         </a>
-        <a class="rail-link" href="#release-jackpot">
+        <a class="rail-link" href="#release-materials">
           <Clapperboard :size="18" aria-hidden="true" />
           Jackpot
         </a>
@@ -436,7 +455,8 @@ onBeforeUnmount(() => {
       }}</a>
       <a class="rail-link" href="/workspace/tickets"
         >◈ &nbsp; {{ tr('Tickets', 'Bilete', 'Entradas', 'Billets') }}</a
-      ><a class="rail-link" href="/account"
+      ><a class="rail-link" href="/workspace/subscription">{{ tr('Subscription', 'Abonament', 'Suscripción', 'Abonnement') }}</a>
+      <a class="rail-link" href="/account"
         >◎ &nbsp;
         {{
           tr('Account security', 'Securitatea contului', 'Seguridad de la cuenta', 'Sécurité du compte')
@@ -564,7 +584,14 @@ onBeforeUnmount(() => {
             }}</small>
           </form>
           <div class="release-list">
-            <p v-if="!releases.length">
+            <button v-for="a in unlinked" :key="'approved-' + a.id" type="button" class="release approved-release"
+              :disabled="busy" @click="openAlbum(a)">
+              <img :src="`/api/workspace/albums/${a.id}/cover`" alt="" loading="lazy" />
+              <span><b>{{ a.title }}</b><small>{{ releaseTypes[a.release_type] }} · {{ tr('Approved', 'Aprobat', 'Aprobado', 'Approuvé') }}</small>
+                <small>{{ a.artist }} · {{ a.release_date }}</small></span>
+              <Clapperboard :size="17" />
+            </button>
+            <p v-if="!releases.length && !unlinked.length">
               {{
                 tr(
                   'Your first release starts here.',
@@ -582,11 +609,13 @@ onBeforeUnmount(() => {
               :disabled="busy"
               @click="perform(() => select(r, true))"
             >
-              <span class="disc">◎</span
+              <img v-if="r.source_album_id && approvedAlbums.some(a => a.id === r.source_album_id)" :src="`/api/workspace/albums/${r.source_album_id}/cover`" alt="" loading="lazy" />
+              <span v-else class="disc">◎</span
               ><span
                 ><b>{{ r.title }}</b
                 ><small
                   >{{ releaseTypes[r.release_type] ?? r.release_type }} ·
+                  <template v-if="r.source_album_id && approvedAlbums.some(a => a.id === r.source_album_id)">{{ tr('Approved privately','Aprobat privat','Aprobado en privado','Approuvé en privé') }} · </template>
                   {{
                     r.distribution.status === 'distributed'
                       ? tr('Live (demo)', 'Live (demo)', 'En vivo (demo)', 'En ligne (démo)')
@@ -594,7 +623,8 @@ onBeforeUnmount(() => {
                         ? tr('Needs correction', 'Necesită corecție', 'Requiere corrección', 'Correction requise')
                         : r.distribution.status === 'queued'
                           ? tr('In distribution (demo)', 'În distribuție (demo)', 'En distribución (demo)', 'En distribution (démo)')
-                          : tr('Draft', 'Ciornă', 'Borrador', 'Brouillon')
+                          : r.source_album_id ? tr('Distribution draft','Distribuție în ciornă','Distribución en borrador','Distribution en brouillon')
+                            : tr('Draft', 'Ciornă', 'Borrador', 'Brouillon')
                   }}</small
                 ></span
               ><span>↗</span>
@@ -603,6 +633,9 @@ onBeforeUnmount(() => {
         </section>
         <div class="content" v-if="release">
           <ReleaseReadiness :release-id="release.id" :refresh-key="readinessRevision" />
+          <AlbumImport v-if="release.source_album_id" id="release-import" class="card"
+            :key="'linked-' + release.id" :source-id="release.source_album_id" :release-id="release.id"
+            :disabled="busy" @imported="imported" />
           <section class="card draft-editor" aria-labelledby="draft-editor-title">
             <div class="eyebrow">{{ tr('RELEASE DRAFT', 'CIORNA LANSĂRII', 'BORRADOR', 'BROUILLON') }}</div>
             <h2 id="draft-editor-title">{{ tr('Edit release details', 'Editează detaliile lansării', 'Editar lanzamiento', 'Modifier la sortie') }}</h2>
@@ -676,6 +709,7 @@ onBeforeUnmount(() => {
                       )
                     }}
                   </option>
+                  <option value="stem">Stem · MP3 / WAV</option><option value="instrumental">Instrumental · MP3 / WAV</option>
                   <option value="voice_note">Voice note · MP3 / WAV</option>
                   <option value="early_demo">Early demo · MP3 / WAV</option>
                   <option value="music_video">Music video · MP4 / MOV</option>
@@ -687,7 +721,7 @@ onBeforeUnmount(() => {
                 }}<input
                   ref="fileInput"
                   type="file"
-                  :accept="['master','voice_note','early_demo'].includes(role) ? 'audio/mpeg,audio/wav,.wav,.mp3' : role !== 'cover' ? 'video/mp4,video/quicktime,.mp4,.mov' : 'image/png,image/jpeg'"
+                  :accept="['master','voice_note','early_demo','stem','instrumental'].includes(role) ? 'audio/mpeg,audio/wav,.wav,.mp3' : role !== 'cover' ? 'video/mp4,video/quicktime,.mp4,.mov' : 'image/png,image/jpeg'"
                   :disabled="busy"
                   @change="chooseFile"
                   required /></label
@@ -711,6 +745,7 @@ onBeforeUnmount(() => {
                 : tr('Existing private asset is available.', 'Fișierul privat existent este disponibil.', 'El archivo privado existente está disponible.', 'Le fichier privé existant est disponible.') }}</p>
             </form>
             <AlbumImport
+              v-if="!release.source_album_id"
               :request-error="requestError"
               :key="'album-' + release.id"
               :release-id="release.id"
@@ -718,7 +753,7 @@ onBeforeUnmount(() => {
               @imported="imported"
             />
             <div class="assets">
-              <div v-for="a in assets" :key="a.id">
+              <div v-for="a in assets.filter(a => ['master','mastered','cover'].includes(a.role))" :key="a.id">
                 <b>{{ assetRoles[a.role] ?? a.role }}</b><span
                   >{{ a.mime_type }} · #{{ a.id
                   }}<template v-if="a.duration_ms"> · {{ Math.round(a.duration_ms / 1000) }}s</template></span
@@ -730,6 +765,14 @@ onBeforeUnmount(() => {
           <MasteringPanel :key="'mastering-' + release.id" :release-id="release.id" :sources="originalMasters" :disabled="busy" @approved="masterApproved" />
           <WorkspaceAi :key="'ai-' + release.id" :release-id="release.id" />
         </div>
+        <section v-else-if="unlinked.length" class="card empty">
+          <img class="approved-art" :src="`/api/workspace/albums/${unlinked[0].id}/cover`" alt="" />
+          <h2>{{ unlinked[0].title }}</h2>
+          <p>{{ unlinked[0].artist }} · {{ releaseTypes[unlinked[0].release_type] }} · {{ unlinked[0].release_date }}</p>
+          <button type="button" :disabled="busy" @click="openAlbum(unlinked[0])">
+            <Clapperboard :size="17" /> {{ tr('Open in Studio', 'Deschide în Studio', 'Abrir en Studio', 'Ouvrir dans Studio') }}
+          </button>
+        </section>
         <section v-else class="card empty">
           <div class="disc big">◎</div>
           <h2>
@@ -754,6 +797,9 @@ onBeforeUnmount(() => {
           </p>
         </section>
         <div v-if="release" class="promotion">
+          <JackpotMaterials :key="'materials-' + release.id" :release-id="release.id" :title="release.title"
+            :assets="assets" :max-bytes="uploadMaxBytes" :disabled="busy" :editing="!!jackpot?.isDirty()"
+            :refresh="() => refreshAssets(release!.id, epoch)" />
           <JackpotEditor ref="jackpot" id="release-jackpot" :key="'jackpot-'+release.id"
             :release-id="release.id" :title="release.title" :master-id="master" :cover-id="cover"
             :assets="assets" @refresh-assets="refreshAssets(release.id,epoch)" :projects="projects" :disabled="busy" :rendering="rendering" :refresh="refreshRenders" />
@@ -999,6 +1045,12 @@ button:disabled {
   background: var(--ice-blue);
   border-color: var(--light-blue);
 }
+.release img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; flex: none }
+.approved-release small:first-of-type { color: var(--success) }
+.approved-art { display:block; width:min(220px,100%); aspect-ratio:1; margin:0 auto 18px; border-radius:8px }
+.empty h2 { overflow-wrap:anywhere }
+.empty button { display:inline-flex; gap:8px; align-items:center }
+#release-import { scroll-margin: 24px }
 .release span:nth-child(2) {
   flex: 1;
   min-width: 0;

@@ -16,6 +16,8 @@ use App\Http\Controllers\JobController;
 use App\Http\Controllers\HubController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\ShowController;
+use App\Http\Controllers\SubscriptionController;
+use App\Services\SubscriptionPlans;
 use App\Http\Controllers\ArtistSiteController;
 use App\Http\Controllers\AttributionController;
 use App\Http\Middleware\OwnsWorkspaceResource;
@@ -35,6 +37,7 @@ Route::get('/studio', fn () => $marketing('studio'));
 Route::get('/jackpot', fn () => $marketing('jackpot'));
 Route::get('/tickets', fn (TicketAtlas $atlas) => $marketing('tickets', ['concerts' => $atlas->concerts()]));
 Route::get('/distribution', fn () => $marketing('distribution'));
+Route::get('/pricing', fn () => $marketing('pricing', ['catalog' => SubscriptionPlans::catalog()]));
 Route::get('/hub/{token}', [HubController::class, 'page'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1,hub-page:');
 Route::get('/hub/{token}/preview', [HubController::class, 'preview'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:120,1,hub-preview:');
 Route::get('/r/{token}', [AttributionController::class, 'visit'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1,campaign-visit:');
@@ -94,6 +97,9 @@ Route::middleware('auth')->group(function () use ($authPage) {
 });
 
 Route::middleware(['auth', 'verified'])->group(function () use ($authPage) {
+    Route::get('/workspace/subscription', [SubscriptionController::class, 'page']);
+    Route::post('/api/workspace/subscription/checkout', [SubscriptionController::class, 'checkout'])
+        ->middleware('throttle:12,1,mock-checkout:');
     Route::get('/workspace/tickets', fn () => Inertia::render('TicketsWorkspace'));
     Route::get('/workspace/shows', fn () => Inertia::render('ShowsWorkspace'));
     Route::get('/workspace/site', fn () => Inertia::render('SiteBuilder'));
@@ -145,6 +151,8 @@ Route::middleware(['auth', 'verified'])->group(function () use ($authPage) {
         Route::post('/artist/site', [ArtistSiteController::class, 'update']);
         Route::post('/artist/site/publish', [ArtistSiteController::class, 'publish']);
         Route::get('/releases', [WorkspaceController::class, 'index']);
+        Route::post('/releases/from-album/{album}', [WorkspaceController::class, 'fromAlbum'])
+            ->whereNumber('album')->middleware('throttle:30,10,album-release:');
         Route::post('/releases', [WorkspaceController::class, 'create'])->middleware('throttle:10,10,release-create:');
         Route::middleware(OwnsWorkspaceResource::class)->group(function () {
             Route::patch('/releases/{releaseId}', [WorkspaceController::class, 'update'])->whereNumber('releaseId');
@@ -167,6 +175,8 @@ Route::middleware(['auth', 'verified'])->group(function () use ($authPage) {
             Route::delete('/releases/{releaseId}/hub', [HubController::class, 'unpublish'])->whereNumber('releaseId');
             Route::post('/releases/{releaseId}/campaign-links', [AttributionController::class, 'createLink'])->whereNumber('releaseId')->middleware('throttle:20,10,campaign-create:');
             Route::get('/releases/{releaseId}/assets', [AssetController::class, 'index'])->whereNumber('releaseId');
+            Route::delete('/releases/{releaseId}/assets/{assetId}', \App\Http\Controllers\RemoveJackpotAssetController::class)
+                ->whereNumber(['releaseId', 'assetId']);
             Route::get('/releases/{releaseId}/assets/{assetId}/preview', [JackpotController::class, 'preview'])
                 ->whereNumber(['releaseId', 'assetId']);
             Route::post('/releases/{releaseId}/assets', [AssetController::class, 'upload'])->whereNumber('releaseId')->middleware('throttle:10,10,asset-upload:');

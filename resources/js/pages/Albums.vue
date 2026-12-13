@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Head } from "@inertiajs/vue3";
 import {
   Sparkles,
+  AudioLines,
+  Download,
   ArrowDown,
   ArrowUp,
   Check,
   Upload,
+  ArrowUpRight,
   ImagePlus,
   GripVertical,
   RotateCcw,
@@ -81,6 +84,50 @@ const current = ref<number>();
 const player = ref<HTMLAudioElement>();
 const playing = ref(false);
 const active = computed(() => album.value?.tracks.find((t) => t.id === current.value));
+const autoMaster = ref(false);
+const version = ref<'original' | 'master'>('original');
+const matched = ref(false);
+const auditionGain = computed(() => {
+  const m = active.value?.master_metrics;
+  if (!matched.value || !m) return 1;
+  const difference = m.output_lufs - m.input_lufs;
+  return Math.min(1, 10 ** ((version.value === 'master' ? -difference : difference) / 20));
+});
+const originalLabel = computed(() => tr('Original', 'Original', 'Original', 'Original'));
+const useOriginal = computed(() => tr('Use original', 'Folosește originalul', 'Usar original', 'Utiliser l’original'));
+const refreshingFailed = ref(false);
+
+watch([album, busy], ([record, saving], _, cleanup) => {
+  if (!record || saving || !record.tracks.some(t => t.master_status === 'queued' || t.master_status === 'running')) {
+    refreshingFailed.value = false;
+    return;
+  }
+  let cancelled = false;
+  let timer = setTimeout(refresh, 2500);
+  cleanup(() => { cancelled = true; clearTimeout(timer); });
+  async function refresh() {
+    try {
+      const data = await request<Album>(url.value);
+      if (cancelled || album.value !== record || busy.value) return;
+      refreshingFailed.value = false;
+      // Preserve the form, cover draft, rights checkbox and ongoing audition.
+      album.value = data;
+    } catch {
+      if (cancelled) return;
+      refreshingFailed.value = true;
+      timer = setTimeout(refresh, 8000);
+    }
+  }
+});
+
+function chooseAudio(track: Track, action: 'original' | 'master' | 'retry') {
+  return act(async () => {
+    album.value = await request<Album>(`${url.value}/tracks/${track.id}/mastering`, 'POST', { action });
+    const index = library.value.findIndex(item => item.id === album.value?.id);
+    if (index >= 0) library.value[index] = album.value;
+    consent.value = false;
+  });
+}
 
 async function act(task: () => Promise<void>) {
   if (busy.value) return;
@@ -113,6 +160,7 @@ function open(record?: Album) {
     else library.value[index] = record;
   }
   if (switched) {
+    autoMaster.value = false;
     coverChanged.value = false;
     coverMode.value = !record || record.has_cover ? "upload" : "studio";
     retry.value = undefined;
@@ -183,6 +231,14 @@ function change(path: string, method = "POST", body?: object) {
 }
 
 const retry = ref<ReturnType<typeof uploadBatch>>();
+function openWorkspace() {
+  const record = album.value;
+  if (!record || dirty.value || coverChanged.value || retry.value || editing.value !== undefined) return;
+  return act(async () => {
+    const result = await request<{ id: number }>(`/api/v1/releases/from-album/${record.id}`, 'POST');
+    location.assign(`/workspace?release=${result.id}#release-import`);
+  });
+}
 function submitUpload() {
   if (busy.value || album.value?.status !== 'draft') return;
   attempted.value = true;
@@ -257,15 +313,16 @@ function resume(files?: File[]) {
   if (detailsLocked.value || !album.value || !detailsForm.value?.reportValidity()) return;
   const endpoint = url.value + '/tracks';
   return act(async () => {
-    if (files) retry.value = uploadBatch(files);
+    if (files) retry.value = uploadBatch(files, autoMaster.value);
     const queue = retry.value;
     if (!queue) return;
     await savePendingDetails();
-    await queue.run(async ({file, id}) => {
+    await queue.run(async ({file, id, autoMaster}) => {
       const remaining = queue.pending.length;
       message.value = () => `${tr('Remaining', 'Rămase', 'Pendientes', 'Restantes')}: ${remaining} · ${file.name}`;
       open(await request<Album>(endpoint, 'PUT', file, undefined, {
         'X-Upload-Id': id,
+        'X-Auto-Master': autoMaster ? '1' : '0',
         'X-Track-Title': encodeURIComponent(fileTitle(file.name)),
       }));
     });
@@ -319,13 +376,18 @@ function stop() {
 }
 onBeforeUnmount(stop);
 
-async function play(track?: Track) {
+async function play(track?: Track, audition?: 'original' | 'master') {
   if (!track) return stop();
-  if (current.value !== track.id) stop();
+  const same = current.value === track.id;
+  const target = audition ?? (track.use_master ? 'master' : 'original');
+  const seek = same && version.value !== target ? player.value?.currentTime : undefined;
+  if (!same || version.value !== target) stop();
+  version.value = target;
   current.value = track.id;
   await nextTick();
   const audio = player.value;
   if (!audio || current.value !== track.id) return;
+  if (seek) audio.currentTime = seek;
   try {
     await audio.play();
   } catch (e) {
@@ -455,6 +517,13 @@ async function play(track?: Track) {
                 >{{ album.tracks.length }} / {{ maxTracks }} · {{ clock(album.duration_ms) }}</small
               >
             </h2>
+            <label class="master-toggle">
+              <AudioLines />
+              <span>{{ tr('Automatically master songs', 'Masterizează automat piesele', 'Masterizar pistas automáticamente', 'Masteriser automatiquement les titres') }}
+                <small>{{ tr('New uploads', 'Piese noi', 'Nuevas pistas', 'Nouveaux titres') }} · WAV 24-bit / 48 kHz</small>
+              </span>
+              <input type="checkbox" role="switch" v-model="autoMaster" :disabled="detailsLocked || !!retry || album.tracks.length >= maxTracks" />
+            </label>
             <label class="picker"
               ><Music2 />{{ tr('Add tracks', 'Adaugă piese', 'Añadir pistas', 'Ajouter des pistes') }}<input
                 type="file"
@@ -470,21 +539,26 @@ async function play(track?: Track) {
               <button :disabled="detailsLocked" @click="resume()"><RotateCcw />{{ tr('Retry','Reia','Reintentar','Réessayer') }}</button>
               <button class="quiet" @click="retry=undefined;error=''">{{ tr('Cancel queue','Anulează coada','Cancelar cola','Annuler la file') }}</button>
             </div>
+            <small role="alert" v-if="refreshingFailed">{{ tr('Reconnecting…','Se reia conexiunea…','Reconectando…','Reconnexion…') }}</small>
             <div v-if="active" class="player">
-              <b>{{ active.title }}</b>
+              <b>{{ active.title }} · {{ version === 'master' ? 'Master' : originalLabel }}</b>
+              <label v-if="active.master_metrics" class="match-level"><input type="checkbox" v-model="matched" />
+                {{ tr('Match loudness','Egalizează volumul','Igualar volumen','Égaliser le volume') }}
+              </label>
               <AlbumTimeline
                 :key="`timeline-${active.id}`"
                 :player="player"
-                :endpoint="`${url}/tracks/${active.id}/waveform`"
+                :endpoint="`${url}/tracks/${active.id}/waveform?version=${version}`"
                 :title="active.title"
               />
               <audio
                 controls
                 preload="metadata"
                 :aria-label="active.title"
-                :key="active.id"
+                :key="active.id + version"
                 ref="player"
-                :src="`${url}/tracks/${active.id}/audio`"
+                :volume="auditionGain"
+                :src="`${url}/tracks/${active.id}/audio?version=${version}`"
                 @play="playing = true"
                 @pause="playing = false"
                 @ended="play(nextTrack(album.tracks, active.id))"
@@ -546,6 +620,33 @@ async function play(track?: Track) {
                       <Trash2 />
                     </button>
                   </div>
+                  <div v-if="track.master_status && track.master_status !== 'off'" class="track-master">
+                    <template v-if="track.master_status === 'completed' && track.master_metrics">
+                      <div class="compare" role="group" :aria-label="track.title">
+                        <button v-for="v in (['original','master'] as const)" :key="v" type="button"
+                          :aria-pressed="(active?.id === track.id ? version : track.use_master ? 'master' : 'original') === v"
+                          @click="play(track, v)">
+                          <Check v-if="track.use_master === (v === 'master')" /><Play v-else />
+                          {{ v === 'master' ? 'Master' : originalLabel }}
+                        </button>
+                      </div>
+                      <a :href="`${url}/tracks/${track.id}/audio?version=master`" :download="track.title + '-master.wav'"
+                        :title="tr('Download master','Descarcă masterul','Descargar máster','Télécharger le master')"><Download /> WAV</a>
+                      <small>{{ track.master_metrics.input_lufs.toFixed(1) }} → {{ track.master_metrics.output_lufs.toFixed(1) }} LUFS · {{ track.master_metrics.output_true_peak_db.toFixed(1) }} dBTP</small>
+                      <button v-if="active?.id === track.id && track.use_master !== (version === 'master')" class="use-version" type="button"
+                        :disabled="detailsLocked" @click="chooseAudio(track, version)">
+                        <Check />{{ version === 'master' ? tr('Use master','Folosește masterul','Usar máster','Utiliser le master') : useOriginal }}
+                      </button>
+                    </template>
+                    <template v-else>
+                      <small role="status">{{ track.master_status === 'failed'
+                        ? tr('Mastering failed','Masterizare eșuată','Error de masterización','Échec du mastering')
+                        : track.master_status === 'queued' ? tr('Master queued','Master în așteptare','Máster en cola','Master en attente')
+                        : tr('Mastering…','Se masterizează…','Masterizando…','Mastering en cours…') }}</small>
+                      <button type="button" v-if="track.master_status === 'failed'" :disabled="detailsLocked" @click="chooseAudio(track,'retry')"><RotateCcw />{{ tr('Retry','Reia','Reintentar','Réessayer') }}</button>
+                      <button type="button" :disabled="detailsLocked" @click="chooseAudio(track,'original')">{{ useOriginal }}</button>
+                    </template>
+                  </div>
                 </template>
               </li>
             </TransitionGroup>
@@ -572,6 +673,9 @@ async function play(track?: Track) {
               </div>
             </template>
             <template v-else>
+              <button type="button" :disabled="locked || coverChanged || !!retry" @click="openWorkspace">
+                <ArrowUpRight />{{ tr('Open release in Studio', 'Deschide lansarea în Studio', 'Abrir lanzamiento en Studio', 'Ouvrir la sortie dans Studio') }}
+              </button>
               <p>{{ tr('Edits reset approval and simulation.', 'Modificările anulează aprobarea și simularea.', 'Los cambios anulan la aprobación y la simulación.', 'Les modifications annulent l’approbation et la simulation.') }}</p>
               <button
                 v-if="album.distribution.status === 'draft'"
@@ -592,6 +696,25 @@ async function play(track?: Track) {
   </main>
 </template>
 <style scoped>
+.master-toggle {display:flex;align-items:center;gap:10px;margin:0 0 14px;font-weight:750;font-size:14px;cursor:pointer}
+.master-toggle span {flex:1}
+.match-level {display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;margin-left:auto}
+.match-level input {accent-color:var(--primary)}
+.master-toggle small {display:block;margin-top:2px}
+.master-toggle input {appearance:none;width:40px;height:24px;padding:3px;background:var(--muted-foreground);border-radius:20px;cursor:pointer;flex:none}
+.master-toggle input:checked {background:var(--primary)}
+.master-toggle input::before {content:'';display:block;width:18px;height:18px;background:var(--card);border-radius:50%;transition:transform .15s}
+.master-toggle input:checked::before {transform:translateX(16px);background:var(--primary-foreground)}
+.master-toggle input:focus-visible {outline:2px solid var(--ring);outline-offset:3px}
+.master-toggle:has(:disabled) {opacity:.65;cursor:default}
+li:has(.track-master) {flex-wrap:wrap;row-gap:3px}
+.track-master {display:flex;align-items:center;gap:6px 10px;flex:1 0 100%;flex-wrap:wrap;padding:0 6px}
+.track-master button,.track-master a {font-size:12px;gap:5px;min-height:34px}
+.track-master svg {width:14px;height:14px}
+.track-master a {font-weight:750;padding:6px}
+.compare {display:flex;border:1px solid var(--border);background:var(--card);padding:2px;border-radius:10px}
+.compare [aria-pressed=true],.track-master .use-version {background:var(--primary);color:var(--primary-foreground)}
+.track-master small {font-variant-numeric:tabular-nums}
 .cover-modes { display:flex; margin-left:auto; background:var(--card); border:1px solid var(--border); border-radius:11px;padding:3px }
 .cover-modes button { font-size:12px; background:transparent; color:var(--muted-foreground); padding:9px 11px;gap:6px }
 .album-journey { display:flex; flex-wrap:wrap;align-items:center;gap:7px;margin:15px 0; }
@@ -854,6 +977,7 @@ form label {
   margin: 26px 0;
   padding-top: 22px;
 }
+.tracks h2 {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .approval p,
 .consent {
   font-size: 14px;

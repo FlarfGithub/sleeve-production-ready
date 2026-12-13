@@ -29,6 +29,7 @@ class JackpotController extends Controller
             'cover' => ['image/png', 'image/jpeg', 'image/jpg'],
             'phone_clip' => ['video/mp4', 'video/quicktime'],
         ];
+        $types['mockup'] = $types['cover'];
         foreach (StudioSequence::VIDEO as $role) $types[$role] = $types['phone_clip'];
         foreach (StudioSequence::INTRO as $role) $types[$role] = $types['master'];
         $disk = Storage::disk('local');

@@ -103,7 +103,12 @@ class WorkspaceSecurityTest extends TestCase
     public function test_media_is_scoped_and_real_ab_video_exports_are_private(): void
     {
         if (!Process::run(['ffmpeg', '-version'])->successful() || !Process::run(['ffprobe', '-version'])->successful()) $this->markTestSkipped('FFmpeg required');
-        Storage::fake('local');
+        // Independent PHPUnit processes must not clean each other's in-flight renders.
+        $root = sys_get_temp_dir().'/sleeve-ab-'.bin2hex(random_bytes(12));
+        mkdir($root,0700);
+        $this->beforeApplicationDestroyed(fn () => \Illuminate\Support\Facades\File::deleteDirectory($root));
+        config(['filesystems.disks.local.root'=>$root]);
+        Storage::forgetDisk('local');
         $this->getJson('/api/v1/releases')->assertUnauthorized();
         $owner = User::factory()->create();
         $other = User::factory()->create();

@@ -25,13 +25,20 @@ class SceneDetectionService
 
         $version = 'scene_v2:'.hash('sha256', json_encode([$asset->sha256, $threshold], JSON_THROW_ON_ERROR));
         $identity = ['asset_id' => $assetId, 'analysis_version' => $version];
-        $read = fn () => DB::table('asset_analyses')->where($identity)->value('shot_boundaries');
+        $read = function () use ($identity) {
+            $raw = DB::table('asset_analyses')->where($identity)->value('shot_boundaries');
+            // PostgreSQL jsonb may reorder keys. Return the same shape as a fresh analysis.
+            return $raw === null ? null : array_map(
+                fn ($point) => ['time_ms'=>$point['time_ms'], 'score'=>$point['score']],
+                json_decode($raw, true, flags: JSON_THROW_ON_ERROR)
+            );
+        };
         $cached = $read();
-        if ($cached !== null) return json_decode($cached, true, flags: JSON_THROW_ON_ERROR);
+        if ($cached !== null) return $cached;
 
         return Cache::lock("sleeve:analysis:$assetId:$version", 315)->block(305, function () use ($asset, $threshold, $identity, $read) {
             $cached = $read();
-            if ($cached !== null) return json_decode($cached, true, flags: JSON_THROW_ON_ERROR);
+            if ($cached !== null) return $cached;
 
             $result = Process::timeout(300)->run([
                 config('media.ffmpeg'), '-nostdin', '-hide_banner', '-protocol_whitelist', 'file',

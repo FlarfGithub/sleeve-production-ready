@@ -7,6 +7,7 @@
 | Flux | Comportament implementat | Limită și verificare |
 | --- | --- | --- |
 | Cont web | `/api/auth` folosește sesiunea Laravel și CSRF. Verificarea emailului deschide workspace-ul. | `WorkspaceSecurityTest`: notificări și hCaptcha simulate. Nu dovedește livrare externă. |
+| [Abonamente](subscriptions.md) | `/pricing` compară planurile. `/workspace/subscription` arată soldul și simulează schimbarea planului. | `SubscriptionTest` verifică plata fictivă, limitele lunare și plafonul separat pentru furnizori reali. |
 | Cont API | `/api/token/auth` oferă Sanctum, verificare, resetare și 2FA. Linkurile cu fragment se deschid pe `/`. | `AuthenticationTest`: ciclul tokenului și codurile de recuperare. Sesiunea web nu sincronizează automat editorul de albume. |
 | Album | `/album-demo` stochează local în IndexedDB sau folosește `/api/v1/albums` cu tokenul din același browser și aceeași origine. Formatele sunt Single (1 piesă), EP (2–6) și Album (2–50). | `AlbumEngineTest`: ordine, proprietar, previzualizare, drepturi. Schimbarea modului nu copiază albumele; `ready` nu publică și nu importă în Jackpot. |
 | Lansare | `/workspace` salvează lansarea și fișierele private. | `DistributionSimulationTest`: distribuția este simulată. Nu se trimit fișiere la Spotify, Apple Music, Deezer sau YouTube. |
@@ -45,7 +46,7 @@ Configurează `HCAPTCHA_SITE_KEY` și `HCAPTCHA_SECRET` în mediul backend pentr
 
 ## 3. Media și procesare
 
-Testează cu materiale proprii: un MP3 sau WAV de cel puțin 15 secunde și o copertă PNG/JPEG. Confirmă drepturile. Verifică ambele exporturi și redarea sunetului. În workspace publică explicit un singur preview dacă dorești o pagină publică. Nu publica directorul privat. Dacă randarea rămâne în coadă verifică workerul, FFmpeg și FFprobe în PATH și accesul la același disc pentru web și worker. Pentru coada database, `DB_QUEUE_RETRY_AFTER=660` depășește timpul de 600 s al jobului. La upload verifică limitele PHP și proxy înaintea limitelor aplicației.
+Testează cu materiale proprii: un MP3 sau WAV de cel puțin 15 secunde și o copertă PNG/JPEG. Confirmă drepturile. Verifică ambele exporturi și redarea sunetului. În workspace publică explicit un singur preview dacă dorești o pagină publică. Nu publica directorul privat. Dacă randarea rămâne în coadă verifică workerul, FFmpeg și FFprobe în PATH și accesul la același disc pentru web și worker. Pentru coada database, `DB_QUEUE_RETRY_AFTER=2460` depășește timpul de 2400 s al joburilor de mastering. La upload verifică limitele PHP și proxy înaintea limitelor aplicației.
 
 ## 4. AI fără costuri în modul de test
 

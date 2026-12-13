@@ -51,6 +51,134 @@ class JackpotEditorTest extends TestCase
         $this->input = ['recipe_type' => 'moving_sleeve', 'asset_selections' => $selections, 'music_cues' => ['chorus_start_ms' => 1250]];
     }
 
+    public function test_catalog_checks_beat_window_and_published_ticket_facts(): void
+    {
+        $api = $this->base.'/jackpot';
+        $master = $this->source('master',"aevalsrc='if(lt(mod(t,0.5),0.04),sin(2*PI*440*t),0)':s=8000:d=17",'wav');
+        $this->getJson("$api/beats?master=$master&ms=0")->assertOk()->assertJsonPath('bpm',120);
+        $this->getJson("$api/beats?master=$master&ms=2100")->assertUnprocessable();
+        $show = ['title'=>'Show','city'=>'Iași','venue'=>'Hala','date'=>today()->addWeek()->toDateString(),'capacity'=>100];
+        $id = $this->postJson('/api/v1/events',$show)->assertCreated()->json('id');
+        $this->postJson("/api/v1/events/$id/publish",['publication_consent'=>true])->assertOk();
+        DB::table('events')->where('id',$id)->update(['kind'=>'confirmed']);
+        DB::table('ticket_tiers')->where('event_id',$id)->update(['name'=>'Standard','price_eur'=>20]);
+        $vip = (array)DB::table('ticket_tiers')->where('event_id',$id)->first();
+        unset($vip['id']);
+        DB::table('ticket_tiers')->insert(['name'=>'VIP','price_eur'=>40,'position'=>2]+$vip);
+        $this->getJson("$api/sources")->assertOk()->assertJsonPath('event.comparison.1','VIP · 40.00 EUR');
+        $draft = $this->sequence()+['version'=>0,'variant'=>'A'];
+        $draft['sequence']['recipe']=23;
+        $draft['sequence']['eventId']=$id;
+        $this->putJson("$api/draft",$draft)->assertUnprocessable();
+        $lines = ['Iași · '.$show['date'],'Hala','Standard · 20.00 EUR','VIP · 40.00 EUR'];
+        $draft['sequence']['captions'] = array_map(fn ($i)=>['startMs'=>3000*$i,'endMs'=>3000*($i+1),'text'=>$lines[$i]],range(0,3));
+        $this->putJson("$api/draft",$draft)->assertOk();
+        DB::table('ticket_tiers')->where('event_id',$id)->where('name','VIP')->update(['price_eur'=>45]);
+        $this->postJson($api,['mode'=>'approved','draftVersion'=>1,'output'=>'A','recipe_type'=>'moving_sleeve'])
+            ->assertUnprocessable();
+    }
+
+    public function test_catalog_client_drafts_compile_with_the_real_api_contract(): void
+    {
+        if (!Process::run(['node','--version'])->successful()) $this->markTestSkipped('Requires Node with TypeScript support');
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        Queue::fake();
+        $url = $this->base.'/jackpot';
+        $release = (int)basename($this->base);
+        $cover = $this->input['asset_selections']['cover']['id'];
+        $this->source('voice_note','sine=duration=5','wav');
+        $this->source('stem','sine=frequency=660:duration=5','wav');
+        $this->source('instrumental','sine=frequency=330:duration=5','wav');
+        foreach (['bts','phone_clip','music_video'] as $role) {
+            $this->source($role,'testsrc2=s=160x240:d=16:r=30','mp4');
+        }
+        foreach (['blue','green','yellow'] as $i=>$color) {
+            $path = Storage::disk('local')->path("$color.png");
+            Process::run(['ffmpeg','-v','error','-f','lavfi','-i',"color=$color:s=240x240",'-frames:v','1','-threads','1',$path])->throw();
+            $artist = DB::table('releases')->where('id',$release)->value('artist_id');
+            app(\App\Services\Media\AssetIngestService::class)->ingest(
+                new UploadedFile($path,"$color.png",null,null,true),$artist,$release,$i===0?'cover':'mockup',true,100
+            );
+        }
+        $show = ['title'=>'Show','city'=>'Iași','venue'=>'Hala','date'=>today()->addWeek()->toDateString(),'capacity'=>100];
+        $id = $this->postJson('/api/v1/events',$show)->assertCreated()->json('id');
+        $this->postJson("/api/v1/events/$id/publish",['publication_consent'=>true])->assertOk();
+        DB::table('events')->where('id',$id)->update(['kind'=>'confirmed']);
+        DB::table('ticket_tiers')->where('event_id',$id)->update(['name'=>'Standard','price_eur'=>20]);
+        $vip = (array)DB::table('ticket_tiers')->where('event_id',$id)->first();
+        unset($vip['id']);
+        DB::table('ticket_tiers')->insert(['name'=>'VIP','price_eur'=>40,'position'=>2]+$vip);
+        $assets = $this->getJson($this->base.'/assets')->assertOk()->json('assets');
+        $event = $this->getJson("$url/sources")->assertOk()->json('event');
+        $master = $this->input['asset_selections']['master']['id'];
+        $script = <<<'JS'
+            import {catalog,composeFormat,eligible} from './resources/js/lib/jackpotCatalog.ts';
+            import {asDraft,defaultSequence} from './resources/js/lib/jackpotStudio.ts';
+            const {assets,event,master,cover}=JSON.parse(process.argv[1]);
+            const base={master,cover,cue:0,layout:'inset',palette:'ink',zoom:100,sequence:defaultSequence()};
+            const drafts=catalog.map((spec,i)=>{
+                const ids=[];
+                for(const role of spec.roles){
+                    const files=eligible(role,assets,cover);
+                    ids.push((files.find(file=>!ids.includes(file.id))??files[0]).id);
+                }
+                const lines=Object.fromEntries(spec.fields.map(k=>[k,k==='date'?event.date:'Test']));
+                return asDraft(composeFormat(base,i+1,assets,ids,lines,true,event,true),'A');
+            });
+            console.log(JSON.stringify(drafts));
+            JS;
+        $json = Process::path(base_path())->run(['node','--input-type=module','-e',$script,
+            json_encode(compact('assets','event','master','cover'),JSON_THROW_ON_ERROR)])->throw()->output();
+        $drafts = json_decode($json,true,flags:JSON_THROW_ON_ERROR);
+        $this->assertCount(28,$drafts);
+        $version=0;
+        foreach ($drafts as $index=>$draft) {
+            $version=$this->putJson("$url/draft?studio=1",compact('version')+$draft)->assertOk()->json('version');
+            $response=$this->postJson($url,['recipe_type'=>'moving_sleeve','mode'=>'approved','draftVersion'=>$version,'output'=>'A'])
+                ->assertAccepted()->json();
+            $data=json_decode(DB::table('jackpot_timelines')->find($response['timeline_id'])->timeline_data,true);
+            $this->assertSame($index+1,$data['edit']['sequence']['recipe']);
+            $this->assertSame($index===14?6000:15000,$data['durationMs']);
+            DB::table('render_jobs')->where('timeline_id',$response['timeline_id'])->update(['status'=>'completed']);
+        }
+        Queue::assertPushed(RenderVariantJob::class,28);
+    }
+
+    public function test_catalog_merch_render_and_hub_respect_permission_changes(): void
+    {
+        $api = $this->base.'/jackpot';
+        $release = (int)basename($this->base);
+        $asset = DB::table('media_assets')->find($this->input['asset_selections']['cover']['id']);
+        $key = "merch/$release/item.png";
+        Storage::disk('local')->copy($asset->object_key,$key);
+        $product = DB::table('merch_products')->insertGetId([
+            'artist_id'=>$asset->artist_id,'release_id'=>$release,'product_type'=>'shirt','mockup_url'=>$key,
+            'print_artwork_url'=>$key,'price_eur'=>20,'dpi_verified'=>true,'allow_concert_pickup'=>false,
+        ]);
+        $this->postJson("$api/mockup",compact('product'))->assertUnprocessable();
+        $mockup = $this->postJson("$api/mockup",['product'=>$product,'consent'=>true])->assertOk()->json('id');
+        $draft = $this->sequence()+['version'=>0,'variant'=>'A'];
+        $draft['sequence']['recipe']=19;
+        $draft['sequence']['cuts']=[175,278];
+        $draft['sequence']['proof']=true;
+        $this->putJson("$api/draft",$draft)->assertUnprocessable();
+        $draft['sequence']['shots']=[['slot'=>'a','assetId'=>$mockup,'sourceInMs'=>0,'fit'=>'contain','focus'=>50]];
+        $draft['sequence']['shots'][]=['slot'=>'two','assetId'=>$mockup,'sourceInMs'=>0,'fit'=>'contain','focus'=>50];
+        $this->putJson("$api/draft",$draft)->assertOk();
+        $job = $this->postJson($api,['mode'=>'approved','draftVersion'=>1,'output'=>'A','recipe_type'=>'moving_sleeve'])
+            ->assertAccepted()->json('render_jobs.0.job_id');
+        $this->get("/api/v1/jobs/$job/export")->assertOk();
+        $timeline=json_decode(DB::table('jackpot_timelines')->value('timeline_data'),true);
+        $this->assertSame([3000,5833,9267,12000],array_column($timeline['sharedBody']['segments'],'startMs'));
+        $choice = ['job_id'=>$job,'publication_consent'=>true];
+        $hub = $this->postJson($this->base.'/hub',$choice)->assertOk()->json('hub.url');
+        $this->get("$hub/preview")->assertOk();
+        DB::table('media_assets')->where('id',$mockup)->update(['rights_consent'=>false]);
+        $this->get("$hub/preview")->assertNotFound();
+        $this->get("/api/v1/jobs/$job/export")->assertNotFound();
+        $this->postJson($this->base.'/hub',$choice)->assertUnprocessable();
+    }
+
     public function test_private_preview_requires_ownership_and_consent(): void
     {
         $id = $this->input['asset_selections']['cover']['id'];
@@ -222,7 +350,7 @@ class JackpotEditorTest extends TestCase
 
     private function source(string $role, string $signal, string $ext): int
     {
-        $path = Storage::disk('local')->path("$role.$ext");
+        $path = Storage::disk('local')->path("source-$role.$ext");
         Process::run(['ffmpeg','-v','error','-f','lavfi','-i',$signal,'-threads','1',$path])->throw();
         return $this->post($this->base.'/assets', [
             'role'=>$role, 'file'=>new UploadedFile($path,"$role.$ext",null,null,true), 'rights_consent'=>'1',
@@ -273,10 +401,13 @@ class JackpotEditorTest extends TestCase
             'layout'=>'inset','style'=>'clean','position'=>'middle','cta'=>'Ascultă piesa'];
         $ideas = array_map(fn($palette)=>$idea+compact('palette'),['ink','mint','ice']);
         $response = fn($ideas)=>['candidates'=>[['content'=>['parts'=>[['text'=>json_encode(compact('ideas'))]]]]]];
+        $otherClip = $this->source('phone_clip','testsrc2=s=320x240:d=5:r=30','mp4');
+        $multi = $ideas;
+        $multi[1]['one']='S1';
         $invalid = $ideas;
         $invalid[1]['two']='S900';
         \Illuminate\Support\Facades\Http::fake(['generativelanguage.googleapis.com/*'=>\Illuminate\Support\Facades\Http::sequence()
-            ->push($response($ideas))->push($response($invalid))]);
+            ->push($response($ideas))->push($response($invalid))->push($response($multi))]);
         $payload = ['operation'=>'ideas','estimate'=>10,'language'=>'ro','consent'=>true,'frames'=>true,'video'=>$video,'version'=>1];
         $this->postJson("$base/requests",['consent'=>false]+$payload)->assertUnprocessable();
         $this->postJson("$base/requests",['version'=>2]+$payload)->assertConflict();
@@ -286,8 +417,49 @@ class JackpotEditorTest extends TestCase
             ->assertJsonCount(3,'result.ideas')->assertJsonPath('result.ideas.1.shots.0.assetId',$video);
         \Illuminate\Support\Facades\Http::assertSentCount(1);
         $this->postJson("$base/requests",['brief'=>'other']+$payload)->assertOk()->assertJsonPath('state','failed');
-        $this->getJson("$base/requests")->assertOk()->assertJsonCount(2,'items')->assertJsonPath('reserved',20);
+        unset($payload['video']);
+        $this->postJson("$base/requests",['videos'=>[$video,$video]]+$payload)->assertUnprocessable();
+        $this->postJson("$base/requests",['videos'=>[$video,$otherClip]]+$payload)->assertOk()->assertJsonPath('state','ready')
+            ->assertJsonPath('result.ideas.1.shots.1.assetId',$otherClip);
+        $this->getJson("$base/requests")->assertOk()->assertJsonCount(3,'items')->assertJsonPath('reserved',30);
+        $this->assertDatabaseHas('monthly_ai_usage', ['user_id' => auth()->id(), 'used' => 6, 'live_used' => 6]);
         $this->actingAs(User::factory()->create())->getJson("$base/requests")->assertNotFound();
+    }
+
+    public function test_signed_fal_callback_recovers_a_timeout_once_without_resubmission(): void
+    {
+        Queue::fake();
+        config(['queue.default'=>'database','sleeve-ai.mode'=>'fal','sleeve-ai.workspace_providers'=>['fal'],
+            'sleeve-ai.fal.key'=>'test-only','sleeve-ai.fal.callback_user'=>'studio',
+            'sleeve-ai.fal.callback_origin'=>'https://studio.example.test']);
+        $keys = sodium_crypto_sign_keypair();
+        $x = rtrim(strtr(base64_encode(sodium_crypto_sign_publickey($keys)),'+/','-_'),'=');
+        \Illuminate\Support\Facades\Http::fake([
+            'queue.fal.run/*'=>\Illuminate\Support\Facades\Http::response([],504),
+            'rest.fal.ai/*'=>\Illuminate\Support\Facades\Http::response(['keys'=>[['x'=>$x]]]),
+        ]);
+        $base=$this->base.'/jackpot';
+        $this->putJson($base.'/draft',$this->sequence()+['variant'=>'A','version'=>0])->assertOk();
+        $body=['operation'=>'insert','estimate'=>420,'brief'=>'Golden light','version'=>1,'language'=>'ro','consent'=>true];
+        $attempt=$this->postJson("$base/requests",$body)->assertOk()->assertJsonPath('state','uncertain')->json('id');
+        $url=\App\Services\Jackpot\FalNotification::url($attempt);
+        \Illuminate\Support\Facades\Http::assertSent(fn($request)=>str_contains(urldecode($request->url()),'fal_webhook='.$url));
+        $path=parse_url($url,PHP_URL_PATH);
+        $id=(string)\Illuminate\Support\Str::uuid();
+        $data=['request_id'=>$id,'status'=>'OK','payload'=>['video'=>['url'=>'https://example.test/untrusted']]];
+        $time=now()->timestamp;
+        $signature=sodium_crypto_sign_detached(implode("\n",[$id,'studio',$time,hash('sha256',json_encode($data))]),sodium_crypto_sign_secretkey($keys));
+        $headers=['X-Fal-Webhook-Request-Id'=>$id,'X-Fal-Webhook-User-Id'=>'studio',
+            'X-Fal-Webhook-Timestamp'=>(string)$time,'X-Fal-Webhook-Signature'=>bin2hex($signature)];
+        $this->postJson($path,$data,['X-Fal-Webhook-Timestamp'=>(string)($time-301)]+$headers)->assertForbidden();
+        $this->postJson($path,['status'=>'ERROR']+$data,$headers)->assertForbidden();
+        Queue::assertNothingPushed();
+        foreach ([1,2] as $try) $this->postJson($path,$data,$headers)->assertNoContent();
+        Queue::assertPushed(\App\Jobs\ReconcileJackpotInsert::class,1);
+        $this->postJson("$base/requests",$body)->assertOk()->assertJsonPath('state','pending');
+        $this->assertDatabaseHas('jackpot_requests',['id'=>$attempt,'state'=>'pending','remote_id'=>$id]);
+        $this->getJson("$base/requests")->assertJsonPath('credits.liveUsed',30)->assertDontSee($id);
+        \Illuminate\Support\Facades\Http::assertSentCount(2);
     }
 
     public function test_fal_insert_is_polled_once_imported_privately_and_not_automatically_applied(): void
@@ -303,13 +475,16 @@ class JackpotEditorTest extends TestCase
                 ->push(['status'=>'IN_PROGRESS'])->push(['status'=>'COMPLETED'])->push(['video'=>['url'=>'https://v3.fal.media/result.mp4']]),
             'v3.fal.media/*'=>\Illuminate\Support\Facades\Http::response(file_get_contents($path),200,['Content-Type'=>'video/mp4']),
         ]);
-        $body = ['operation'=>'insert','estimate'=>252,'brief'=>'Night lights','version'=>1,'language'=>'ro','consent'=>true];
+        $body = ['operation'=>'insert','estimate'=>420,'brief'=>'Night lights','version'=>1,'language'=>'ro','consent'=>true];
         foreach ([1,2] as $try) $local = $this->postJson("$base/requests",$body)->assertOk()->assertJsonPath('state','pending')->json('id');
         $check = "$base/requests/$local/check";
         $this->postJson($check)->assertOk()->assertJsonPath('state','pending');
         $asset = $this->postJson($check)->assertOk()->assertJsonPath('state','ready')->json('result.assetId');
         $this->postJson($check)->assertOk()->assertJsonPath('result.assetId',$asset);
-        $this->getJson("$base/requests")->assertJsonPath('reserved',252)->assertDontSee($id);
+        $this->getJson("$base/requests")->assertJsonPath('reserved',420)->assertDontSee($id);
+        $this->postJson("$base/requests", ['brief'=>'Another scene'] + $body)->assertStatus(429)->assertJsonValidationErrors('credits');
+        $this->assertDatabaseHas('monthly_ai_usage', ['user_id' => auth()->id(), 'used' => 30, 'live_used' => 30]);
+        $this->assertDatabaseCount('jackpot_requests', 1);
         $this->assertDatabaseHas('media_assets',['id'=>$asset,'role'=>'ai_insert']);
         $this->get($this->base."/assets/$asset/preview")->assertOk();
         $this->getJson("$base/draft?studio=1")->assertJsonPath('version',1)->assertJsonMissingPath('draft.sequence.shots');
@@ -381,6 +556,10 @@ class JackpotEditorTest extends TestCase
     {
         $clip = $this->source('bts','testsrc2=s=160x240:d=5:r=30','mp4');
         $url = $this->base."/jackpot/frame?asset=$clip";
+        $framing = $this->source('phone_clip','color=black:s=480x240:d=4:r=30,drawbox=x=365:y=40:w=80:h=160:c=white:t=fill','mp4');
+        $focus = $this->base."/jackpot/focus?asset=$framing&profile=vertical";
+        $this->assertGreaterThan(80,$this->getJson("$focus&ms=0")->assertOk()->json('focus'));
+        $this->getJson("$focus&ms=1100")->assertUnprocessable();
         $this->get("$url&ms=1")->assertUnprocessable();
         $this->get("$url&ms=0")->assertOk()->assertHeader('Content-Type','image/jpeg');
         $this->get("$url&ms=2001&kind=clip")->assertUnprocessable();
@@ -450,6 +629,25 @@ class JackpotEditorTest extends TestCase
         $this->postJson($this->base.'/jackpot',$input)->assertUnprocessable();
     }
 
+    public function test_lyric_timing_binds_the_approved_excerpt_and_charges_once(): void
+    {
+        $api = $this->base.'/jackpot';
+        $draft = $this->sequence()+['variant'=>'A','version'=>0];
+        $this->putJson("$api/draft?studio=1",$draft)->assertOk();
+        config(['sleeve-ai.mode'=>'fal','sleeve-ai.workspace_providers'=>['groq'],'services.groq.api_key'=>'mock']);
+        \Illuminate\Support\Facades\Http::fake(['api.groq.com/*'=>\Illuminate\Support\Facades\Http::response([
+            'text'=>'În zori','words'=>[['word'=>'În','start'=>9.7,'end'=>10],['word'=>'zori','start'=>10,'end'=>13]]
+        ])]);
+        $body = ['version'=>1,'ms'=>1250,'master'=>$draft['asset_selections']['master']['id'],'consent'=>true];
+        $this->postJson("$api/lyric-timing",['consent'=>false]+$body)->assertUnprocessable();
+        $this->postJson("$api/lyric-timing",['ms'=>1100]+$body)->assertConflict();
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        foreach ([1,2] as $i) $this->postJson("$api/lyric-timing",$body)->assertOk()->assertJsonPath('words.1.endMs',12000);
+        \Illuminate\Support\Facades\Http::assertSentCount(1);
+        $this->getJson("$api/requests")->assertJsonPath('credits.liveUsed',1);
+        $this->getJson("$api/draft?studio=1")->assertJsonPath('draft.sequence.captions.0.text','Șoapte în noapte');
+    }
+
     public function test_studio_planner_only_accepts_evidence_and_never_resends_cached_input(): void
     {
         $base = $this->base.'/jackpot';
@@ -475,6 +673,7 @@ class JackpotEditorTest extends TestCase
         $voice = $this->source('voice_note','sine=frequency=700:duration=5','wav');
         foreach ([1,2] as $i) $this->postJson("$base/speech",['assetId'=>$voice,'sourceInMs'=>500])->assertOk()->assertJsonPath('words.0.startMs',200);
         $this->postJson("$base/speech",['assetId'=>$id,'sourceInMs'=>500])->assertUnprocessable();
+        $this->assertDatabaseHas('monthly_ai_usage', ['user_id' => auth()->id(), 'used' => 3, 'live_used' => 3]);
         $this->actingAs(User::factory()->create())->postJson("$base/plan",$payload)->assertNotFound();
         \Illuminate\Support\Facades\Http::assertSentCount(3);
     }

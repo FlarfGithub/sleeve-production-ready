@@ -54,6 +54,9 @@ final class SessionController extends Controller
         $intended = $request->session()->pull('url.intended');
         $verification = is_string($intended) ? parse_url($intended) : false;
         $path = $verification['path'] ?? '';
+        if ($path === '/workspace/subscription') {
+            $request->session()->put('subscription.return', true);
+        }
         if (!$user->emailVerificationSatisfied()
             && preg_match('~^/verify-email/'.preg_quote((string) $user->id, '~').'/[a-f0-9]{40}$~D', $path)
             && isset($verification['query'])) {
@@ -65,6 +68,9 @@ final class SessionController extends Controller
 
     public static function verifiedDestination(Request $request): string
     {
+        if ($request->session()->pull('subscription.return')) {
+            return '/workspace/subscription';
+        }
         $path = $request->session()->pull('ticket.return');
         return is_string($path) && preg_match('~^/(?:events|shows)/[A-Za-z0-9]{32}(?:\?via=[A-Za-z0-9]{32})?$~D', $path) ? $path : '/workspace';
     }

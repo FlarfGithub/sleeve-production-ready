@@ -9,6 +9,9 @@ use App\Http\Controllers\DemoJobController;
 use App\Http\Middleware\OnlyDemoMedia;
 use Illuminate\Support\Facades\Route;
 
+Route::post('/providers/fal/{attempt}/{proof}', \App\Http\Controllers\FalNotificationController::class)
+    ->whereNumber('attempt')->where('proof','[a-f0-9]{64}')->middleware('throttle:60,1,fal-callback:');
+
 if (app()->environment(['local', 'testing'])) {
     Route::controller(DemoController::class)->prefix('demo')->middleware('throttle:120,1')->group(function () {
         Route::get('/', 'state');

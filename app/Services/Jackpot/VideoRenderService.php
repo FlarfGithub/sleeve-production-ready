@@ -26,6 +26,9 @@ class VideoRenderService
         $segments = [$variant['opening'], ...$data['sharedBody']['segments']];
         $audio = $data['audio'];
         $artistId = DB::table('releases')->where('id', $releaseId)->value('artist_id');
+        if (isset($data['event']) && StudioSequence::event($artistId)!=$data['event']) {
+            throw new RuntimeException('Event changed after approval.');
+        }
         $assets = DB::table('media_assets')->where('release_id', $releaseId)->where('artist_id', $artistId)->where('rights_consent', true)
             ->whereIn('id', [$audio['assetId'], $audio['intro']['assetId'] ?? 0, ...array_column($segments, 'assetId')])->get()->keyBy('id');
         $disk = Storage::disk('local');
@@ -61,6 +64,8 @@ class VideoRenderService
                 $asset = $assets->get($segment['assetId']) ?? throw new RuntimeException('Visual asset unavailable');
                 $this->encodeSegment($asset, $segment, "$temp/$index.mp4", $data['design'] ?? [], $ass !== null, $canvas);
                 $list[] = "file $index.mp4";
+                // MP4 container durations round up to milliseconds. Concat must use the video timebase.
+                $list[] = sprintf('duration %.9F', round($segment['durationMs'] * 30 / 1000) / 30);
                 $cursor += $segment['durationMs'];
                 if ($progressCallback) {
                     $progressCallback((int) ($cursor / 200));
@@ -76,7 +81,7 @@ class VideoRenderService
             if (isset($audio['intro'])) {
                 $intro = $audio['intro'];
                 $recording = $assets->get($intro['assetId']) ?? throw new RuntimeException('Intro unavailable');
-                $duck = $intro['role'] === 'early_demo' ? '0' : '0.18';
+                $duck = $intro['role'] === 'voice_note' ? '0.18' : '0';
                 $gain = $intro['level'] / 100;
                 $mix = [
                     '-ss', (string) ($intro['sourceInMs']/1000), '-t', '3', '-protocol_whitelist', 'file',
@@ -125,6 +130,10 @@ class VideoRenderService
         if ($design && $still) {
             // zoompan produces the entire shot from one decoded cover frame.
             $input = [];
+            if (isset($segment['slot'])) {
+                $design['layout']='inset';
+                $design['zoom']=100;
+            }
             $filters = $this->sleeveFilters($segment, $design, $w, $h);
         } elseif (($segment['effect'] ?? null) === 'zoom_slow') {
             // The accent frame distinguishes even a completely uniform cover or video.
@@ -157,18 +166,18 @@ class VideoRenderService
             'fit' => "scale=$dw:$dh:force_original_aspect_ratio=decrease",
             'fill' => "crop='min(iw,ih*$w/$h)':'min(ih,iw*$h/$w)',scale=$dw:$dh",
         };
-        $frames = (int) ($segment['durationMs'] * 30 / 1000);
+        $frames = (int) round($segment['durationMs'] * 30 / 1000);
         $alternate = ($segment['effect'] ?? null) === 'pull_back';
         // Match frameAt in jackpotEditor.ts. Both hooks meet the same body at 3s.
         [$from, $to] = match ($segment['startMs']) {
             0 => [$alternate ? 120 : 100, 108],
-            3000, 6000, 9000 => [108, 118],
+            default => [108, 118],
             12000 => [118, 100],
         };
         $zoom = (int) $design['zoom'];
         $progress = '(1-cos(PI*on/'.($frames - 1).'))/2';
         if ($segment['startMs'] >= 3000 && $segment['startMs'] < 12000) {
-            $offset = (int)(($segment['startMs'] - 3000) * 0.03);
+            $offset = (int)round(($segment['startMs'] - 3000) * 0.03);
             $progress = "(1-cos(PI*(on+$offset)/269))/2";
         }
         $scale = "$zoom*($from+($to-$from)*$progress)/10000";
@@ -202,7 +211,10 @@ class VideoRenderService
             || ($video['codec_name'] ?? null) !== 'h264'
             || $video['width'] !== $canvas['width'] || $video['height'] !== $canvas['height'] || $video['avg_frame_rate'] !== '30/1'
             || (int) ($video['nb_frames'] ?? 0) !== ($loop ? 180 : 450)) {
-            throw new RuntimeException('Invalid Jackpot export streams or duration');
+            throw new RuntimeException('Invalid Jackpot export streams or duration: '.json_encode([
+                'durationMs'=>$duration,'fps'=>$video['avg_frame_rate']??null,'frames'=>$video['nb_frames']??null,
+                'audioSeconds'=>$audio['duration']??null,
+            ]));
         }
         return $duration;
     }

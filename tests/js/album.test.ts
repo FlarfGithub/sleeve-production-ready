@@ -51,6 +51,16 @@ test("fresh account defaults and cleared dates are clean, but actual edits promp
   assert.equal(detailsChanged(saved, { ...saved, release_date: "2026-12-12" }), true);
 });
 
+test('the batch retains automatic mastering on retry and defaults to original audio', async () => {
+  const files = [new File(['first'], 'first.wav'), new File(['second'], 'second.wav')];
+  assert.equal(uploadBatch(files).pending[0].autoMaster, false);
+  const batch = uploadBatch(files, true);
+  await assert.rejects(batch.run(async () => { throw new Error('offline'); }));
+  const settings: boolean[] = [];
+  await batch.run(async item => { settings.push(item.autoMaster); });
+  assert.deepEqual(settings, [true, true]);
+});
+
 test('without randomUUID each track has a valid, stable UUID across retries', async () => {
   const original = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
   Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });

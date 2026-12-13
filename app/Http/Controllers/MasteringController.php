@@ -14,10 +14,10 @@ final class MasteringController extends Controller
     {
         return [
             'runs' => DB::table('mastering_runs')->where('release_id', $releaseId)
-                ->orderByDesc('id')->limit(30)
+                ->orderByDesc('id')->limit(80)
                 ->get(['id', 'source_asset_id', 'status', 'error_message', 'created_at']),
             'candidates' => DB::table('mastering_candidates')->where('release_id', $releaseId)
-                ->orderByDesc('id')->limit(100)
+                ->orderByDesc('id')->limit(140)
                 ->get(['id', 'run_id', 'source_asset_id', 'asset_id', 'profile', 'measurements'])
                 ->map(fn ($candidate) => [
                     ...((array) $candidate),
@@ -42,6 +42,10 @@ final class MasteringController extends Controller
                 ->where('source_asset_id', $source->id)->orderByDesc('id')->first();
             if ($latestRun && in_array($latestRun->status, ['queued', 'running'], true)) {
                 return ['run_id' => $latestRun->id, 'status' => 202];
+            }
+            if ($latestRun && DB::table('mastering_candidates')->where('run_id', $latestRun->id)
+                ->where('profile', 'automatic')->exists()) {
+                return ['run_id' => $latestRun->id, 'status' => 200];
             }
 
             $storedProfiles = $latestRun ? $this->storedProfiles($latestRun->id) : null;
@@ -104,7 +108,7 @@ final class MasteringController extends Controller
                 ->join('mastering_runs as r', 'r.id', '=', 'c.run_id')
                 ->join('media_assets as a', 'a.id', '=', 'c.asset_id')
                 ->where('c.id', $data['candidate_id'])->where('c.release_id', $releaseId)
-                ->where('r.status', 'completed')->whereIn('c.profile', ['warm', 'clear'])
+                ->where('r.status', 'completed')->whereIn('c.profile', ['warm', 'clear', 'automatic'])
                 ->where('a.artist_id', $release->artist_id)->where('a.rights_consent', true)
                 ->first(['c.id', 'c.source_asset_id', 'c.asset_id', 'a.object_key']);
             abort_unless($candidate && Storage::disk('local')->exists($candidate->object_key), 422,

@@ -48,9 +48,9 @@ final class JackpotDraftController extends Controller
             'version' => 'required_with:sequence|integer:strict|min:0',
             'parent' => 'sometimes|integer:strict|min:1',
         ]);
-        $draft['asset_selections'] = $this->checkAssets($releaseId, $draft);
         return DB::transaction(function () use ($request, $releaseId, $draft, $version) {
             DB::table('releases')->where('id', $releaseId)->lockForUpdate()->first();
+            $draft['asset_selections'] = $this->checkAssets($releaseId, $draft);
             $history = $this->revisions($releaseId);
             $last = $history[0]['version'] ?? 0;
             abort_if(($version['version'] ?? $last) !== $last || (!isset($version['version']) && isset($history[0]['draft']['sequence'])),

@@ -1,5 +1,6 @@
 import { computed, reactive, toRefs, watch } from 'vue';
 import type { TimedWord } from './captions';
+import { AiCreditError } from './session.ts';
 
 export const providers = { brief: 'Gemini', 'cover-draft': 'fal', transcribe: 'Groq' } as const;
 type Action = keyof typeof providers;
@@ -22,6 +23,7 @@ export function useWorkspaceAi(options: AiOptions, post: (path: string, data: Fo
     consent: false,
     busy: false,
     failed: false,
+    creditError: '',
     result: null as AiResult | null,
     coverId: options.coverId,
   });
@@ -34,6 +36,7 @@ export function useWorkspaceAi(options: AiOptions, post: (path: string, data: Fo
   });
   function reset() {
     state.failed = false;
+    state.creditError = '';
     state.result = null;
     state.consent = false;
   }
@@ -59,7 +62,8 @@ export function useWorkspaceAi(options: AiOptions, post: (path: string, data: Fo
       if (response.requestId) state.coverId = response.requestId;
       state.result = response;
       state.failed = response.status === 'FAILED';
-    } catch {
+    } catch (error) {
+      if (error instanceof AiCreditError) state.creditError = error.message;
       state.failed = true;
     } finally {
       state.busy = false;

@@ -23,6 +23,7 @@ const groups = computed(() => [
   { title: tr('Live & account', 'Live și cont', 'Directo y cuenta', 'Live et compte'), links: [
     { href: '/workspace/shows', label: 'Shows' },
     { href: '/workspace/tickets', label: tr('Tickets', 'Bilete', 'Entradas', 'Billets') },
+    { href: '/workspace/subscription', label: tr('Subscription', 'Abonament', 'Suscripción', 'Abonnement') },
     { href: '/account', label: tr('Account security', 'Securitatea contului', 'Seguridad de la cuenta', 'Sécurité du compte') },
   ] },
 ]);

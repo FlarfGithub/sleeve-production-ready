@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\MasterAlbumTrack;
 use App\Models\Album;
 use App\Services\Media\AlbumMedia;
 use Closure;
@@ -105,7 +106,7 @@ class AlbumController
     {
         DB::transaction(function () use ($request, $album) {
             $record = $this->owned($request)->lockForUpdate()->findOrFail($album);
-            $paths = $record->tracks->pluck('audio_path')->merge($record->coverFiles())->all();
+            $paths = $record->tracks->flatMap->audioFiles()->merge($record->coverFiles())->all();
             $record->delete();
             DB::afterCommit(fn () => Storage::disk('local')->delete($paths));
         });
@@ -215,7 +216,7 @@ class AlbumController
     {
         $this->owned($request)->findOrFail($album);
 
-        return $this->saveTrack($request, $album, $request->only('title', 'upload_id', 'audio'));
+        return $this->saveTrack($request, $album, $request->only('title', 'upload_id', 'audio', 'auto_master'));
     }
 
     public function uploadTrack(Request $request, int $album): JsonResponse
@@ -237,6 +238,7 @@ class AlbumController
             return $this->saveTrack($request, $album, [
                 'title' => trim(rawurldecode($request->header('X-Track-Title', ''))),
                 'upload_id' => $request->header('X-Upload-Id'),
+                'auto_master' => $request->header('X-Auto-Master', '0'),
                 'audio' => new File(stream_get_meta_data($temp)['uri']),
             ]);
         } finally {
@@ -249,6 +251,7 @@ class AlbumController
         $data = Validator::make($input, [
             'title' => 'required|string|max:160',
             'upload_id' => 'sometimes|uuid',
+            'auto_master' => 'sometimes|boolean',
             'audio' => 'required|file|max:'.(AlbumMedia::MAX_AUDIO_BYTES / 1024).'|mimetypes:audio/mpeg,audio/wav,audio/x-wav,audio/wave,audio/flac,audio/x-flac',
         ])->validate();
         $duration = $this->media->duration($data['audio']);
@@ -257,11 +260,14 @@ class AlbumController
             if ($count >= $record->trackLimit()) {
                 throw ValidationException::withMessages(['tracks' => 'Track limit reached.']);
             }
-            $record->tracks()->create([
+            $item = $record->tracks()->create([
                 'upload_id' => $data['upload_id'] ?? null,
                 'title' => $data['title'], 'position' => $count + 1,
                 'audio_path' => $path, 'duration_ms' => $duration,
             ]);
+            if ($data['auto_master'] ?? false) {
+                MasterAlbumTrack::schedule($item);
+            }
         };
 
         return DB::transaction(function () use ($request, $album, $data, $save) {
@@ -281,15 +287,39 @@ class AlbumController
     {
         $item = $this->owned($request)->findOrFail($album)->tracks()->findOrFail($track);
 
-        return $this->media->send($item->audio_path);
+        return $this->media->send($item->audioPath($request->validate(['version' => 'in:original,master'])['version'] ?? null));
     }
 
     public function waveform(Request $request, int $album, int $track): JsonResponse
     {
         $item = $this->owned($request)->findOrFail($album)->tracks()->findOrFail($track);
-        $peaks = $this->media->peaks($item->audio_path, $item->duration_ms);
+        $path = $item->audioPath($request->validate(['version' => 'in:original,master'])['version'] ?? null);
+        abort_unless($path, 404);
+        $peaks = $this->media->peaks($path, $item->duration_ms);
 
         return response()->json(['peaks' => $peaks], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function mastering(Request $request, int $album, int $track): array
+    {
+        $action = $request->validate(['action' => 'required|in:original,master,retry'])['action'];
+
+        return $this->change($request, $album, function (Album $record) use ($track, $action) {
+            $item = $record->tracks()->findOrFail($track);
+            if ($action === 'retry') {
+                abort_unless($item->master_status === 'failed', 409);
+                MasterAlbumTrack::schedule($item);
+                return;
+            }
+            if ($action === 'master') {
+                abort_unless($item->master_path && Storage::disk('local')->exists($item->master_path), 409);
+            } elseif (! $item->master_path) {
+                $item->master_status = 'off';
+                $item->master_attempt = null;
+            }
+            $item->use_master = $action === 'master';
+            $item->save();
+        });
     }
 
     public function renameTrack(Request $request, int $album, int $track): array
@@ -317,7 +347,7 @@ class AlbumController
             $item = $record->tracks()->findOrFail($track);
             $item->delete();
             $record->reorder($record->tracks->modelKeys());
-            DB::afterCommit(fn () => Storage::disk('local')->delete($item->audio_path));
+            DB::afterCommit(fn () => Storage::disk('local')->delete($item->audioFiles()));
         });
     }
 

@@ -37,7 +37,7 @@ class AssetIngestService
         }
 
         $mimeType = $file->getMimeType();
-        if (!in_array($mimeType, self::ALLOWED_MIME_TYPES, true) || !$rightsConsent || (in_array($role, ['master','voice_note','early_demo'], true) && !str_starts_with($mimeType, 'audio/')) || ($role === 'cover' && !str_starts_with($mimeType, 'image/'))) {
+        if (!in_array($mimeType, self::ALLOWED_MIME_TYPES, true) || !$rightsConsent || (in_array($role, ['master','voice_note','early_demo','stem','instrumental'], true) && !str_starts_with($mimeType, 'audio/')) || (in_array($role,['cover','mockup'],true) && !str_starts_with($mimeType, 'image/'))) {
             throw new RuntimeException("Unsupported MIME type: {$mimeType}");
         }
 
@@ -77,11 +77,11 @@ class AssetIngestService
         if ($role === 'master' && (($metadata['duration_ms'] ?? 0) < 15000 || ($metadata['duration_ms'] ?? 0) > 3600000 || empty($metadata['has_audio']))) {
             throw ValidationException::withMessages(['file' => 'Masterul trebuie să conțină audio și să aibă între 15 secunde și o oră.']);
         }
-        if ($role === 'cover' && (empty($metadata['width']) || empty($metadata['height']) || $metadata['width'] > 6000 || $metadata['height'] > 6000)) {
+        if (in_array($role,['cover','mockup'],true) && (empty($metadata['width']) || empty($metadata['height']) || $metadata['width'] > 6000 || $metadata['height'] > 6000)) {
             throw ValidationException::withMessages(['file' => 'Coperta trebuie să aibă cel mult 6000 pixeli pe fiecare latură.']);
         }
 
-        if (in_array($role, ['voice_note','early_demo'], true) && (empty($metadata['has_audio'])
+        if (in_array($role, ['voice_note','early_demo','stem','instrumental'], true) && (empty($metadata['has_audio'])
             || ($metadata['duration_ms'] ?? 0) < 3000 || $metadata['duration_ms'] > 3600000)) {
             throw ValidationException::withMessages(['file' => 'Use a recording between three seconds and one hour.']);
         }

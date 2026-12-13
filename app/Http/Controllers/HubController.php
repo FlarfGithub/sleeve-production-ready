@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Services\ReleaseCampaign;
+use App\Services\NextHubEvent;
+use App\Services\Jackpot\StudioSequence;
 use App\Services\ReleaseIdentity;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -85,8 +87,8 @@ final class HubController extends Controller
         $identity = $cached ?? app(ReleaseIdentity::class)->extract($candidate);
         DB::transaction(function () use ($releaseId, $data, $identity, $candidate) {
             DB::table('releases')->where('id', $releaseId)->lockForUpdate()->first();
-            $export = $this->completedExports()->where('p.release_id', $releaseId)->where('j.id', $data['job_id'])->first(['e.export_url']);
-            abort_unless($export && $candidate === $export->export_url && $this->available($export->export_url), 422, 'Choose an available completed preview from this release.');
+            $export = $this->completedExports()->where('p.release_id', $releaseId)->where('j.id', $data['job_id'])->first(['e.export_url','t.timeline_data']);
+            abort_unless($export && StudioSequence::canPublish($releaseId,$export->timeline_data) && $candidate === $export->export_url && $this->available($export->export_url), 422, 'Choose an available completed preview from this release.');
             $old = DB::table('release_hubs')->where('release_id', $releaseId)->first();
             $oldLinks = $this->streamingLinks($old?->streaming_links);
             $links = $data['streaming_links'] ?? $oldLinks;
@@ -127,20 +129,7 @@ final class HubController extends Controller
     public function page(Request $request, string $token)
     {
         $hub = $this->publicHub($token);
-        $event = DB::table('events')->where('artist_id', $hub->artist_id)
-            ->where('status', 'published')->whereNotNull('public_token')
-            ->where('event_date', '>=', today()->toDateString())
-            ->where(function ($query) {
-                $query->where(fn ($q) => $q->where('kind', 'free')->where('is_crowdfunded', false))
-                    ->orWhere('kind', 'confirmed')
-                    ->orWhere(function ($q) {
-                        $q->where('kind', 'proposed')->where(function ($active) {
-                            $active->where('funding_status', 'confirmed')
-                                ->orWhere(fn ($pending) => $pending->where('funding_status', 'proposed')
-                                    ->where('reservation_deadline', '>=', today()->toDateString()));
-                        });
-                    });
-            })->orderBy('event_date')->orderBy('id')->first(['public_token', 'kind']);
+        $event = NextHubEvent::forArtist($hub->artist_id);
         $via = ReleaseCampaign::token($request->query('via'));
         if ($via && !ReleaseCampaign::activeLink($via)->where('h.public_token', $token)->exists()) {
             $via = null;
@@ -158,8 +147,8 @@ final class HubController extends Controller
     public function preview(string $token)
     {
         $hub = $this->publicHub($token);
-        $export = $this->completedExports()->where('p.release_id', $hub->release_id)->where('j.id', $hub->render_job_id)->first(['e.export_url']);
-        abort_unless($export && $this->available($export->export_url), 404);
+        $export = $this->completedExports()->where('p.release_id', $hub->release_id)->where('j.id', $hub->render_job_id)->first(['e.export_url','t.timeline_data']);
+        abort_unless($export && StudioSequence::canPublish($hub->release_id,$export->timeline_data) && $this->available($export->export_url), 404);
         return response()->file(Storage::disk('local')->path($export->export_url), [
             'Content-Type' => 'video/mp4', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
         ]);

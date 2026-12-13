@@ -20,6 +20,7 @@ Route::controller(AlbumController::class)
         Route::put('/{album}/tracks', 'uploadTrack');
         Route::put('/{album}/tracks/order', 'reorder');
         Route::patch('/{album}/tracks/{track}', 'renameTrack');
+        Route::post('/{album}/tracks/{track}/mastering', 'mastering');
         Route::delete('/{album}/tracks/{track}', 'removeTrack');
         Route::get('/{album}/tracks/{track}/audio', 'audio');
         Route::get('/{album}/tracks/{track}/waveform', 'waveform')->middleware('throttle:30,1,album-waveform:');

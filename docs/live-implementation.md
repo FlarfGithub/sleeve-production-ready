@@ -15,7 +15,7 @@
 
 ## Demo distribution API
 
-- `POST /api/v1/releases` creates a draft. `GET /api/v1/releases/{releaseId}/mastering` lists processing runs, candidates and approvals; `POST /mastering` queues three local WAV renders and `POST /mastering/approve` records the selected warm or clear version for each original track.
+- `POST /api/v1/releases` creates a draft. `GET /api/v1/releases/{releaseId}/mastering` lists processing runs, candidates and approvals. `POST /mastering` queues three local WAV renders for an original mix or reuses the imported [Album Engine](album-engine.md) automatic candidate. `POST /mastering/approve` records the selected warm, clear or automatic version for each track.
 - `POST /api/v1/releases/{releaseId}/distribution` requires a cover asset, explicit approval and selected `platforms[]`, and rejects incomplete mastering. A successful response contains the same receipt returned by `GET /distribution`, with `revisions[]` and `events[]`.
 - `POST /distribution/{platform}/advance`, `/correction` and `/resubmit` update only that destination and record each transition. Resubmission creates a new immutable package revision. `distribution.status` aggregates the states as `draft`, `queued`, `needs_correction` or `distributed`; `demo_distributed_at` is set once all selected destinations are live. All routes require authentication, email verification, CSRF and release ownership.
 - `GET /api/v1/releases` includes per-platform simulation status and revision. Public Hub publishing and optional artist-supplied streaming URLs remain separate.

@@ -2,6 +2,8 @@
 
 namespace App\Services\Media;
 
+use App\Models\AlbumTrack;
+use Illuminate\Http\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -16,6 +18,70 @@ final class MasteringPipeline
     public const PROFILES = ['reference', 'warm', 'clear'];
     public const VERSION = 1;
     private const LOUDNESS = 'I=-14:TP=-1:LRA=11';
+
+    public function automatic(AlbumTrack $track, string $key): array
+    {
+        $disk = Storage::disk('local');
+        $root = "albums/{$track->album_id}/";
+        if (!str_starts_with($track->audio_path, $root) || !$disk->exists($track->audio_path)
+            || $key !== $root."masters/{$track->master_attempt}.wav") {
+            throw new RuntimeException('Invalid album audio.');
+        }
+
+        $source = $disk->path($track->audio_path);
+        $output = $disk->path($key);
+        $disk->makeDirectory(dirname($key));
+        // Measure the actual stereo mix, including mono and multichannel conversion.
+        $mix = 'aformat=sample_fmts=dbl:channel_layouts=stereo,aresample=48000:filter_size=64';
+        $input = $this->measure($source, $mix.','.$this->loudnorm());
+        $lufs = (float) $input['input_i'];
+        $peak = (float) $input['input_tp'];
+        $range = (float) $input['input_lra'];
+
+        // Leave dynamic material quieter if reaching -14 would flatten transients.
+        $headroom = -1.35 - $peak;
+        $budget = max(0.75, min(3.0, 3.0 - max(0, $range - 6) * 0.2));
+        $gain = min(18.0, -14.0 - $lufs, $headroom + $budget);
+        $filter = $mix.sprintf(',volume=%.5FdB:precision=double', $gain);
+        $limited = $gain > $headroom;
+        if ($limited) {
+            $filter .= ',aresample=192000:filter_size=64,alimiter=limit=0.856:attack=5:release=100:level=false:latency=true'
+                .',aresample=48000:filter_size=64';
+        }
+        // Correct reconstruction overshoots from the original, without re-encoding the WAV.
+        $trim = 0.0;
+        for ($pass = 0; $pass < 2; $pass++) {
+            $result = Process::timeout(500)->run([
+                config('media.ffmpeg'), '-nostdin', '-v', 'error', '-xerror',
+                '-protocol_whitelist', 'file', '-format_whitelist', 'mp3,wav,flac',
+                '-i', $source, '-map', '0:a:0', '-map_metadata', '-1', '-vn',
+                '-af', $filter.sprintf(',volume=%.5FdB:precision=double', $trim)
+                    .',aresample=osf=s32:output_sample_bits=24:dither_method=triangular_hp',
+                '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s24le', '-y', $output,
+            ]);
+            if (!$result->successful()) {
+                throw new RuntimeException('Could not render album master.');
+            }
+            $actual = $this->measure($output, $this->loudnorm());
+            if ((float) $actual['input_tp'] <= -1.0) {
+                break;
+            }
+            $trim = -1.35 - (float) $actual['input_tp'];
+        }
+        $duration = (new AlbumMedia)->duration(new File($output));
+        if ((float) $actual['input_tp'] > -1.0 || abs($duration - $track->duration_ms) > 150) {
+            throw new RuntimeException('Album master failed peak or duration verification.');
+        }
+
+        return [
+            'profile' => 'automatic', 'pipeline_version' => self::VERSION,
+            'target_lufs' => -14, 'target_true_peak_db' => -1,
+            'input_lufs' => $lufs, 'input_true_peak_db' => $peak, 'input_range_lu' => $range,
+            'gain_db' => round($gain + $trim, 2), 'limited' => $limited,
+            'output_lufs' => (float) $actual['input_i'], 'output_true_peak_db' => (float) $actual['input_tp'],
+            'loudness_range_lu' => (float) $actual['input_lra'],
+        ];
+    }
 
     public function render(object $source, int $runId, string $profile): array
     {
@@ -87,8 +153,9 @@ final class MasteringPipeline
 
     private function measure(string $path, string $filter): array
     {
-        $result = Process::timeout(600)->run([
+        $result = Process::timeout(450)->run([
             config('media.ffmpeg'), '-nostdin', '-hide_banner', '-v', 'info',
+            '-protocol_whitelist', 'file', '-format_whitelist', 'mp3,wav,flac',
             '-i', $path, '-map', '0:a:0', '-vn', '-af', $filter, '-f', 'null', '-',
         ]);
         if (!$result->successful() || !preg_match('/\{\s*"input_i"\s*:[\s\S]*?\}/', $result->errorOutput(), $match)) {
@@ -96,6 +163,11 @@ final class MasteringPipeline
         }
         $data = json_decode($match[0], true);
         if (!is_array($data)) throw new RuntimeException('Invalid loudness analysis.');
+        foreach (['input_i', 'input_lra', 'input_tp'] as $field) {
+            if (!is_numeric($data[$field] ?? null) || !is_finite((float) $data[$field])) {
+                throw new RuntimeException('Mastering requires a non-silent, measurable audio source.');
+            }
+        }
         return $data;
     }
 }

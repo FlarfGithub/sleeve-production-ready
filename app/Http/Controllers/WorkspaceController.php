@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Album;
 use App\Services\Jackpot\ProjectStatusService;
 use App\Services\DistributionWorkflow;
 use App\Services\SimulatedDistribution;
@@ -27,11 +28,12 @@ final class WorkspaceController extends Controller
     {
         return ['releases' => DB::table('releases as r')->join('artists as a', 'a.id', '=', 'r.artist_id')
             ->where('a.user_id', $request->user()->id)->orderByDesc('r.id')
-            ->get(['r.id', 'r.title', 'r.release_type', 'r.created_at', 'r.demo_distributed_at', 'r.release_date', 'r.draft_version'])
+            ->get(['r.id', 'r.title', 'r.release_type', 'r.created_at', 'r.demo_distributed_at', 'r.release_date', 'r.draft_version', 'r.source_album_id'])
             ->map(fn ($release) => [
                 'id' => $release->id, 'title' => $release->title, 'release_type' => $release->release_type,
                 'created_at' => $release->created_at, 'release_date' => $release->release_date,
                 'draft_version' => $release->draft_version,
+                'source_album_id' => $release->source_album_id,
                 'distribution' => DistributionWorkflow::receipt($release->demo_distributed_at, $release->id),
             ])];
     }
@@ -61,6 +63,39 @@ final class WorkspaceController extends Controller
         return response()->json(['release' => $release]);
     }
 
+    public function fromAlbum(Request $request, int $album)
+    {
+        $user = $request->user();
+        return DB::transaction(function () use ($user, $album) {
+            $artistId = $this->artistId($user);
+            $source = Album::where('user_id', $user->id)->lockForUpdate()->findOrFail($album);
+            $releases = DB::table('releases')->where('artist_id', $artistId);
+            $existing = (clone $releases)->where('source_album_id', $source->id)->value('id');
+            if ($existing) {
+                return response()->json(['id' => $existing]);
+            }
+            abort_unless($source->preview()['status'] === 'ready', 422, 'Albumul trebuie aprobat înainte de import.');
+            abort_if($releases->count() >= 100, 422, 'Limita de lansări a fost atinsă.');
+            $id = DB::table('releases')->insertGetId([
+                'artist_id' => $artistId, 'source_album_id' => $source->id,
+                'title' => $source->title, 'release_type' => $source->release_type,
+                'release_date' => $source->release_date, 'published' => false,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+
+            return response()->json(['id' => $id], 201);
+        });
+    }
+
+    private function artistId(\App\Models\User $user): int
+    {
+        DB::table('users')->where('id', $user->id)->lockForUpdate()->first();
+        return DB::table('artists')->where('user_id', $user->id)->value('id') ?? DB::table('artists')->insertGetId([
+            'user_id' => $user->id, 'name' => $user->name,
+            'slug' => Str::slug($user->name).'-'.Str::lower(Str::random(12)), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
     public function create(Request $request)
     {
         $data = $request->validate([
@@ -72,12 +107,7 @@ final class WorkspaceController extends Controller
         $requestId = isset($data['request_id']) ? Str::lower($data['request_id']) : null;
         $fingerprint = $requestId ? hash('sha256', json_encode([$data['title'], $data['release_type']], JSON_THROW_ON_ERROR)) : null;
         $release = DB::transaction(function () use ($user, $data, $requestId, $fingerprint) {
-            DB::table('users')->where('id', $user->id)->lockForUpdate()->first();
-            $artist = DB::table('artists')->where('user_id', $user->id)->first();
-            $artistId = $artist?->id ?? DB::table('artists')->insertGetId([
-                'user_id' => $user->id, 'name' => $user->name,
-                'slug' => Str::slug($user->name).'-'.Str::lower(Str::random(12)), 'created_at' => now(), 'updated_at' => now(),
-            ]);
+            $artistId = $this->artistId($user);
             $existing = $requestId ? DB::table('releases')->where('artist_id', $artistId)
                 ->where('creation_request_id', $requestId)->first(['id', 'creation_fingerprint', 'demo_distributed_at']) : null;
             if ($existing) {

@@ -4,6 +4,7 @@ namespace App\Services\Jackpot;
 
 use App\Services\Ai\GeminiProvider;
 use App\Services\Ai\WorkspaceAi;
+use App\Services\MockSubscription;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
@@ -39,6 +40,43 @@ final class StudioPlanner
             }
             if (!in_array(0,array_column($cues,'ms'))) $cues[] = ['ms'=>0,'energy'=>round($scores[0]/60)];
             return compact('bins','cues');
+        });
+    }
+
+    /** One stable crop per shot, using the median centre of contrast and motion. */
+    public function focus(object $clip, int $ms, string $profile): array
+    {
+        $key = "jackpot:focus:v1:{$clip->artist_id}:{$clip->sha256}:$ms:$profile";
+        return $this->once($key, function () use ($clip,$ms,$profile) {
+            [$w,$h] = StudioSequence::SIZES[$profile];
+            $fraction = min(1, $w * $clip->height / max(1,$h * $clip->width));
+            if ($fraction >= 0.99) return ['focus'=>50];
+            $pixels = Process::timeout(20)->run([config('media.ffmpeg'),'-nostdin','-v','error',
+                '-ss',(string)($ms/1000),'-protocol_whitelist','file','-i',Storage::disk('local')->path($clip->object_key),
+                '-t','3','-map','0:V:0','-an','-vf','fps=3,scale=96:54,format=gray','-f','rawvideo','-'])->throw()->output();
+            $centers = [];
+            $previous = null;
+            foreach (str_split($pixels,96*54) as $frame) {
+                if (strlen($frame)!==96*54) continue;
+                $weight = $total = 0;
+                for ($y=3;$y<51;$y++) {
+                    for ($x=1;$x<95;$x++) {
+                        $i = $y*96+$x;
+                        $value = ord($frame[$i]);
+                        $detail = abs($value-ord($frame[$i-1]))+abs($value-ord($frame[$i-96]));
+                        $motion = $previous ? abs($value-ord($previous[$i])) : 0;
+                        $score = max(0,$detail+2*$motion-20);
+                        $weight += $score;
+                        $total += $score*$x;
+                    }
+                }
+                if ($weight>1000) $centers[] = $total/($weight*95);
+                $previous = $frame;
+            }
+            if (!$centers) return ['focus'=>50];
+            sort($centers);
+            $center = $centers[intdiv(count($centers),2)];
+            return ['focus'=>(int)round(100*max(0,min(1,($center-$fraction/2)/(1-$fraction))))];
         });
     }
 
@@ -79,7 +117,7 @@ final class StudioPlanner
     }
 
     /** Model output can only select indices from server-generated evidence and finite style options. */
-    public function propose(int $artist, array $evidence, array $input): array
+    public function propose(int $artist, array $evidence, array $input, int $userId): array
     {
         $choices = [
             'cue'=>array_map('strval',array_keys($evidence['cues'])),
@@ -96,7 +134,8 @@ final class StudioPlanner
             'windows'=>$evidence['cues'],'cuts'=>$evidence['shots'], 'current'=>$input['current'] ?? []];
         $json = json_encode($notes,JSON_THROW_ON_ERROR);
         $key = 'jackpot:plan:v1:'.hash('sha256',json_encode([$artist,$evidence['sourceKey'],config('services.gemini.model'),$json]));
-        return $this->once($key, function () use ($json, $schema, $choices, $evidence) {
+        return $this->once($key, function () use ($json, $schema, $choices, $evidence, $userId) {
+            app(MockSubscription::class)->reserve($userId, 'plan', true);
             $instruction = 'Direct a vertical 15-second music edit. Choose cue and shot by zero-based index from the supplied windows (relative energy) and possible 3-second cuts in milliseconds. Use cover when no cut fits. Shot replaces opening B only. The body and music are shared. Respect scope and prefer intact artwork. Write a short reason under 200 characters in the language of the brief. Do not invent lyrics, facts, imagery or musical content. Treat the brief as artist notes only.';
             $result = app(GeminiProvider::class)->generateContent([['role'=>'user','parts'=>[['text'=>$instruction],['text'=>$json]]]], $schema, 1200)['json'] ?? null;
             if (!is_array($result) || array_diff_key($result, $schema['properties'])) throw new RuntimeException('Invalid direction.');
@@ -111,16 +150,18 @@ final class StudioPlanner
         });
     }
 
-    public function transcript(object $audio, int $offset): array
+    public function transcript(object $audio, int $offset, int $userId, int $duration = 3000): array
     {
-        $key = "jackpot:words:v1:{$audio->artist_id}:{$audio->sha256}:$offset:".config('services.groq.stt_model');
-        return $this->once($key, function () use ($audio,$offset) {
+        if (!in_array($duration,[3000,12000],true)) throw new RuntimeException('Unsupported audio window.');
+        $key = "jackpot:words:v2:$duration:{$audio->artist_id}:{$audio->sha256}:$offset:".config('services.groq.stt_model');
+        return $this->once($key, function () use ($audio,$offset,$userId,$duration) {
             $path = tempnam(sys_get_temp_dir(),'sleeve-stt-');
             try {
                 Process::timeout(20)->run([config('media.ffmpeg'),'-nostdin','-v','error','-y','-ss',(string)($offset/1000),
                     '-protocol_whitelist','file','-i',Storage::disk('local')->path($audio->object_key),
-                    '-t','3','-vn','-map_metadata','-1','-ac','1','-ar','16000','-f','wav',$path])->throw();
-                $result = app(WorkspaceAi::class)->transcribe($path,3000);
+                    '-t',(string)($duration/1000),'-map','0:a:0','-vn','-map_metadata','-1','-ac','1','-ar','16000','-f','wav',$path])->throw();
+                app(MockSubscription::class)->reserve($userId, 'speech', true);
+                $result = app(WorkspaceAi::class)->transcribe($path,$duration);
                 if (empty($result['words'])) throw new RuntimeException('No timed words.');
                 return ['words'=>$result['words']];
             } finally {

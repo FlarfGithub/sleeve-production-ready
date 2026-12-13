@@ -8,6 +8,7 @@ const props = defineProps<{
   requestError?: (message: string) => string;
   disabled: boolean;
   releaseId: number;
+  sourceId?: number | null;
 }>();
 const emit = defineEmits<{ imported: [releaseId: number, masterId: number, coverId: number, draftVersion: number] }>();
 const records = ref<Summary[]>([]);
@@ -42,6 +43,12 @@ function load(event: Event) {
   perform(async () => {
     reset();
     records.value = (await request<{ data: Summary[] }>(base)).data.filter((a) => a.status === 'ready');
+    if (props.sourceId && records.value.some(a => a.id === props.sourceId)) {
+      record.value = await request<Album>(`${base}/${props.sourceId}`);
+      if (record.value.tracks.length === 1 && record.value.tracks[0].duration_ms >= 15000) {
+        choice.value = record.value.tracks[0].id;
+      }
+    }
   });
 }
 function select(event: Event) {
@@ -69,7 +76,7 @@ function copy() {
 }
 </script>
 <template>
-  <details class="album-import" @toggle="load">
+  <details class="album-import" :open="!!sourceId" @toggle="load">
     <summary>
       <Disc3 :size="19" />
       {{
@@ -141,7 +148,7 @@ function copy() {
               {{ tr('Choose a track', 'Alege o piesă', 'Elige una pista', 'Choisissez une piste') }}
             </option>
             <option v-for="t in record.tracks" :key="t.id" :value="t.id" :disabled="t.duration_ms < 15000">
-              {{ t.position }}. {{ t.title }} · {{ clock(t.duration_ms) }}
+              {{ t.position }}. {{ t.title }} · {{ clock(t.duration_ms) }}{{ t.use_master ? ' · Auto Master' : '' }}
             </option>
           </select>
         </label>
@@ -176,6 +183,7 @@ function copy() {
           }}
         </button>
         <p role="status" v-if="copied">
+          <a href="#release-materials">Jackpot ↗</a>
           {{
             tr(
               'Private copies saved to this release.',
